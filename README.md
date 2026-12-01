@@ -26,7 +26,7 @@ Search by meaning needs an embedding model: `docker compose --profile models up 
 - `web/` — the web app (Web, below), a project of its own
 - `src/platform/` — what the modules run on: `database` (Prisma, `@Transactional()`), `redis`, `queues` (BullMQ), `messaging` (the outbox; `AppModule` names its transports), `role` (`APP_ROLE`, what this process runs), `errors` (one answer per kind of domain error, its reason as `code`), `validation` (a route's schemas), `search` (the OpenSearch client), `metrics` (the app's own OpenTelemetry meter, served on `METRICS_PORT`); `app.module.ts` lists the modules and wires them into the platform, `app.setup.ts` sets the app up (HTTP, MCP and gRPC) for `main.ts` and the e2e tests alike, `main.ts` starts it, or a worker with no server
 - `libs/plugin-sdk` — everything a plugin may depend on, plugins never import the core directly; its `host.ts` is the hub's side (how it finds plugins), which plugins can't import
-- `libs/plugins/` — the built-in plugins (`archives`, `canvas`, `ocr`, `office-text`, `plain-text`, `pmwiki`, `website`), each on the sdk alone. A worker thread's file is run by node as it is in the tests, types stripped, so it and what it imports name each other's `.ts` (`rewriteRelativeImportExtensions` lets tsc take that)
+- `libs/plugins/` — the built-in plugins (`archives`, `canvas`, `git`, `ocr`, `office-text`, `plain-text`, `pmwiki`, `website`), each on the sdk alone. A worker thread's file is run by node as it is in the tests, types stripped, so it and what it imports name each other's `.ts` (`rewriteRelativeImportExtensions` lets tsc take that)
 - `libs/kernel` — what the hub's modules and the sdk share: values that hold the same rules everywhere (`ContentHash`, `MediaType`, `PortalId`, `PluginName`, `Instance`, `Json`) and the kinds of domain error (not found, conflict, invalid, unavailable)
 - `prisma/schema/` — one schema file per module
 - `npm install` generates the Prisma client and the gRPC types (`src/ingest/infrastructure/grpc/generated`, from `proto/ingest.proto`); neither is committed
@@ -294,7 +294,8 @@ How a portal's accounts are linked is set per portal in `PORTAL_LINKS` (`canvas=
 - `shared`, every portal's unless it says otherwise, as before: the one account the plugin's settings give (`CANVAS_TOKEN`), read by whoever an admin lets read a course
 - `token`: each user links an account of their own by pasting a token the portal gave them; `/admins` lets only admins link one
 - `public`: a site anyone may read, with no login, whose connector sends its whole directory of courses as its one account (shared); everyone reads all of it, and each user picks the courses of it they show among their own (Public portals, below). Only a connector over gRPC takes it, as it's asked which courses to sync, all of them (`Wanted`, External connectors), and none needs naming it, or a built-in poll connector that sends its whole catalog every run and keeps all of it synced (`catalog: true` in its decorator, the `website` connector)
-- only `shared`, `token` and `public` exist for now: `PORTAL_LINKS` refuses any other mode (a portal's consent page, a user's own connector). The app doesn't start with a mode the portal's connector doesn't name (`links`, Plugins above), nor with `public` for a portal no gRPC token is for and no poll connector with a catalog
+- `requests`: each user asks for courses by their address (a public repository), and an account of their own, with no credential, reads those for them alone; `/admins` lets only admins ask (Requested courses, below)
+- only `shared`, `token`, `public` and `requests` exist for now: `PORTAL_LINKS` refuses any other mode (a portal's consent page, a user's own connector). The app doesn't start with a mode the portal's connector doesn't name (`links`, Plugins above), nor with `public` for a portal no gRPC token is for and no poll connector with a catalog
 
 The token is a setting that's written, never read:
 
@@ -340,6 +341,26 @@ A portal set to `public` is a site anyone can read, its connector outside the hu
 - no MCP tool picks or lists the catalog
 
 Its connector syncs the whole catalog: one outside the hub is told so by `Wanted` (External connectors, below), and a built-in one that sends its whole catalog needs no telling. So a course's posts and files are there whether anyone picked it, and nothing of who picks what leaves the hub, by timing either.
+
+### Requested courses
+
+A portal set to `requests` reads the courses each user asks for by an address, and no others: the `git` connector's public repositories. The connector turns an address into its course (`TakesRequests.address()`, quick and with no request: the run finds out whether it's there), its id the same for every spelling of it. A user's first request makes them an account of the portal with no credential, read like a token's (Portal accounts, above): polled at once and on its grid, its view what it asked for, read by them alone, so nobody else's repository turns up in their search. Two users asking for one course share its records and content, as two accounts that see one course alike do.
+
+- `POST /api/me/requests/{portal}` with `{ "address": "https://github.com/owner/name" }`: 201 with `{ externalId, name, url, createdAt }`, and the account's run started. Asked for again, it's the same one. An address the connector doesn't take is a 422 with `code: ADDRESS_REFUSED`, and one past 20 a portal a 409 `TOO_MANY_REQUESTS`
+- `GET` on the same path: yours, the first first. `DELETE …/{externalId}` (URL-encoded): 204, it leaves your view at the run that starts; with your last, the account goes, as an unlinked one does
+- the three take 10 a minute per user (`X-RateLimit-*-requests`) but the list, and a portal that isn't `requests`, or for admins to anyone else, is a 404
+- `GET /api/me/portals` lists it with `mode: requests`, `linked` while you have one asked for
+- a deleted user's go with their account
+
+### Git repositories
+
+The `git` connector (`libs/plugins/git`) reads public repositories users ask for (`git=requests`, Requested courses above). Add `git` to `PLUGINS` and set, if not as they are:
+
+- `GIT_HOSTS` (`github.com,gitlab.com,codeberg.org`): the forges, comma or space apart. An address is `https://<host>/<owner>/<name>`, a GitLab group's nesting too, `.git` or any page of it after (`/tree/main/docs`), in any case
+- `GIT_CACHE_PATH` (`./data/git`), where clones are kept, one per repository and commit, shared by everyone's runs; `GIT_KEEP_DAYS` (7), a clone no run used that long goes
+- `GIT_MAX_FILE_MB` (10), `GIT_MAX_FILES` (2000, by path), `GIT_MAX_REPO_MB` (200, a clone past it is given up), `GIT_USER_AGENT` (`course-sync`)
+
+A repository is a course, named by its path: its default branch's files, each in its folder (`path`), and its README at the root a post, its text as written (no HTML is made of it). Others' code it depends on, builds, lockfiles and binaries are left out (`node_modules`, `vendor`, `dist`, `*.lock`, `.exe`, `.class`, minified scripts…), and the log says how many. A file's date is the commit it was first seen at, so a commit makes new versions only of what it changed. A run asks the forge where the branch is (one request, 30 s at most) and clones only when it moved, shallow (one commit, no tags, 10 minutes at most, one clone at a time) and with no work tree: what is kept is the pack, and a blob is read off it only when chosen, its size from the pack, so a blob that packs small but inflates huge is never written; a commit another account's run cloned is read from the cache. A repository the forge fails on keeps what it had; one gone from the branch's tree leaves the course. Clones go through the sdk's guarded agents (isomorphic-git, not the git binary), so an address, a redirect or a name looked up twice reaches no private address.
 
 ### Hidden courses
 

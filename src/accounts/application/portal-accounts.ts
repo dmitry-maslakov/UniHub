@@ -19,7 +19,7 @@ import { IsAdminQuery } from '../../identity/contracts.js';
 import {
   AccountsChangedCommand,
   PluginCatalog,
-  type AccountCredential,
+  type AccountRun,
   type PortalReaders,
 } from '../../plugins/contracts.js';
 import {
@@ -33,6 +33,7 @@ import {
   type AccountStatus,
 } from '../domain/portal-account.js';
 import { PortalLinks } from '../domain/portal-links.js';
+import { RequestRepository } from '../domain/requests.js';
 import {
   PortalUnreachableError,
   SiteNeededError,
@@ -119,6 +120,7 @@ export class PortalAccounts implements OnApplicationBootstrap {
     private readonly plugins: PluginCatalog,
     private readonly picks: PortalPicks,
     private readonly hidden: HiddenCourses,
+    private readonly requests: RequestRepository,
     private readonly queries: QueryBus,
     private readonly commands: CommandBus,
   ) {}
@@ -126,12 +128,13 @@ export class PortalAccounts implements OnApplicationBootstrap {
   // A mode no connector here takes stops the app at startup, once every
   // module has started: the plugins have been found by then. Public takes
   // a connector over gRPC, which asks which courses are wanted (Wanted), or
-  // a poll connector here that sends its whole catalog (catalog: true).
+  // a poll connector here that sends its whole catalog (catalog: true);
+  // token and requests, a connector here that names them in its links.
   onApplicationBootstrap() {
     this.links.checkAgainst((portal, mode) =>
       mode === 'public'
         ? this.plugins.publishes(portal)
-        : this.plugins.linker(portal, mode) !== null,
+        : this.plugins.takes(portal, mode),
     );
   }
 
@@ -206,26 +209,35 @@ export class PortalAccounts implements OnApplicationBootstrap {
   // whose views the portal's runs are: those of its users' own accounts
   // that read now, of a portal read with them; else the shared account's
   async readers(portal: PortalId, now = new Date()): Promise<PortalReaders> {
-    if (this.links.of(portal).mode !== 'token') return { shared: true };
+    if (!this.links.readWithAccounts().includes(portal))
+      return { shared: true };
     const accounts = await this.accounts.linkedOf(portal, now);
     return { shared: false, accounts: accounts.map(({ id }) => id) };
   }
 
-  // The credential of an account that reads now, opened for its run, which
-  // seal of it that is, and the site the account reads. One sealed before
-  // credentials kept their site goes to the site its account was given
-  // (InstanceAdoption), the one its records are stamped with, whatever the
-  // portal's settings say since.
-  async credential(
-    id: string,
-    now = new Date(),
-  ): Promise<AccountCredential | null> {
+  // What a run of an account that reads now gets: a token's credential,
+  // opened, and which seal of it that is; a requester's courses; and the
+  // site the account reads. A credential sealed before credentials kept
+  // their site goes to the site its account was given (InstanceAdoption),
+  // the one its records are stamped with, whatever the portal's settings
+  // say since.
+  async run(id: string, now = new Date()): Promise<AccountRun | null> {
     const found = await this.accounts.withCredential(id);
     if (!found) return null;
     const { account, sealed } = found;
     if (!this.reads(account, now)) return null;
+    if (account.mode === 'requests') {
+      const requested = await this.requests.of(account.id);
+      return {
+        kind: 'requests',
+        requested: requested.map(({ externalId }) => externalId),
+        instance: account.instance,
+      };
+    }
+    if (sealed === null) return null;
     const opened = this.vault.open(sealed, account.snapshot);
     return {
+      kind: 'token',
       credential: credentialOf({
         ...opened,
         url: opened.url ?? (account.instance || null),
@@ -239,7 +251,7 @@ export class PortalAccounts implements OnApplicationBootstrap {
   // `seal`: revoked, unless it was linked again since by another one
   async rejected(id: string, seal: string) {
     const found = await this.accounts.withCredential(id);
-    if (!found || sealOf(found.sealed) !== seal) return;
+    if (!found?.sealed || sealOf(found.sealed) !== seal) return;
     found.account.revoke();
     await this.accounts.saveStatus(found.account, found.sealed);
   }
@@ -302,7 +314,7 @@ export class PortalAccounts implements OnApplicationBootstrap {
 
   // the portal links accounts here: checked by links.check() before
   private async identify(portal: PortalId, credential: Credential) {
-    const linker = this.plugins.linker(portal, 'token');
+    const linker = this.plugins.linker(portal);
     if (!linker) throw new NotLinkableError(portal, 'token');
     let answer: unknown;
     try {

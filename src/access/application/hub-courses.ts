@@ -133,7 +133,9 @@ export class HubCourses {
     const found = all
       .flatMap(({ portal, externalId, name, course }) => {
         const { mode, label } = linksOf(modes, portal);
-        return mode === 'token' || (q && !nameHas(name, q))
+        // users' own accounts' are theirs: no admin links them
+        return (mode !== 'shared' && mode !== 'public') ||
+          (q && !nameHas(name, q))
           ? []
           : [{ portal, label, mode, externalId, name, course }];
       })

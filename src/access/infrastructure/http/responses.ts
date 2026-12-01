@@ -337,9 +337,9 @@ export class HubLinkResponse implements HubLinkView {
   })
   label!: string;
   @ApiProperty({
-    enum: ['shared', 'token', 'public'],
+    enum: ['shared', 'token', 'public', 'requests'],
     description:
-      "how the portal is read: shared, by the hub account; token, by users' own accounts; public, by whoever picked the course",
+      "how the portal is read: shared, by the hub account; token, by users' own accounts; public, by whoever picked the course; requests, by whoever asked for it",
   })
   mode!: LinkMode;
   @ApiProperty({

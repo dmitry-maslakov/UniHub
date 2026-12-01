@@ -1,5 +1,10 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
-import type { HasInstances, IdentifiesAccounts, Topic } from '@app/plugin-sdk';
+import type {
+  HasInstances,
+  IdentifiesAccounts,
+  TakesRequests,
+  Topic,
+} from '@app/plugin-sdk';
 import {
   Instance,
   InvalidValueError,
@@ -96,15 +101,29 @@ export class PluginCatalog implements OnModuleInit {
     return this.set.plugins.polls.find((c) => c.spec.portal === portal);
   }
 
-  // The connector that links users' own accounts of the portal by `link`,
+  // The connector that links users' own accounts of the portal by token,
   // null if none here does: it names other links or none, or the portal is
   // served over gRPC, or by nothing at all.
-  linker(portal: PortalId, link: AccountLink): IdentifiesAccounts | null {
-    const connector = this.connectorOf(portal);
-    if (!connector?.spec.links.includes(link)) return null;
-    // its decorator lets only a connector that identifies accounts name
-    // links, as it lets only a poll connector be found as one
-    return connector.instance as unknown as IdentifiesAccounts;
+  linker(portal: PortalId): IdentifiesAccounts | null {
+    // its decorator lets only a connector that identifies accounts take
+    // tokens, as it lets only a poll connector be found as one
+    return this.takes(portal, 'token')
+      ? (this.connectorOf(portal)!.instance as unknown as IdentifiesAccounts)
+      : null;
+  }
+
+  // the one that takes requests for the portal's courses, as linker()
+  requester(portal: PortalId): TakesRequests | null {
+    // its decorator lets only a connector with address() take requests
+    return this.takes(portal, 'requests')
+      ? (this.connectorOf(portal)!.instance as unknown as TakesRequests)
+      : null;
+  }
+
+  // whether a connector here links users' own accounts of the portal by
+  // `link`
+  takes(portal: PortalId, link: AccountLink) {
+    return this.connectorOf(portal)?.spec.links.includes(link) ?? false;
   }
 
   // whether the portal's connector runs outside the hub, over gRPC

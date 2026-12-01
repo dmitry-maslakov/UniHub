@@ -88,7 +88,7 @@ describe('admin, users', () => {
       person(2, {
         name: 'Cana',
         banned: true,
-        banExpires: '2026-12-01T10:00:00.000Z',
+        banExpires: '2099-12-01T10:00:00.000Z',
       }),
       person(1, { name: 'Dado', emailVerified: false }),
       person(5, {
@@ -109,7 +109,7 @@ describe('admin, users', () => {
     expect(within(rows[1]!).getByText('Admin')).toBeVisible();
     expect(within(rows[2]!).getByText('Banned')).toBeVisible();
     expect(
-      within(rows[2]!).getByText(/Banned until Dec 1, 2026/),
+      within(rows[2]!).getByText(/Banned until Dec 1, 2099/),
     ).toBeVisible();
     expect(within(rows[3]!).getByText(/Email not confirmed/)).toBeVisible();
     expect(rows[4]).toHaveTextContent(/^Eni/);

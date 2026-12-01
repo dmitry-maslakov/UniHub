@@ -84,6 +84,8 @@ export class CanvasConnector
       await this.warnOfExpiry(api, token);
       return new CanvasSync(api, ingest, url).run();
     }
+    // canvas takes tokens alone (its links): the hub runs no requester
+    if (account.kind !== 'user') throw new Error('canvas takes no requests');
     // the user's: its expiry is theirs to see to
     const credential = await account.credential();
     const url = this.siteOf(credential);

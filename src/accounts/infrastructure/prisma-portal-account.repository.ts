@@ -60,9 +60,9 @@ export class PrismaPortalAccountRepository extends PortalAccountRepository {
       where: { id },
       include: { credential: { select: { sealed: true } } },
     });
-    if (!row?.credential) return null;
+    if (!row) return null;
     const { credential, ...account } = row;
-    return { account: toAccount(account), sealed: credential.sealed };
+    return { account: toAccount(account), sealed: credential?.sealed ?? null };
   }
 
   async saveStatus(account: PortalAccount, sealed: string) {
@@ -89,6 +89,34 @@ export class PrismaPortalAccountRepository extends PortalAccountRepository {
       create: { accountId: id, sealed },
       update: { sealed },
     });
+  }
+
+  // a transaction-scoped advisory lock, as the account may not exist yet
+  @Transactional(Propagation.Mandatory)
+  async lock(userId: string, portal: PortalId) {
+    await this.txHost.tx
+      .$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`account:${userId}:${portal}`}, 0))`;
+  }
+
+  // as save() does, then no credential: one the user's account of before
+  // had goes, carried to the new id and dropped. What the old account
+  // asked for is no requester's of the new one's: a new id drops it
+  @Transactional()
+  async saveRequester(account: PortalAccount) {
+    const { id, userId, portal, ...fields } = account.snapshot;
+    const { tx } = this.txHost;
+    const had = await tx.portalAccount.findUnique({
+      where: { userId_portal: { userId, portal } },
+      select: { id: true },
+    });
+    if (had && had.id !== id)
+      await tx.requestedCourse.deleteMany({ where: { accountId: had.id } });
+    await tx.portalAccount.upsert({
+      where: { userId_portal: { userId, portal } },
+      create: { id, userId, portal, ...fields },
+      update: { id, ...fields },
+    });
+    await tx.portalCredential.deleteMany({ where: { accountId: id } });
   }
 
   // in the transaction of whoever asks, beside the records' own

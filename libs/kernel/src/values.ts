@@ -83,8 +83,10 @@ export const NO_INSTANCE = '' as Instance;
 // the one account its plugin's settings give, read by whoever an admin lets
 // read its courses; `token`, each user's own, by a token they paste;
 // `public`, the one account of a site anyone may read, each user reading
-// the courses they pick from its catalog
-export const LinkMode = z.enum(['shared', 'token', 'public']);
+// the courses they pick from its catalog; `requests`, each user's own, its
+// courses the ones they asked for by an address (a public repository),
+// read by them alone
+export const LinkMode = z.enum(['shared', 'token', 'public', 'requests']);
 export type LinkMode = z.output<typeof LinkMode>;
 
 // the account a shared or public portal is read by, the one its plugin's

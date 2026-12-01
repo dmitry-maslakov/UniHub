@@ -1633,6 +1633,159 @@
           "portals"
         ]
       }
+    },
+    "/api/me/requests/{portal}": {
+      "get": {
+        "operationId": "RequestsController_list",
+        "parameters": [
+          {
+            "name": "portal",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the courses you asked for, the first first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RequestResponse"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "the portal takes no requests, or none of yours"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "portals"
+        ]
+      },
+      "post": {
+        "operationId": "RequestsController_ask",
+        "parameters": [
+          {
+            "name": "portal",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]+$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "address": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "description": "the course's address, e.g. a public repository's https://github.com/owner/name"
+                  }
+                },
+                "required": [
+                  "address"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "asked for: read for you from now on, the first time within minutes; asked for again, it stays as it was",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "the portal takes no requests, or none of yours"
+          },
+          "409": {
+            "description": "you asked for as many as one may (code TOO_MANY_REQUESTS)"
+          },
+          "422": {
+            "description": "the portal doesn't take the address (code ADDRESS_REFUSED, its message says why)"
+          },
+          "429": {
+            "description": "10 a minute"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "portals"
+        ]
+      }
+    },
+    "/api/me/requests/{portal}/{externalId}": {
+      "delete": {
+        "operationId": "RequestsController_drop",
+        "parameters": [
+          {
+            "name": "portal",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]+$"
+            }
+          },
+          {
+            "name": "externalId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "not yours now, whether you'd asked for it or not: it goes from what you read"
+          },
+          "404": {
+            "description": "the portal takes no requests, or none of yours"
+          },
+          "429": {
+            "description": "10 a minute"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "portals"
+        ]
+      }
     }
   },
   "info": {
@@ -2143,9 +2296,10 @@
             "enum": [
               "shared",
               "token",
-              "public"
+              "public",
+              "requests"
             ],
-            "description": "how the portal is read: shared, by the hub account; token, by users' own accounts; public, by whoever picked the course"
+            "description": "how the portal is read: shared, by the hub account; token, by users' own accounts; public, by whoever picked the course; requests, by whoever asked for it"
           },
           "instance": {
             "type": "string",
@@ -2562,9 +2716,10 @@
             "enum": [
               "shared",
               "token",
-              "public"
+              "public",
+              "requests"
             ],
-            "description": "how it is read: shared, by the one account the hub reads with; token, by your own; public, a catalog everyone reads, of which you pick the courses to show among yours"
+            "description": "how it is read: shared, by the one account the hub reads with; token, by your own; public, a catalog everyone reads, of which you pick the courses to show among yours; requests, the courses you ask for by their address, which you alone read"
           },
           "linked": {
             "type": "boolean",
@@ -2676,6 +2831,36 @@
         "required": [
           "total",
           "courses"
+        ]
+      },
+      "RequestResponse": {
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": "string",
+            "example": "https://github.com/ftn/os-labs",
+            "description": "the course's id as the portal has it; the one to drop it by, URL-encoded"
+          },
+          "name": {
+            "type": "string",
+            "example": "ftn/os-labs",
+            "description": "what it goes by till it is read"
+          },
+          "url": {
+            "type": "string",
+            "example": "https://github.com/ftn/os-labs"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string",
+            "description": "when you asked for it"
+          }
+        },
+        "required": [
+          "externalId",
+          "name",
+          "url",
+          "createdAt"
         ]
       }
     }

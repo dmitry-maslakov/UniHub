@@ -47,9 +47,9 @@ describe('portal ids and plugin names', () => {
 });
 
 describe('link modes', () => {
-  it("link a user account by token alone: shared and public read the portal's one", () => {
-    expect(LinkMode.options).toEqual(['shared', 'token', 'public']);
-    expect(AccountLink.options).toEqual(['token']);
+  it("link a user account by token or by requests: shared and public read the portal's one", () => {
+    expect(LinkMode.options).toEqual(['shared', 'token', 'public', 'requests']);
+    expect(AccountLink.options).toEqual(['token', 'requests']);
   });
 });
 

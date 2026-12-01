@@ -1,5 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import type { AccountLink, Instance, PortalId } from '@app/kernel';
+import {
+  NO_INSTANCE,
+  type AccountLink,
+  type Instance,
+  type PortalId,
+} from '@app/kernel';
+
+// a requester's portal user: the portal knows none of them
+const REQUESTER = 'requester';
 
 // linked; expired, past its expiry or as a run found it; revoked, the
 // portal no longer taking its credential
@@ -59,6 +67,27 @@ export class PortalAccount {
     });
   }
 
+  // A requester's (link mode requests): no credential, nobody to be on the
+  // portal, its courses the ones its user asks for. The account the user
+  // had of it stays when it was one; one of another mode, linked before
+  // the portal took requests, gives way to a new one, so nothing carries
+  // over.
+  static requester(
+    had: PortalAccount | null,
+    of: { userId: string; portal: PortalId },
+  ) {
+    if (had?.state.mode === 'requests') return had;
+    return new PortalAccount({
+      id: randomUUID(),
+      ...of,
+      instance: NO_INSTANCE,
+      mode: 'requests',
+      portalUser: REQUESTER,
+      status: 'linked',
+      expiresAt: null,
+    });
+  }
+
   get id() {
     return this.state.id;
   }
@@ -73,6 +102,10 @@ export class PortalAccount {
 
   get expiresAt() {
     return this.state.expiresAt;
+  }
+
+  get mode() {
+    return this.state.mode;
   }
 
   get snapshot(): Readonly<PortalAccountState> {
@@ -103,16 +136,24 @@ export abstract class PortalAccountRepository {
   abstract ofUser(userId: string): Promise<PortalAccount[]>;
   // the portal's accounts that are linked and not past their expiry
   abstract linkedOf(portal: PortalId, now: Date): Promise<PortalAccount[]>;
-  // the account by its id, with its sealed credential
+  // the account by its id, with its sealed credential: none for a
+  // requester's
   abstract withCredential(
     id: string,
-  ): Promise<{ account: PortalAccount; sealed: string } | null>;
+  ): Promise<{ account: PortalAccount; sealed: string | null } | null>;
   // its status as it now is, nothing else of it, while its credential is
   // still `sealed`: one linked again meanwhile keeps its own
   abstract saveStatus(account: PortalAccount, sealed: string): Promise<void>;
   // The account and its sealed credential, at once, in place of any account
   // the user had of the portal and its credential
   abstract save(account: PortalAccount, sealed: string): Promise<void>;
+  // the user's account of the portal locked till the transaction ends, so
+  // two requests of theirs at once go one after the other; there or not
+  abstract lock(userId: string, portal: PortalId): Promise<void>;
+  // a requester's, which has none, in place of any the user had of the
+  // portal: their credential goes, and what it asked for with an account
+  // it no longer is
+  abstract saveRequester(account: PortalAccount): Promise<void>;
   // the user's account of the portal and its credential, at once: its id,
   // null if there was none
   abstract remove(userId: string, portal: PortalId): Promise<string | null>;

@@ -26,6 +26,10 @@ const LIMITS = {
   // picking a public portal's course or unpicking it, per user (accounts):
   // each one writes
   picks: 30,
+  // asking for a course by its address, or dropping one, per user
+  // (accounts): each one starts a run of the user's account, a clone of
+  // every repository it asked for that changed
+  requests: 10,
   // a file shown as a picture, per user, REST and MCP together: each one renders an image or
   // a PDF page, a PDF in a thread of its own
   views: 60,

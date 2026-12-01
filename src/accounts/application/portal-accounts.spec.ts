@@ -14,11 +14,15 @@ import { catalogOf, poll } from '../../../test/discovered-plugins.js';
 import { FakeBus } from '../../../test/fake-bus.js';
 import { NotLinkableError, UnsupportedLinkError } from '../domain/errors.js';
 import { PortalLinks, type PortalLink } from '../domain/portal-links.js';
-import { AccountsChangedCommand } from '../../plugins/contracts.js';
+import {
+  AccountsChangedCommand,
+  type AccountRun,
+} from '../../plugins/contracts.js';
 import {
   catalogBus,
   FakeVault,
   InMemoryAccounts,
+  InMemoryRequests,
   InMemoryPicks,
   InMemoryHidden,
   noTransactions,
@@ -127,6 +131,7 @@ function accounts({
     plugins,
     portalPicks,
     new HiddenCourses(hidden, portalPicks),
+    new InMemoryRequests(store),
     queries.queries,
     commands.commands,
   );
@@ -150,6 +155,10 @@ function accounts({
     told: commands.sent,
   };
 }
+
+// a token's account's run, or null
+const tokenOf = (run: AccountRun | null) =>
+  run?.kind === 'token' ? run : null;
 
 describe('PortalAccounts', () => {
   // for PortalPicks' @Transactional()
@@ -176,7 +185,7 @@ describe('PortalAccounts', () => {
       status: 'linked',
       expiresAt: until,
     });
-    expect(vault.open(sealed, account).token.reveal()).toBe(TOKEN);
+    expect(vault.open(sealed!, account).token.reveal()).toBe(TOKEN);
   });
 
   it('links an account of a site per school with its address, sealed with the token, and tells the connector which', async () => {
@@ -188,7 +197,7 @@ describe('PortalAccounts', () => {
     ]);
     const [{ account, sealed }] = store.rows.values();
     expect(account).toMatchObject({ portal: LMS, instance: SITE });
-    expect(vault.open(sealed, account).url).toBe(SITE);
+    expect(vault.open(sealed!, account).url).toBe(SITE);
   });
 
   it('needs the address on a portal of sites, and takes none on a portal of one, asking neither', async () => {
@@ -236,7 +245,7 @@ describe('PortalAccounts', () => {
     await setToken('ana', LMS, TOKEN, SITE);
     const row = store.rows.get('ana:lms')!;
 
-    expect(await service.credential(row.account.id)).toMatchObject({
+    expect(await service.run(row.account.id)).toMatchObject({
       credential: { kind: 'token', url: SITE },
       instance: SITE,
     });
@@ -245,13 +254,13 @@ describe('PortalAccounts', () => {
       { token: new Secret(TOKEN), url: null },
       row.account,
     );
-    expect(await service.credential(row.account.id)).toMatchObject({
+    expect(await service.run(row.account.id)).toMatchObject({
       credential: { kind: 'token', url: SITE },
       instance: SITE,
     });
     // given none yet: the connector's settings say
     row.account = { ...row.account, instance: NO_INSTANCE };
-    const legacy = await service.credential(row.account.id);
+    const legacy = tokenOf(await service.run(row.account.id));
     expect(legacy?.credential).not.toHaveProperty('url');
     expect(legacy?.instance).toBe(NO_INSTANCE);
   });
@@ -638,7 +647,7 @@ describe('PortalAccounts', () => {
       shared: false,
       accounts: [id('ana'), id('bo')],
     });
-    const bo = await service.credential(id('bo'), before);
+    const bo = tokenOf(await service.run(id('bo'), before));
     expect(bo?.credential).toEqual({
       kind: 'token',
       token: expect.any(Secret),
@@ -650,30 +659,30 @@ describe('PortalAccounts', () => {
       shared: false,
       accounts: [],
     });
-    const ana = await service.credential(id('ana'), before);
-    expect(await service.credential(id('ana'), until)).toBeNull();
+    const ana = tokenOf(await service.run(id('ana'), before));
+    expect(await service.run(id('ana'), until)).toBeNull();
     await service.rejected(id('ana'), ana!.seal);
     expect(store.rows.get('ana:moodle')!.account.status).toBe('revoked');
-    expect(await service.credential(id('ana'), before)).toBeNull();
+    expect(await service.run(id('ana'), before)).toBeNull();
     expect(await service.readers(MOODLE, before)).toEqual({
       shared: false,
       accounts: [id('bo')],
     });
-    expect(await service.credential('nobody')).toBeNull();
+    expect(await service.run('nobody')).toBeNull();
   });
 
   it('revokes the credential a run had, not one the account was linked by again since', async () => {
     const { service, store, setToken } = accounts();
     await setToken('ana', MOODLE, '1~old');
     const { id } = store.rows.get('ana:moodle')!.account;
-    const old = await service.credential(id);
+    const old = tokenOf(await service.run(id));
     // linked again by the same portal user while a run on the old one goes
     await setToken('ana', MOODLE, '1~new');
     expect(store.rows.get('ana:moodle')!.account.id).toBe(id);
 
     await service.rejected(id, old!.seal);
     expect(store.rows.get('ana:moodle')!.account.status).toBe('linked');
-    const fresh = await service.credential(id);
+    const fresh = tokenOf(await service.run(id));
     expect(fresh?.seal).not.toBe(old!.seal);
     await service.rejected(id, fresh!.seal);
     expect(store.rows.get('ana:moodle')!.account.status).toBe('revoked');
@@ -686,7 +695,7 @@ describe('PortalAccounts', () => {
     const shared = accounts({ links: {} }).service;
     Object.assign(shared, { accounts: store });
 
-    expect(await shared.credential(id)).toBeNull();
+    expect(await shared.run(id)).toBeNull();
   });
 
   it('lists an account of a site per school with that site', async () => {

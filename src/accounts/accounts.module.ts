@@ -3,7 +3,7 @@ import { ConfigModule, type ConfigType } from '@nestjs/config';
 import { PluginsModule } from '../plugins/contracts.js';
 import { accountsConfig } from './accounts.config.js';
 import {
-  AccountCredentialHandler,
+  AccountRunHandler,
   AccountRejectedHandler,
   AdoptAccountsHandler,
   PortalReadersHandler,
@@ -15,6 +15,7 @@ import {
 } from './application/hidden-courses.handlers.js';
 import { PortalAccounts } from './application/portal-accounts.js';
 import { PortalPicks } from './application/portal-picks.js';
+import { PortalRequests } from './application/portal-requests.js';
 import { PortalLinksHandler } from './application/portal-links.handler.js';
 import { UserDeletedHandler } from './application/user-deleted.handler.js';
 import { UserPortalsHandler } from './application/user-portals.handler.js';
@@ -25,13 +26,16 @@ import { CredentialVault } from './domain/credential-vault.js';
 import { PickRepository } from './domain/picks.js';
 import { PortalAccountRepository } from './domain/portal-account.js';
 import { PortalLinks } from './domain/portal-links.js';
+import { RequestRepository } from './domain/requests.js';
 import { AesGcmVault } from './infrastructure/aes-gcm.vault.js';
 import { PicksController } from './infrastructure/http/picks.controller.js';
 import { PortalAccountsController } from './infrastructure/http/portal-accounts.controller.js';
 import { PortalCatalogController } from './infrastructure/http/portal-catalog.controller.js';
+import { RequestsController } from './infrastructure/http/requests.controller.js';
 import { PrismaHiddenCourseRepository } from './infrastructure/prisma-hidden-course.repository.js';
 import { PrismaPickRepository } from './infrastructure/prisma-pick.repository.js';
 import { PrismaPortalAccountRepository } from './infrastructure/prisma-portal-account.repository.js';
+import { PrismaRequestRepository } from './infrastructure/prisma-request.repository.js';
 
 // Users' own accounts of portals (README, Portal accounts): how each
 // portal's are linked (PORTAL_LINKS), the token a user sets, sealed apart
@@ -49,6 +53,9 @@ import { PrismaPortalAccountRepository } from './infrastructure/prisma-portal-ac
 // deleted user's accounts when it says so. Asks access which course of the
 // user's own a pick goes with, and which it may (OwnPortalCourseQuery,
 // PickMatchesQuery).
+// Of a portal linked by requests, the courses each user asks for by an
+// address, read by an account of theirs (PortalRequests), the portal's
+// connector saying what course an address is.
 // Of all a user reads, the portal courses they hide (HiddenCourses), which
 // access hides and shows (HideCoursesCommand, ShowCoursesCommand) and
 // reads with the rest.
@@ -58,6 +65,7 @@ import { PrismaPortalAccountRepository } from './infrastructure/prisma-portal-ac
     PortalAccountsController,
     PortalCatalogController,
     PicksController,
+    RequestsController,
   ],
   providers: [
     {
@@ -73,8 +81,10 @@ import { PrismaPortalAccountRepository } from './infrastructure/prisma-portal-ac
     },
     { provide: PickRepository, useClass: PrismaPickRepository },
     { provide: HiddenCourseRepository, useClass: PrismaHiddenCourseRepository },
+    { provide: RequestRepository, useClass: PrismaRequestRepository },
     PortalAccounts,
     PortalPicks,
+    PortalRequests,
     HiddenCourses,
     HideCoursesHandler,
     ShowCoursesHandler,
@@ -84,7 +94,7 @@ import { PrismaPortalAccountRepository } from './infrastructure/prisma-portal-ac
     PortalLinksHandler,
     WantedCoursesHandler,
     PortalReadersHandler,
-    AccountCredentialHandler,
+    AccountRunHandler,
     AccountRejectedHandler,
     AdoptAccountsHandler,
   ],

@@ -12,7 +12,7 @@ import {
 } from '../../ingest/contracts.js';
 import { gridOf, slotOf } from '../domain/grid.js';
 import { pluginsConfig } from '../plugins.config.js';
-import { AccountCredentialQuery, PortalReadersQuery } from './accounts.js';
+import { AccountRunQuery, PortalReadersQuery } from './accounts.js';
 import { InstanceAdoption } from './instance-adoption.js';
 import { PluginCatalog } from './plugin-catalog.js';
 
@@ -70,11 +70,8 @@ export class ConnectionDirectory {
         seal: null,
       };
     }
-    const found = await this.queries.execute(
-      new AccountCredentialQuery(account),
-    );
+    const found = await this.queries.execute(new AccountRunQuery(account));
     if (!found) return null;
-    const { credential, seal, instance } = found;
     const slot = slotOf(start, this.gridOf(connection));
     const shown = await this.queries.execute(
       new ViewsShownQuery([account], start),
@@ -87,15 +84,19 @@ export class ConnectionDirectory {
     return {
       context: {
         ...base,
-        account: { kind: 'user', credential: async () => credential },
+        account:
+          found.kind === 'token'
+            ? { kind: 'user', credential: async () => found.credential }
+            : { kind: 'requester', requested: found.requested },
         ingest: new SdkPortalIngest(
           this.ingest,
-          connection.at(instance),
+          connection.at(found.instance),
           signal,
           run,
         ),
       },
-      seal,
+      // a requester's has no credential to be refused
+      seal: found.kind === 'token' ? found.seal : null,
     };
   }
 }

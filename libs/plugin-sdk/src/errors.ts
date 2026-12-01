@@ -46,6 +46,17 @@ export class TokensNotAllowedError extends InvalidError {
   }
 }
 
+// An address a user typed that names no course the portal could have
+// (TakesRequests): `issue` says why, in words a user may read, and quotes
+// nothing of the address.
+export class InvalidAddressError extends InvalidError {
+  readonly reason = 'INVALID_ADDRESS';
+
+  constructor(readonly issue: string) {
+    super(`not an address of the portal: ${issue}`);
+  }
+}
+
 // A heavy processor's model can't be reached (not up yet, or gone). Throw it
 // then: the hub pauses the models queue and tries the job again later,
 // without spending an attempt.

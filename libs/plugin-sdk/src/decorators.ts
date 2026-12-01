@@ -1,5 +1,5 @@
 import type { AccountLink } from '@app/kernel';
-import type { IdentifiesAccounts } from './accounts.js';
+import type { IdentifiesAccounts, TakesRequests } from './accounts.js';
 import type { AggregatorOptions, HandlesMessages } from './aggregators.js';
 import type {
   HasInstances,
@@ -28,16 +28,18 @@ import type {
 // digits and dashes. Connectors outside the repo talk to the hub over gRPC.
 //
 // Each decorator only fits a class that implements its kind, so a poll
-// connector without poll(), one that names links without identify(), one
+// connector without poll(), one that takes tokens without identify() or requests without address(), one
 // of a portal with instances without configuredInstance(), or an aggregator
 // that doesn't handle every topic it listens to, doesn't compile.
 
 type Class<T> = abstract new (...args: any[]) => T;
 
-// what a connector implements for the links it names: none, nothing more
-type Linking<L extends AccountLink> = [L] extends [never]
-  ? unknown
-  : IdentifiesAccounts;
+// what a connector implements for the links it names: identify() for
+// token, address() for requests; none, nothing more
+type Linking<L extends AccountLink> = ('token' extends L
+  ? IdentifiesAccounts
+  : unknown) &
+  ('requests' extends L ? TakesRequests : unknown);
 
 // what a connector of a portal with instances implements
 type Instancing<I extends boolean> = [I] extends [true]

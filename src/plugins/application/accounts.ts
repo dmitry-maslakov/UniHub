@@ -17,18 +17,18 @@ export class PortalReadersQuery extends Query<PortalReaders> {
   }
 }
 
-// the credential a user's account was linked by, for a run of it, and
-// which seal of it that is (nothing of the credential), to say which one
-// the portal refused; and the portal's site the account reads, which its
-// records are stamped with
-export interface AccountCredential {
-  credential: Credential;
-  seal: string;
-  instance: Instance;
-}
+// What a run of a user's account gets, and the portal's site it reads,
+// which its records are stamped with. A token's account: the credential it
+// was linked by, and which seal of it that is (nothing of the credential),
+// to say which one the portal refused. A requester's: the courses its user
+// asked for, by the portal's ids.
+export type AccountRun = { instance: Instance } & (
+  | { kind: 'token'; credential: Credential; seal: string }
+  | { kind: 'requests'; requested: string[] }
+);
 
 // null once the account no longer reads
-export class AccountCredentialQuery extends Query<AccountCredential | null> {
+export class AccountRunQuery extends Query<AccountRun | null> {
   constructor(readonly account: string) {
     super();
   }
