@@ -74,6 +74,33 @@ export default {
     },
     failed: "Couldn't unlink the account. Try again.",
   },
+  requests: {
+    help: 'Add a public repository by its address, and UniHub reads its files and README for you alone. Folders stay as the repository has them.',
+    label: 'Repository address',
+    add: 'Add',
+    added: '{{name}} is added. Its files show up in a few minutes.',
+    loading: 'Loading your repositories',
+    aria: 'Your repositories on {{label}}',
+    empty: {
+      title: 'No repositories yet',
+      body: 'Paste the address of a public repository you want in your courses.',
+    },
+    since: 'Added {{date}}',
+    open: 'Open',
+    remove: 'Remove',
+    removeAria: 'Remove {{name}}',
+    confirm: {
+      title: 'Remove {{name}}?',
+      body: 'UniHub stops reading it for you, and its files leave your courses. You can add it again later.',
+      action: 'Remove',
+    },
+    refused:
+      "That isn't the address of a public repository UniHub can read. Copy it from the repository's page.",
+    tooMany: 'You have as many repositories as one can add. Remove one first.',
+    tooFast: 'Too many changes in a short time. Wait a minute, then try again.',
+    failed: "Couldn't add the repository. Try again.",
+    dropFailed: "Couldn't remove the repository. Try again.",
+  },
   catalog: {
     picked_one: '{{count}} picked',
     picked_few: '{{count}} picked',

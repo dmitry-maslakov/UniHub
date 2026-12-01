@@ -2,6 +2,7 @@ import {
   InvalidError,
   NotFoundError,
   UnavailableError,
+  UnprocessableError,
   type PortalId,
 } from '@app/kernel';
 
@@ -83,5 +84,15 @@ export class NotYourCourseError extends InvalidError {
 
   constructor() {
     super('no course you read through an account of your own has that slug');
+  }
+}
+
+// The portal's connector doesn't take the address a user asked for a
+// course by: `issue` is why, in its words, quoting nothing of the address
+export class AddressRefusedError extends UnprocessableError {
+  readonly reason = 'ADDRESS_REFUSED';
+
+  constructor(readonly issue: string) {
+    super(`not an address this portal takes: ${issue}`);
   }
 }

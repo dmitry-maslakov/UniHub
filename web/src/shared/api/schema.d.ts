@@ -436,6 +436,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/requests/{portal}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RequestsController_list"];
+        put?: never;
+        post: operations["RequestsController_ask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/requests/{portal}/{externalId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["RequestsController_drop"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -630,10 +662,10 @@ export interface components {
              */
             label: string;
             /**
-             * @description how the portal is read: shared, by the hub account; token, by users' own accounts; public, by whoever picked the course
+             * @description how the portal is read: shared, by the hub account; token, by users' own accounts; public, by whoever picked the course; requests, by whoever asked for it
              * @enum {string}
              */
-            mode: "shared" | "token" | "public";
+            mode: "shared" | "token" | "public" | "requests";
             /**
              * @description the school's site the portal course is of, for a portal that is a site per school; null for a portal of one site
              * @example https://canvas.example.edu
@@ -783,10 +815,10 @@ export interface components {
              */
             label: string;
             /**
-             * @description how it is read: shared, by the one account the hub reads with; token, by your own; public, a catalog everyone reads, of which you pick the courses to show among yours
+             * @description how it is read: shared, by the one account the hub reads with; token, by your own; public, a catalog everyone reads, of which you pick the courses to show among yours; requests, the courses you ask for by their address, which you alone read
              * @enum {string}
              */
-            mode: "shared" | "token" | "public";
+            mode: "shared" | "token" | "public" | "requests";
             /** @description you have an account of it linked; never of a public one */
             linked: boolean;
             /**
@@ -829,6 +861,25 @@ export interface components {
             total: number;
             /** @description by name */
             courses: components["schemas"]["CatalogCourseResponse"][];
+        };
+        RequestResponse: {
+            /**
+             * @description the course's id as the portal has it; the one to drop it by, URL-encoded
+             * @example https://github.com/ftn/os-labs
+             */
+            externalId: string;
+            /**
+             * @description what it goes by till it is read
+             * @example ftn/os-labs
+             */
+            name: string;
+            /** @example https://github.com/ftn/os-labs */
+            url: string;
+            /**
+             * Format: date-time
+             * @description when you asked for it
+             */
+            createdAt: string;
         };
     };
     responses: never;
@@ -1920,6 +1971,127 @@ export interface operations {
                 content?: never;
             };
             /** @description 30 a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequestsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                portal: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the courses you asked for, the first first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestResponse"][];
+                };
+            };
+            /** @description the portal takes no requests, or none of yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequestsController_ask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                portal: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description the course's address, e.g. a public repository's https://github.com/owner/name */
+                    address: string;
+                };
+            };
+        };
+        responses: {
+            /** @description asked for: read for you from now on, the first time within minutes; asked for again, it stays as it was */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestResponse"];
+                };
+            };
+            /** @description the portal takes no requests, or none of yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description you asked for as many as one may (code TOO_MANY_REQUESTS) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the portal doesn't take the address (code ADDRESS_REFUSED, its message says why) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 10 a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequestsController_drop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                portal: string;
+                externalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description not yours now, whether you'd asked for it or not: it goes from what you read */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the portal takes no requests, or none of yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 10 a minute */
             429: {
                 headers: {
                     [name: string]: unknown;

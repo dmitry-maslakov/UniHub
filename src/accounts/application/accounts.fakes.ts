@@ -25,6 +25,7 @@ import {
   type PortalAccountState,
 } from '../domain/portal-account.js';
 import { PortalLinks } from '../domain/portal-links.js';
+import { RequestRepository, type Request } from '../domain/requests.js';
 import { HiddenCourses } from './hidden-courses.js';
 import { PortalPicks } from './portal-picks.js';
 
@@ -35,7 +36,7 @@ import { PortalPicks } from './portal-picks.js';
 export class InMemoryAccounts extends PortalAccountRepository {
   readonly rows = new Map<
     string,
-    { account: PortalAccountState; sealed: string }
+    { account: PortalAccountState; sealed: string | null }
   >();
 
   async find(userId: string, portal: PortalId) {
@@ -74,6 +75,14 @@ export class InMemoryAccounts extends PortalAccountRepository {
     this.rows.set(`${state.userId}:${state.portal}`, {
       account: state,
       sealed,
+    });
+  }
+
+  async saveRequester(account: PortalAccount) {
+    const state = account.snapshot;
+    this.rows.set(`${state.userId}:${state.portal}`, {
+      account: state,
+      sealed: null,
     });
   }
 
@@ -255,4 +264,39 @@ export async function picksOnFakes(links: PortalLinks, queries: FakeBus) {
     hiddenCourses: module.get(HiddenCourses),
     ...fakes,
   };
+}
+
+// each account's requests, in the order asked; `accounts` drops an
+// account's with it, as the foreign key's cascade does
+export class InMemoryRequests extends RequestRepository {
+  readonly byAccount = new Map<string, Request[]>();
+
+  constructor(private readonly accounts?: InMemoryAccounts) {
+    super();
+  }
+
+  async of(accountId: string) {
+    if (
+      this.accounts &&
+      ![...this.accounts.rows.values()].some((r) => r.account.id === accountId)
+    )
+      return [];
+    return [...(this.byAccount.get(accountId) ?? [])];
+  }
+
+  async add(accountId: string, request: Omit<Request, 'createdAt'>) {
+    const had = this.byAccount.get(accountId) ?? [];
+    if (had.some((r) => r.externalId === request.externalId)) return;
+    this.byAccount.set(accountId, [
+      ...had,
+      { ...request, createdAt: new Date(had.length) },
+    ]);
+  }
+
+  async remove(accountId: string, externalId: string) {
+    const had = this.byAccount.get(accountId) ?? [];
+    const left = had.filter((r) => r.externalId !== externalId);
+    this.byAccount.set(accountId, left);
+    return left.length < had.length;
+  }
 }

@@ -70,6 +70,15 @@
         "tsConfigPath": "libs/plugins/canvas/tsconfig.lib.json"
       }
     },
+    "plugins/git": {
+      "type": "library",
+      "root": "libs/plugins/git",
+      "entryFile": "index",
+      "sourceRoot": "libs/plugins/git/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/plugins/git/tsconfig.lib.json"
+      }
+    },
     "plugins/pmwiki": {
       "type": "library",
       "root": "libs/plugins/pmwiki",

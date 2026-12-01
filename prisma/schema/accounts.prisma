@@ -8,7 +8,8 @@ model PortalAccount {
   // the portal's site it was linked with (the records' instance, catalog),
   // '' for a portal of one site
   instance   String            @default("")
-  // how it was linked: token
+  // how it was linked: token, or requests (no credential, its courses
+  // the ones its user asked for)
   mode       String
   // the portal's own id for its user, never a name or an email
   portalUser String
@@ -16,6 +17,7 @@ model PortalAccount {
   status     String            @default("linked")
   expiresAt  DateTime?
   credential PortalCredential?
+  requested  RequestedCourse[]
 
   @@unique([userId, portal])
 }
@@ -62,4 +64,20 @@ model HiddenCourse {
   portalCourseId String
 
   @@id([userId, portalCourseId])
+}
+
+// A course a user asked for by its address, of a portal whose accounts are
+// linked by requests (README, Requested courses): what their account reads.
+// externalId is the portal's own id for it, as its connector made it of the
+// address; name and url as asked, till a run sends the course itself. Goes
+// with its account (unlinked, its user deleted)
+model RequestedCourse {
+  accountId  String
+  account    PortalAccount @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  externalId String
+  name       String
+  url        String
+  createdAt  DateTime      @default(now())
+
+  @@id([accountId, externalId])
 }

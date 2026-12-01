@@ -4,11 +4,11 @@ export { PluginCatalog } from './application/plugin-catalog.js';
 export { InstanceAdoption } from './application/instance-adoption.js';
 export { SyncConnectionCommand } from './application/sync-connection.command.js';
 export {
-  AccountCredentialQuery,
+  AccountRunQuery,
   AccountRejectedCommand,
   AdoptAccountsCommand,
   AccountsChangedCommand,
   PortalReadersQuery,
-  type AccountCredential,
+  type AccountRun,
   type PortalReaders,
 } from './application/accounts.js';

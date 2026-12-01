@@ -57,9 +57,13 @@ export interface HasInstances {
 // credential only to make a request of the portal; it stays a Secret until
 // then. A run the portal refuses the credential of rejects with
 // CredentialRejectedError: the account reads nothing till it's linked
-// again.
+// again. A requester's account (link mode requests) has no credential: it
+// reads the courses its user asked for, by their externalIds
+// (TakesRequests), sent with courses() and a pass() each.
 export type RunAccount =
-  { kind: 'shared' } | { kind: 'user'; credential(): Promise<Credential> };
+  | { kind: 'shared' }
+  | { kind: 'user'; credential(): Promise<Credential> }
+  | { kind: 'requester'; requested: readonly string[] };
 
 export interface ConnectorContext {
   // account is 'shared' for a portal read as shared, else a user's own

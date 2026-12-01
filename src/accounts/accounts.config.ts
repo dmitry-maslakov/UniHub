@@ -4,9 +4,9 @@ import { LinkMode, PortalId, StoredText } from '@app/kernel';
 import { list, settings } from '../platform/config/settings.js';
 import type { PortalLink } from './domain/portal-links.js';
 
-// "canvas=token/admins, moodle=token, catalog=public": each portal's link
-// mode, /admins when only admins may link an account; a portal not named
-// is shared
+// "canvas=token/admins, moodle=token, catalog=public, git=requests": each
+// portal's link mode, /admins when only admins may link an account or ask
+// for a course; a portal not named is shared
 const ENTRY = /^([^=]+)=([^/]+)(\/admins)?$/;
 
 const links = list.transform((entries, ctx) => {
@@ -19,12 +19,12 @@ const links = list.transform((entries, ctx) => {
       !portal.success ||
       !mode.success ||
       byPortal.has(portal.data) ||
-      (admins && mode.data !== 'token')
+      (admins && mode.data !== 'token' && mode.data !== 'requests')
     ) {
       ctx.addIssue({
         code: 'custom',
         message:
-          'portal=mode or portal=mode/admins, each portal once; the modes are shared, token and public (/admins for token only)',
+          'portal=mode or portal=mode/admins, each portal once; the modes are shared, token, public and requests (/admins for token and requests only)',
       });
       return z.NEVER;
     }

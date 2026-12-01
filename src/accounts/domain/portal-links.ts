@@ -44,9 +44,9 @@ export class PortalLinks {
   }
 
   // the portals read with users' own accounts, in order: those linked by
-  // token
+  // token, and by requests
   readWithAccounts(): PortalId[] {
-    return this.inMode('token');
+    return [...this.inMode('token'), ...this.inMode('requests')].sort();
   }
 
   // the public portals, in order: read through their one account, each

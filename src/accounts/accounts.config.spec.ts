@@ -17,13 +17,15 @@ describe('PORTAL_LINKS', () => {
 
   it('maps each portal to its mode, and who may link', () => {
     const { data } = links(
-      'canvas=token/admins, moodle=token, teams=shared, catalog=public',
+      'canvas=token/admins, moodle=token, teams=shared, catalog=public, git=requests, labs=requests/admins',
     );
     expect([...data!.links]).toEqual([
       ['canvas', { mode: 'token', adminsOnly: true }],
       ['moodle', { mode: 'token', adminsOnly: false }],
       ['teams', { mode: 'shared', adminsOnly: false }],
       ['catalog', { mode: 'public', adminsOnly: false }],
+      ['git', { mode: 'requests', adminsOnly: false }],
+      ['labs', { mode: 'requests', adminsOnly: true }],
     ]);
   });
 

@@ -106,11 +106,11 @@ describe('PluginCatalog', () => {
     });
     const portal = (id: string) => PortalId.parse(id);
 
-    expect(links.linker(portal('canvas'), 'token')).toBe(identifies);
-    expect(links.linker(portal('teams'), 'token')).not.toBeNull();
+    expect(links.linker(portal('canvas'))).toBe(identifies);
+    expect(links.linker(portal('teams'))).not.toBeNull();
     // one that names no links, and a portal no connector here serves
-    expect(links.linker(portal('moodle'), 'token')).toBeNull();
-    expect(links.linker(portal('elsewhere'), 'token')).toBeNull();
+    expect(links.linker(portal('moodle'))).toBeNull();
+    expect(links.linker(portal('elsewhere'))).toBeNull();
   });
 
   it('tells a portal served over gRPC from one served here or by nothing', () => {

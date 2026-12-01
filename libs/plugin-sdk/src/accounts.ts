@@ -36,3 +36,22 @@ export interface IdentifiesAccounts {
   // error, a log or what this answers.
   identify(credential: Credential, signal: AbortSignal): Promise<PortalUser>;
 }
+
+// A course a user asks for by an address (link mode requests): its id,
+// the portal's, the one its records carry, the same for everyone asking
+// for it; the name it's shown by till its first run sends its own; and
+// where it is.
+export interface RequestedCourse {
+  externalId: string;
+  name: string;
+  url: string;
+}
+
+// What a connector that takes requests (links: ['requests']) does when a
+// user asks for a course: turns what they typed into the course, or
+// throws InvalidAddressError. Pure and quick: no request to the portal,
+// whose run finds out whether it's there. One address asked for twice, in
+// any of its spellings, is the same course.
+export interface TakesRequests {
+  address(input: string): RequestedCourse;
+}

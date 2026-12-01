@@ -66,6 +66,12 @@
       "@app/plugins/plain-text/*": [
         "./libs/plugins/plain-text/src/*"
       ],
+      "@app/plugins/git": [
+        "./libs/plugins/git/src/index.ts"
+      ],
+      "@app/plugins/git/*": [
+        "./libs/plugins/git/src/*"
+      ],
       "@app/plugins/pmwiki": [
         "./libs/plugins/pmwiki/src/index.ts"
       ],

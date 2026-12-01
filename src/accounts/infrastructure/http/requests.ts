@@ -60,3 +60,14 @@ export const catalogRequest = pageSchema.extend({
       "words in a course's name, in any case, with or without diacritics",
     ),
 });
+
+// An address to ask for a course by, as the user typed it: the portal's
+// connector reads it (TakesRequests)
+export const addressRequest = z.object({
+  address: StoredText.trim()
+    .min(1)
+    .max(2048)
+    .describe(
+      "the course's address, e.g. a public repository's https://github.com/owner/name",
+    ),
+});

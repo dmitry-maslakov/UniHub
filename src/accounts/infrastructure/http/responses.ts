@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import type { Instance, LinkMode, PortalId } from '@app/kernel';
 import type { AccountStatus } from '../../domain/portal-account.js';
+import type { Request } from '../../domain/requests.js';
 import type { PortalView } from '../../application/portal-accounts.js';
 import type {
   CatalogCourseView,
@@ -18,9 +19,9 @@ export class PortalResponse implements PortalView {
   })
   label!: string;
   @ApiProperty({
-    enum: ['shared', 'token', 'public'],
+    enum: ['shared', 'token', 'public', 'requests'],
     description:
-      'how it is read: shared, by the one account the hub reads with; token, by your own; public, a catalog everyone reads, of which you pick the courses to show among yours',
+      'how it is read: shared, by the one account the hub reads with; token, by your own; public, a catalog everyone reads, of which you pick the courses to show among yours; requests, the courses you ask for by their address, which you alone read',
   })
   mode!: LinkMode;
   @ApiProperty({
@@ -96,4 +97,22 @@ export class CatalogResponse implements CatalogView {
   total!: number;
   @ApiProperty({ type: [CatalogCourseResponse], description: 'by name' })
   courses!: CatalogCourseResponse[];
+}
+
+export class RequestResponse implements Request {
+  @ApiProperty({
+    example: 'https://github.com/ftn/os-labs',
+    description:
+      "the course's id as the portal has it; the one to drop it by, URL-encoded",
+  })
+  externalId!: string;
+  @ApiProperty({
+    example: 'ftn/os-labs',
+    description: 'what it goes by till it is read',
+  })
+  name!: string;
+  @ApiProperty({ example: 'https://github.com/ftn/os-labs' })
+  url!: string;
+  @ApiProperty({ description: 'when you asked for it' })
+  createdAt!: Date;
 }

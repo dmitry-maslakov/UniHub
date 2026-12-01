@@ -17,6 +17,7 @@ const policy = links({
   moodle: { mode: 'token', adminsOnly: false },
   teams: { mode: 'shared', adminsOnly: false },
   catalog: { mode: 'public', adminsOnly: false },
+  git: { mode: 'requests', adminsOnly: false },
 });
 
 describe('PortalLinks', () => {
@@ -30,13 +31,13 @@ describe('PortalLinks', () => {
   });
 
   it("opens the portals not shared to users, those for admins to admins' only", () => {
-    expect(policy.openTo(true)).toEqual(['canvas', 'catalog', 'moodle']);
-    expect(policy.openTo(false)).toEqual(['catalog', 'moodle']);
+    expect(policy.openTo(true)).toEqual(['canvas', 'catalog', 'git', 'moodle']);
+    expect(policy.openTo(false)).toEqual(['catalog', 'git', 'moodle']);
     expect(links({}).openTo(true)).toEqual([]);
   });
 
-  it("reads with users' own accounts the portals linked by token, for admins or not", () => {
-    expect(policy.readWithAccounts()).toEqual(['canvas', 'moodle']);
+  it("reads with users' own accounts the portals linked by token or by requests, for admins or not", () => {
+    expect(policy.readWithAccounts()).toEqual(['canvas', 'git', 'moodle']);
     expect(links({}).readWithAccounts()).toEqual([]);
   });
 
@@ -44,7 +45,7 @@ describe('PortalLinks', () => {
     expect(policy.readByPicks()).toEqual(['catalog']);
     expect(links({}).readByPicks()).toEqual([]);
     expect(() => policy.checkPicking(portal('catalog'))).not.toThrow();
-    for (const id of ['canvas', 'teams', 'elsewhere'])
+    for (const id of ['canvas', 'teams', 'git', 'elsewhere'])
       expect(() => policy.checkPicking(portal(id))).toThrow(
         new NotPickableError(portal(id)),
       );
@@ -79,13 +80,21 @@ describe('PortalLinks', () => {
       return true;
     });
     // a shared portal needs nothing of its connector
-    expect(asked).toEqual(['canvas=token', 'moodle=token', 'catalog=public']);
+    expect(asked).toEqual([
+      'canvas=token',
+      'moodle=token',
+      'catalog=public',
+      'git=requests',
+    ]);
 
     expect(() => policy.checkAgainst((p) => p !== 'moodle')).toThrow(
       new UnsupportedLinkError(portal('moodle'), 'token'),
     );
     expect(() => policy.checkAgainst((p) => p !== 'catalog')).toThrow(
       new UnsupportedLinkError(portal('catalog'), 'public'),
+    );
+    expect(() => policy.checkAgainst((p) => p !== 'git')).toThrow(
+      new UnsupportedLinkError(portal('git'), 'requests'),
     );
   });
 });

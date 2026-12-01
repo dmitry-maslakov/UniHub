@@ -80,6 +80,35 @@ export default {
     },
     failed: 'Raskidanje veze nije uspelo. Pokušaj ponovo.',
   },
+  requests: {
+    help: 'Dodaj javni repozitorijum po adresi i UniHub čita njegove fajlove i README samo za tebe. Folderi ostaju kakvi su u repozitorijumu.',
+    label: 'Adresa repozitorijuma',
+    add: 'Dodaj',
+    added: '{{name}} je dodat. Fajlovi se pojavljuju za nekoliko minuta.',
+    loading: 'Učitavanje tvojih repozitorijuma',
+    aria: 'Tvoji repozitorijumi na {{label}}',
+    empty: {
+      title: 'Još nema repozitorijuma',
+      body: 'Nalepi adresu javnog repozitorijuma koji želiš u svojim kursevima.',
+    },
+    since: 'Dodato {{date}}',
+    open: 'Otvori',
+    remove: 'Ukloni',
+    removeAria: 'Ukloni {{name}}',
+    confirm: {
+      title: 'Ukloniti {{name}}?',
+      body: 'UniHub prestaje da ga čita za tebe, a njegovi fajlovi nestaju iz tvojih kurseva. Možeš ga kasnije ponovo dodati.',
+      action: 'Ukloni',
+    },
+    refused:
+      'To nije adresa javnog repozitorijuma koji UniHub može da čita. Kopiraj je sa stranice repozitorijuma.',
+    tooMany:
+      'Imaš najviše repozitorijuma koliko se može dodati. Prvo ukloni neki.',
+    tooFast:
+      'Previše izmena za kratko vreme. Sačekaj minut, pa pokušaj ponovo.',
+    failed: 'Dodavanje repozitorijuma nije uspelo. Pokušaj ponovo.',
+    dropFailed: 'Uklanjanje repozitorijuma nije uspelo. Pokušaj ponovo.',
+  },
   catalog: {
     picked_one: '{{count}} izabran',
     picked_few: '{{count}} izabrana',

@@ -17,7 +17,8 @@ import type { PortalAccountState } from '../src/accounts/domain/portal-account.j
 import type { Mail } from '../src/identity/domain/mailer.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
 import {
-  AccountCredentialQuery,
+  AccountRunQuery,
+  type AccountRun,
   AccountRejectedCommand,
 } from '../src/plugins/contracts.js';
 import { REDIS } from '../src/platform/redis/redis.module.js';
@@ -85,6 +86,10 @@ const SITE = 'https://lms.example.edu';
 
 @Module({ providers: [LinkedPortal, StaffPortal, SchoolPortal] })
 class LinkingPluginsModule {}
+
+// which seal of a token's credential a run had
+const seal = (run: AccountRun | null) =>
+  run?.kind === 'token' ? run.seal : 'none';
 
 describe('portal accounts', { timeout: 20_000 }, () => {
   let app: INestApplication;
@@ -200,17 +205,17 @@ describe('portal accounts', { timeout: 20_000 }, () => {
     const where = { userId: await userId('jo@portals.test') };
     await put(jo, 'linked', TOKENS.good).expect(204);
     const { id } = await prisma.portalAccount.findFirstOrThrow({ where });
-    const run = await app.get(QueryBus).execute(new AccountCredentialQuery(id));
+    const run = await app.get(QueryBus).execute(new AccountRunQuery(id));
     // linked again, the same portal user's account, while that run goes
     await put(jo, 'linked', TOKENS.good).expect(204);
 
     const commands = app.get(CommandBus);
-    await commands.execute(new AccountRejectedCommand(id, run!.seal));
+    await commands.execute(new AccountRejectedCommand(id, seal(run)));
     expect(
       await prisma.portalAccount.findFirstOrThrow({ where }),
     ).toMatchObject({ id, status: 'linked' });
-    const now = await app.get(QueryBus).execute(new AccountCredentialQuery(id));
-    await commands.execute(new AccountRejectedCommand(id, now!.seal));
+    const now = await app.get(QueryBus).execute(new AccountRunQuery(id));
+    await commands.execute(new AccountRejectedCommand(id, seal(now)));
     expect(
       (await prisma.portalAccount.findFirstOrThrow({ where })).status,
     ).toBe('revoked');

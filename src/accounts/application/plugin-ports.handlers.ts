@@ -6,7 +6,7 @@ import {
 } from '@nestjs/cqrs';
 import { Transactional } from '@nestjs-cls/transactional';
 import {
-  AccountCredentialQuery,
+  AccountRunQuery,
   AccountRejectedCommand,
   AdoptAccountsCommand,
   PortalReadersQuery,
@@ -25,12 +25,12 @@ export class PortalReadersHandler implements IQueryHandler<PortalReadersQuery> {
   }
 }
 
-@QueryHandler(AccountCredentialQuery)
-export class AccountCredentialHandler implements IQueryHandler<AccountCredentialQuery> {
+@QueryHandler(AccountRunQuery)
+export class AccountRunHandler implements IQueryHandler<AccountRunQuery> {
   constructor(private readonly accounts: PortalAccounts) {}
 
-  execute({ account }: AccountCredentialQuery) {
-    return this.accounts.credential(account);
+  execute({ account }: AccountRunQuery) {
+    return this.accounts.run(account);
   }
 }
 

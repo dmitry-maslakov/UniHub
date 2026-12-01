@@ -16,7 +16,7 @@ import type {
   IngestService,
 } from '../src/ingest/contracts.js';
 import {
-  AccountCredentialQuery,
+  AccountRunQuery,
   PortalReadersQuery,
 } from '../src/plugins/application/accounts.js';
 import { ConnectionDirectory } from '../src/plugins/application/connection-directory.js';
@@ -131,10 +131,11 @@ export const directoryOf = (
             : { shared: true },
       ],
       [
-        AccountCredentialQuery,
-        ({ account }: AccountCredentialQuery) =>
+        AccountRunQuery,
+        ({ account }: AccountRunQuery) =>
           credentials[account]
             ? {
+                kind: 'token',
                 credential: credentials[account],
                 seal: `seal-of-${account}`,
                 instance: credentials[account].url ?? NO_INSTANCE,
