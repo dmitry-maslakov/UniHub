@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { PassThrough, type Readable } from 'node:stream';
+import { pipeline, Transform, type Readable } from 'node:stream';
 import axios, { type AxiosInstance } from 'axios';
 import { portalRequests } from '@app/plugin-sdk';
 import { addressOf, type Repo } from './git.address.js';
@@ -17,6 +17,7 @@ const IDLE_MS = 60_000;
 const MAX_LISTING_BYTES = 32 * 1024 * 1024;
 // Gitea's trees, a page at a time
 const GITEA_PAGE = 1000;
+const MAX_PAGES = 1000;
 
 // The forges whose API lists a commit's tree with each blob's size, and
 // serves each file by its own address: a repository there is read without
@@ -87,11 +88,6 @@ class GitHub implements Forge {
       },
       signal,
     });
-    if (
-      (answer.status === 403 || answer.status === 429) &&
-      answer.headers['x-ratelimit-remaining'] === '0'
-    )
-      throw new Error("GitHub's limit for requests without a token: next run");
     return answerOf(answer, url);
   }
 }
@@ -111,6 +107,7 @@ class Gitea implements Forge {
       api,
     );
     const files: TreeFile[] = [];
+    let seen = 0;
     for (let page = 1; ; page++) {
       const url = `${api}/git/trees/${commit.commit.tree.sha}?recursive=true&per_page=${GITEA_PAGE}&page=${page}`;
       const tree = answerOf(
@@ -128,11 +125,17 @@ class Gitea implements Forge {
         }>(url, { signal }),
         api,
       );
+      // as many as the instance gives a page, whatever was asked
       const entries = tree.tree ?? [];
+      seen += entries.length;
       for (const e of entries)
         if (e.type === 'blob' && e.mode !== '120000')
           files.push({ path: e.path, oid: e.sha, size: e.size });
-      if (!entries.length || page * GITEA_PAGE >= tree.total_count) break;
+      if (seen >= tree.total_count) break;
+      if (!entries.length || page >= MAX_PAGES)
+        throw new ForgeRefusedError(
+          `${this.host} listed ${seen} of ${tree.total_count} entries`,
+        );
     }
     return { oid, date: commit.commit.committer.date, files };
   }
@@ -142,7 +145,23 @@ class Gitea implements Forge {
   }
 }
 
-function answerOf<T>(answer: { status: number; data: T }, url: string): T {
+// A forge's limit on requests without a token (GitHub's 60 an hour, its
+// secondary limits, raw's): the run ends, the next one goes on from there.
+const limited = (answer: {
+  status: number;
+  headers: Record<string, unknown>;
+}) =>
+  (answer.status === 403 || answer.status === 429) &&
+  (answer.headers['x-ratelimit-remaining'] === '0' ||
+    answer.headers['retry-after'] !== undefined ||
+    answer.status === 429);
+
+function answerOf<T>(
+  answer: { status: number; headers: Record<string, unknown>; data: T },
+  url: string,
+): T {
+  if (limited(answer))
+    throw new Error(`${new URL(url).host}'s limit on requests: next run`);
   if (answer.status === 404)
     throw new ForgeRefusedError('no such public repository');
   if (answer.status >= 400)
@@ -227,42 +246,55 @@ export class ForgeRepos implements Repos {
       oid: listing.oid,
       date: new Date(listing.date),
       files: listing.files.map((f) => ({ ...f, size: f.size ?? Infinity })),
-      open: (path) => {
+      open: (path, signal) => {
         if (!known.has(path)) throw new Error('no such file in the tree');
-        return this.fetch(forge.rawUrl(repo, listing.oid, path));
+        return this.fetch(forge.rawUrl(repo, listing.oid, path), signal);
       },
     };
   }
 
-  // a file's bytes as they come, never past maxFileBytes
-  private fetch(url: string): Readable {
-    const out = new PassThrough();
-    void (async () => {
-      try {
-        const answer = await this.http.get<Readable>(url, {
-          responseType: 'stream',
-          maxContentLength: this.options.maxFileBytes,
-          timeout: IDLE_MS,
-        });
+  // A file's bytes as they come, never past maxFileBytes: given up once
+  // nothing comes for IDLE_MS, on the run's signal, or once its reader
+  // stops (the request is aborted, its socket freed).
+  private fetch(url: string, signal?: AbortSignal): Readable {
+    const max = this.options.maxFileBytes;
+    const stop = new AbortController();
+    let idle: NodeJS.Timeout | undefined;
+    const wait = () => {
+      clearTimeout(idle);
+      idle = setTimeout(
+        () => out.destroy(new Error('no bytes for a minute')),
+        IDLE_MS,
+      );
+    };
+    let size = 0;
+    const out = new Transform({
+      transform(chunk: Buffer, _, done) {
+        wait();
+        size += chunk.length;
+        if (size > max) done(new Error('a file larger than its listing said'));
+        else done(null, chunk);
+      },
+    });
+    out.once('close', () => {
+      clearTimeout(idle);
+      stop.abort();
+    });
+    wait();
+    this.http
+      .get<Readable>(url, {
+        responseType: 'stream',
+        maxContentLength: max,
+        signal: signal ? AbortSignal.any([signal, stop.signal]) : stop.signal,
+      })
+      .then((answer) => {
         if (answer.status >= 400) {
           answer.data.destroy();
-          throw new Error(`${new URL(url).host} answered ${answer.status}`);
+          answerOf({ ...answer, data: null }, url);
         }
-        let size = 0;
-        for await (const chunk of answer.data as AsyncIterable<Buffer>) {
-          size += chunk.length;
-          if (size > this.options.maxFileBytes) {
-            answer.data.destroy();
-            throw new Error('a file larger than its listing said');
-          }
-          if (!out.write(chunk))
-            await new Promise((done) => out.once('drain', done));
-        }
-        out.end();
-      } catch (error) {
-        out.destroy(error as Error);
-      }
-    })();
+        pipeline(answer.data, out, () => {});
+      })
+      .catch((error: Error) => out.destroy(error));
     return out;
   }
 

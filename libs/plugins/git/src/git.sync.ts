@@ -188,7 +188,10 @@ export class GitSync {
     for (const file of fetch) {
       this.o.signal.throwIfAborted();
       await this.skipRefused(id, () =>
-        pass.content(fileId(id, file.path), checkout.open(file.path)),
+        pass.content(
+          fileId(id, file.path),
+          checkout.open(file.path, this.o.signal),
+        ),
       );
     }
     this.state.repos[id].done = true;

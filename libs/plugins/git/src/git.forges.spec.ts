@@ -123,10 +123,57 @@ describe('ForgeRepos on GitHub', () => {
     );
     await expect(repos.clone(ANA, signal, OID)).rejects.toThrow(/limit/);
   });
+  it('stops the request once its reader does', async () => {
+    github();
+    let aborted = false;
+    server.use(
+      http.get(
+        `https://raw.githubusercontent.com/ana/os/${OID}/labs/a%20b.c`,
+        ({ request }) => {
+          request.signal.addEventListener('abort', () => (aborted = true));
+          return new HttpResponse(
+            new ReadableStream({ start() {} }), // never ends
+          );
+        },
+      ),
+    );
+    const checkout = await repos.clone(ANA, signal, OID);
+    const stream = checkout.open('labs/a b.c');
+    await new Promise((done) => setTimeout(done, 20));
+    stream.destroy();
+    await vi.waitFor(() => expect(aborted).toBe(true));
+  });
+
+  it("gives a file up on the run's signal", async () => {
+    github();
+    server.use(
+      http.get(
+        `https://raw.githubusercontent.com/ana/os/${OID}/labs/a%20b.c`,
+        () => new HttpResponse(new ReadableStream({ start() {} })),
+      ),
+    );
+    const run = new AbortController();
+    const checkout = await repos.clone(ANA, signal, OID);
+    const reading = text(checkout.open('labs/a b.c', run.signal));
+    run.abort();
+    await expect(reading).rejects.toThrow();
+  });
+
+  it("says raw's limit is reached", async () => {
+    github();
+    server.use(
+      http.get(
+        `https://raw.githubusercontent.com/ana/os/${OID}/labs/a%20b.c`,
+        () => new HttpResponse('', { status: 429 }),
+      ),
+    );
+    const checkout = await repos.clone(ANA, signal, OID);
+    await expect(text(checkout.open('labs/a b.c'))).rejects.toThrow(/limit/);
+  });
 });
 
 describe('ForgeRepos on Codeberg', () => {
-  it('reads every page of the tree', async () => {
+  it('reads every page of the tree, as many a page as it gives', async () => {
     const API = 'https://codeberg.org/api/v1/repos/bo/ml';
     server.use(
       http.get(`${API}/git/commits/${OID}`, () =>
@@ -139,15 +186,16 @@ describe('ForgeRepos on Codeberg', () => {
       ),
       http.get(`${API}/git/trees/tr`, ({ request }) => {
         const page = Number(new URL(request.url).searchParams.get('page'));
+        // an instance giving 500 a page, whatever was asked
         return HttpResponse.json({
           total_count: 1001,
           tree:
-            page === 1
-              ? Array.from({ length: 1000 }, (_, i) => ({
-                  path: `f${i}`,
+            page <= 2
+              ? Array.from({ length: 500 }, (_, i) => ({
+                  path: `f${page}-${i}`,
                   mode: '100644',
                   type: 'blob',
-                  sha: `s${i}`,
+                  sha: `s${page}-${i}`,
                   size: 1,
                 }))
               : [

@@ -38,7 +38,8 @@ export interface Checkout {
   oid: string;
   date: Date;
   files: TreeFile[];
-  open(path: string): Readable;
+  // its bytes as they come, given up on `signal`
+  open(path: string, signal?: AbortSignal): Readable;
 }
 
 // What the plugin asks of the forges and of the clones it keeps: a port,
@@ -48,8 +49,9 @@ export interface Repos {
   head(repo: Repo, signal: AbortSignal): Promise<string>;
   // its tree at `oid`, if a clone of it is kept
   cached(repo: Repo, oid: string): Promise<Checkout | null>;
-  // a clone of its default branch as it is now, kept: at a newer commit
-  // than head() said, if it moved on meanwhile
+  // its tree at `oid` where the forge's API lists it (ForgeRepos); else a
+  // clone of its default branch as it is now, kept: at a newer commit than
+  // head() said, if it moved on meanwhile
   clone(repo: Repo, signal: AbortSignal, oid?: string): Promise<Checkout>;
   // clones no run used for `days` go
   prune(days: number): Promise<void>;
