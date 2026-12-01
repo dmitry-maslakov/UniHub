@@ -1,6 +1,5 @@
 import { posix } from 'node:path';
 import type { Logger } from '@nestjs/common';
-import { marked } from 'marked';
 import {
   InvalidRecordError,
   type CoursePass,
@@ -140,7 +139,7 @@ export class GitSync {
     return { id, repo, pass, checkout, fetch };
   }
 
-  // the README, as the post the course page shows first
+  // the README, as the post the course page shows first: its text
   private async readme(
     id: string,
     repo: Repo,
@@ -148,10 +147,9 @@ export class GitSync {
     checkout: Checkout,
     file: TreeFile,
   ) {
+    // as written: a repository's markdown may hold any HTML, so none is
+    // made of it here
     const text = await readUpTo(checkout.open(file.path), MAX_README_BYTES);
-    const body = /\.(md|markdown)$/i.test(file.path)
-      ? await marked.parse(text, { async: true })
-      : `<pre>${escape(text)}</pre>`;
     await pass.item({
       externalId: readmeId(id),
       course: id,
@@ -159,7 +157,7 @@ export class GitSync {
       title: repo.path,
       url: blobUrlOf(repo, checkout.oid, file.path),
       publishedAt: checkout.date,
-      raw: { body },
+      raw: { text },
     });
   }
 
@@ -213,12 +211,6 @@ export class GitSync {
 
 export const fileId = (repo: string, path: string) => `${repo}#${path}`;
 export const readmeId = (repo: string) => `${repo}#README`;
-
-const escape = (text: string) =>
-  text.replace(
-    /[&<>]/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!,
-  );
 
 // a stream's first `max` bytes, as UTF-8
 async function readUpTo(stream: AsyncIterable<Buffer>, max: number) {

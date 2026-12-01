@@ -28,7 +28,7 @@ describe('gitSettings', () => {
       { GIT_HOSTS: 'localhost' },
       { GIT_MAX_FILES: '0' },
       { GIT_MAX_FILE_MB: 'ten' },
-    ])
+    ] as Record<string, string>[])
       expect(parse(env).success, JSON.stringify(env)).toBe(false);
   });
 });

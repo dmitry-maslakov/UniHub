@@ -25,6 +25,8 @@ export const blobUrlOf = (repo: Repo, oid: string, file: string) => {
   return `${addressOf(repo)}/${at}/${oid}/${path}`;
 };
 
+const PAGES = new Set(['tree', 'blob', 'raw', 'commits', 'issues']);
+
 const SEGMENT = /^[a-z0-9_.-]{1,100}$/;
 
 // Where a forge's paths end: GitHub's and Codeberg's repositories are
@@ -33,7 +35,11 @@ const SEGMENT = /^[a-z0-9_.-]{1,100}$/;
 const pathOf = (host: string, segments: string[]) => {
   if (host === 'github.com' || host === 'codeberg.org')
     return segments.slice(0, 2);
-  const end = segments.indexOf('-');
+  // up to /-/, or to a page GitLab still answers without it
+  // (/tree/main, /blob/main/x)
+  const end = segments.findIndex(
+    (s, i) => s === '-' || (i >= 2 && PAGES.has(s)),
+  );
   return end === -1 ? segments : segments.slice(0, end);
 };
 

@@ -147,6 +147,9 @@ export abstract class PortalAccountRepository {
   // The account and its sealed credential, at once, in place of any account
   // the user had of the portal and its credential
   abstract save(account: PortalAccount, sealed: string): Promise<void>;
+  // the user's account of the portal locked till the transaction ends, so
+  // two requests of theirs at once go one after the other; there or not
+  abstract lock(userId: string, portal: PortalId): Promise<void>;
   // a requester's, which has none, in place of any the user had of the
   // portal: their credential goes, and what it asked for with an account
   // it no longer is

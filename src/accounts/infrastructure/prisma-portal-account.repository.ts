@@ -91,6 +91,13 @@ export class PrismaPortalAccountRepository extends PortalAccountRepository {
     });
   }
 
+  // a transaction-scoped advisory lock, as the account may not exist yet
+  @Transactional(Propagation.Mandatory)
+  async lock(userId: string, portal: PortalId) {
+    await this.txHost.tx
+      .$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`account:${userId}:${portal}`}, 0))`;
+  }
+
   // as save() does, then no credential: one the user's account of before
   // had goes, carried to the new id and dropped. What the old account
   // asked for is no requester's of the new one's: a new id drops it

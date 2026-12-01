@@ -21,6 +21,9 @@ describe('repoOf', () => {
     expect(
       repoOf('https://gitlab.com/uns/ftn/math/algebra/-/tree/main', HOSTS),
     ).toEqual({ host: 'gitlab.com', path: 'uns/ftn/math/algebra' });
+    expect(
+      repoOf('https://gitlab.com/uns/algebra/blob/main/x.md', HOSTS),
+    ).toEqual({ host: 'gitlab.com', path: 'uns/algebra' });
   });
 
   it('refuses any other address, quoting none of it', () => {

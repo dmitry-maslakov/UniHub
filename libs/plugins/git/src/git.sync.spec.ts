@@ -63,7 +63,7 @@ describe('GitSync', () => {
       course: LABS,
       kind: 'page',
       title: 'ftn/os-labs',
-      raw: { body: expect.stringContaining('<em>this</em>') },
+      raw: { text: '# OS labs\n\nRead *this* first.' },
     });
     expect(ingest.log.indexOf(`end ${NOTES}`)).toBeLessThan(
       ingest.log.findIndex((l) => l.startsWith('content')),

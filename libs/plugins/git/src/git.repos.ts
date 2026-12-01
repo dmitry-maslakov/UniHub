@@ -1,9 +1,18 @@
 import { createHash, randomUUID } from 'node:crypto';
-import fs, { createReadStream } from 'node:fs';
-import { mkdir, readdir, rename, rm, stat, utimes } from 'node:fs/promises';
-import { join, resolve, sep } from 'node:path';
-import type { Readable } from 'node:stream';
+import fs from 'node:fs';
+import {
+  mkdir,
+  readdir,
+  rename,
+  rm,
+  rmdir,
+  stat,
+  utimes,
+} from 'node:fs/promises';
+import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import axios from 'axios';
+import pLimit from 'p-limit';
 import git, {
   type GitHttpRequest,
   type GitHttpResponse,
@@ -12,16 +21,19 @@ import git, {
 import { portalRequests } from '@app/plugin-sdk';
 import { addressOf, cloneUrlOf, type Repo } from './git.address.js';
 import type { TreeFile } from './git.files.js';
+import { packedSizes } from './git.pack.js';
 
-// a tree's path that stays in the clone: a hostile repository's tree may
-// name ../ (git refuses to check one out; this doesn't count on that)
-const inside = (dir: string, path: string) => {
-  const at = resolve(dir, path);
-  return at.startsWith(resolve(dir) + sep);
-};
+// how long the forge may take to say where a branch is, and to give a
+// clone, whatever the run's own time; and to send nothing at all
+const HEAD_MS = 30_000;
+const CLONE_MS = 10 * 60_000;
+const IDLE_MS = 60_000;
+// a clone a run is making: one older than this was left by a run that died
+const STALE_CLONE_MS = 2 * CLONE_MS;
 
-// A repository's tree at one commit, cloned: its files, the commit's date,
-// and each file's bytes.
+// A repository's tree at one commit, cloned: its files, each with its
+// blob's size, the commit's date, and a file's bytes, read off the pack
+// only when asked for (nothing is checked out).
 export interface Checkout {
   oid: string;
   date: Date;
@@ -54,6 +66,8 @@ export function guardedHttp(options: {
   const client = axios.create({
     ...portalRequests,
     maxContentLength: options.maxBytes,
+    // no bytes for this long, and the request is given up
+    timeout: IDLE_MS,
     responseType: 'stream',
     validateStatus: () => true,
   });
@@ -90,8 +104,12 @@ export function guardedHttp(options: {
 // Clones kept under `root`, one directory per repository (by a hash of its
 // address) and commit: a commit's tree never changes, so the accounts'
 // runs share them, and one that clones while another reads makes a new
-// directory and renames it in place.
+// directory and renames it in place. Bare of a work tree: what's on disk
+// is the pack, at most maxRepoBytes, never its blobs inflated. One clone
+// at a time per process, as isomorphic-git holds the pack in memory.
 export class IsoGitRepos implements Repos {
+  private readonly cloning = pLimit(1);
+
   constructor(
     private readonly options: {
       root: string;
@@ -102,7 +120,7 @@ export class IsoGitRepos implements Repos {
 
   async head(repo: Repo, signal: AbortSignal) {
     const refs = await git.listServerRefs({
-      http: this.http(signal),
+      http: this.http(AbortSignal.any([signal, AbortSignal.timeout(HEAD_MS)])),
       url: cloneUrlOf(repo),
       protocolVersion: 2,
       prefix: 'HEAD',
@@ -116,7 +134,7 @@ export class IsoGitRepos implements Repos {
   async cached(repo: Repo, oid: string) {
     const dir = join(this.dirOf(repo), oid);
     try {
-      await stat(join(dir, '.git'));
+      await stat(join(dir, '.git', 'HEAD'));
     } catch {
       return null;
     }
@@ -125,26 +143,35 @@ export class IsoGitRepos implements Repos {
     return this.checkoutOf(dir, oid);
   }
 
-  async clone(repo: Repo, signal: AbortSignal) {
+  clone(repo: Repo, signal: AbortSignal) {
+    return this.cloning(() => this.cloneNow(repo, signal));
+  }
+
+  private async cloneNow(repo: Repo, signal: AbortSignal) {
+    signal.throwIfAborted();
     const into = this.dirOf(repo);
     const temp = join(into, `.clone-${randomUUID()}`);
     await mkdir(into, { recursive: true });
     try {
       await git.clone({
         fs,
-        http: this.http(signal),
+        http: this.http(
+          AbortSignal.any([signal, AbortSignal.timeout(CLONE_MS)]),
+        ),
         dir: temp,
         url: cloneUrlOf(repo),
         depth: 1,
         singleBranch: true,
         noTags: true,
+        noCheckout: true,
       });
       const oid = await git.resolveRef({ fs, dir: temp, ref: 'HEAD' });
       const dir = join(into, oid);
       try {
         await rename(temp, dir);
-      } catch {
+      } catch (error) {
         // another run's clone of the same commit got there first
+        if (!['EEXIST', 'ENOTEMPTY'].includes(codeOf(error))) throw error;
         await rm(temp, { recursive: true, force: true });
       }
       return this.checkoutOf(dir, oid);
@@ -154,22 +181,26 @@ export class IsoGitRepos implements Repos {
     }
   }
 
+  // What can't be read or is gone already (another run's prune) is
+  // skipped: pruning never fails a run. A repository's directory goes only
+  // empty (rmdir), so a clone that just made it keeps it.
   async prune(days: number) {
     const before = Date.now() - days * 86_400_000;
-    let repos: string[];
-    try {
-      repos = await readdir(this.options.root);
-    } catch {
-      return;
-    }
-    for (const repo of repos) {
+    for (const repo of await entries(this.options.root)) {
       const dir = join(this.options.root, repo);
-      for (const commit of await readdir(dir)) {
-        const at = join(dir, commit);
-        if ((await stat(at)).mtimeMs < before)
-          await rm(at, { recursive: true, force: true });
+      for (const name of await entries(dir)) {
+        const at = join(dir, name);
+        const old = name.startsWith('.clone-')
+          ? Date.now() - STALE_CLONE_MS
+          : before;
+        try {
+          if ((await stat(at)).mtimeMs < old)
+            await rm(at, { recursive: true, force: true });
+        } catch {
+          // gone meanwhile
+        }
       }
-      if (!(await readdir(dir)).length) await rm(dir, { recursive: true });
+      await rmdir(dir).catch(() => {});
     }
   }
 
@@ -187,9 +218,10 @@ export class IsoGitRepos implements Repos {
   }
 
   // the commit's blobs, as the tree has them (no symlinks, no submodules),
-  // each one's size the file's checked out
+  // each one's size its pack's
   private async checkoutOf(dir: string, oid: string): Promise<Checkout> {
     const { commit } = await git.readCommit({ fs, dir, oid });
+    const sizes = await packedSizes(join(dir, '.git'));
     const files: TreeFile[] = [];
     await git.walk({
       fs,
@@ -199,21 +231,35 @@ export class IsoGitRepos implements Repos {
         if (!entry || path === '.') return true;
         const type = await entry.type();
         if (type !== 'blob') return type === 'tree' ? true : null;
-        if ((await entry.mode()) === 0o120000 || !inside(dir, path))
-          return null;
-        const { size } = await stat(join(dir, path));
-        files.push({ path, oid: await entry.oid(), size });
+        if ((await entry.mode()) === 0o120000) return null;
+        const blob = await entry.oid();
+        // one not in the pack is no clone's: too large to tell
+        files.push({ path, oid: blob, size: sizes.get(blob) ?? Infinity });
         return true;
       },
     });
+    const byPath = new Map(files.map((f) => [f.path, f.oid]));
     return {
       oid,
       date: new Date(commit.committer.timestamp * 1000),
       files,
       open: (path) => {
-        if (!inside(dir, path)) throw new Error('a path outside the clone');
-        return createReadStream(join(dir, path));
+        const blob = byPath.get(path);
+        if (!blob) throw new Error('no such file in the tree');
+        return Readable.from(
+          (async function* () {
+            yield Buffer.from(
+              (await git.readBlob({ fs, dir, oid: blob })).blob,
+            );
+          })(),
+        );
       },
     };
   }
 }
+
+const codeOf = (error: unknown) =>
+  (error as NodeJS.ErrnoException | null)?.code ?? '';
+
+// a directory's names, none if it isn't there
+const entries = (dir: string) => readdir(dir).catch(() => [] as string[]);

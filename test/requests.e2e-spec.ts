@@ -158,4 +158,21 @@ describe('requests', { timeout: 20_000 }, () => {
     expect(await prisma.portalAccount.count({ where })).toBe(0);
     expect(await prisma.requestedCourse.count()).toBeGreaterThan(0);
   });
+
+  it('makes one account of two first requests at once', async () => {
+    const di = await signUp('di@requests.test');
+    const ask = (address: string) =>
+      http().post(path()).set('cookie', di).send({ address });
+
+    await Promise.all([
+      ask('https://forge.example.org/di/one').expect(201),
+      ask('https://forge.example.org/di/two').expect(201),
+    ]);
+    const where = { userId: await userId('di@requests.test') };
+    const [account] = await prisma.portalAccount.findMany({ where });
+    expect(await prisma.portalAccount.count({ where })).toBe(1);
+    expect(
+      await prisma.requestedCourse.count({ where: { accountId: account.id } }),
+    ).toBe(2);
+  });
 });

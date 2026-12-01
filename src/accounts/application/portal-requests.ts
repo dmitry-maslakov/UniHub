@@ -88,6 +88,7 @@ export class PortalRequests {
     portal: PortalId,
     asked: Omit<Request, 'createdAt'>,
   ) {
+    await this.accounts.lock(userId, portal);
     const had = await this.accounts.find(userId, portal);
     const account = PortalAccount.requester(had, { userId, portal });
     if (account !== had) await this.accounts.saveRequester(account);
@@ -104,6 +105,7 @@ export class PortalRequests {
 
   @Transactional()
   private async remove(userId: string, portal: PortalId, externalId: string) {
+    await this.accounts.lock(userId, portal);
     const account = await this.accounts.find(userId, portal);
     if (account?.mode !== 'requests') return null;
     if (!(await this.requests.remove(account.id, externalId))) return null;

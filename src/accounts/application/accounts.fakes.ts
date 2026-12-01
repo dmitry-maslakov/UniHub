@@ -78,6 +78,8 @@ export class InMemoryAccounts extends PortalAccountRepository {
     });
   }
 
+  async lock() {}
+
   async saveRequester(account: PortalAccount) {
     const state = account.snapshot;
     this.rows.set(`${state.userId}:${state.portal}`, {

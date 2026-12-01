@@ -21,6 +21,7 @@ import { GitSync } from './git.sync.js';
 export class GitConnector implements PollsPortal, TakesRequests {
   private readonly logger = new Logger(GitConnector.name);
   private readonly repos: Repos;
+  private pruned = 0;
 
   constructor(
     @Inject(gitConfig.KEY)
@@ -52,6 +53,9 @@ export class GitConnector implements PollsPortal, TakesRequests {
       logger: this.logger,
       signal,
     }).run();
+    // once an hour at most, whatever the number of accounts' runs
+    if (Date.now() - this.pruned < 3_600_000) return;
+    this.pruned = Date.now();
     await this.repos.prune(this.config.keepDays);
   }
 }
