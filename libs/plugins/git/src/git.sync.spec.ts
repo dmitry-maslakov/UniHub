@@ -11,11 +11,15 @@ const warned: string[] = [];
 
 const run = (
   requested: string[],
-  limits = { maxFileBytes: 1000, maxFiles: 100 },
+  limits: { maxFileBytes: number; maxFiles: number; maxReadBytes?: number } = {
+    maxFileBytes: 1000,
+    maxFiles: 100,
+  },
 ) =>
   new GitSync({
     requested,
     hosts: HOSTS,
+    maxReadBytes: Infinity,
     ...limits,
     ingest,
     repos: forge,

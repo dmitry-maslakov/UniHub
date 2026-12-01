@@ -50,7 +50,7 @@ export interface Repos {
   cached(repo: Repo, oid: string): Promise<Checkout | null>;
   // a clone of its default branch as it is now, kept: at a newer commit
   // than head() said, if it moved on meanwhile
-  clone(repo: Repo, signal: AbortSignal): Promise<Checkout>;
+  clone(repo: Repo, signal: AbortSignal, oid?: string): Promise<Checkout>;
   // clones no run used for `days` go
   prune(days: number): Promise<void>;
 }

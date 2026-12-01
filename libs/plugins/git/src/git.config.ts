@@ -33,7 +33,10 @@ export const gitSettings = z
     GIT_MAX_FILE_MB: positive(10),
     // files past this many in a repository are left out, by path
     GIT_MAX_FILES: positive(2000),
-    // a clone that would be more is given up
+    // past this much in all, a repository's files are left out, by path
+    GIT_MAX_READ_MB: positive(1024),
+    // a clone (GitLab and others, not read through their API) that would
+    // be more is given up
     GIT_MAX_REPO_MB: positive(200),
     // names neither the hub nor whoever runs it
     GIT_USER_AGENT: z.string().min(1).default('course-sync'),
@@ -44,6 +47,7 @@ export const gitSettings = z
     keepDays: env.GIT_KEEP_DAYS,
     maxFileBytes: env.GIT_MAX_FILE_MB * 1024 * 1024,
     maxFiles: env.GIT_MAX_FILES,
+    maxReadBytes: env.GIT_MAX_READ_MB * 1024 * 1024,
     maxRepoBytes: env.GIT_MAX_REPO_MB * 1024 * 1024,
     userAgent: env.GIT_USER_AGENT,
   }));

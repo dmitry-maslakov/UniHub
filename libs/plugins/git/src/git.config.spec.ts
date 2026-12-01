@@ -12,6 +12,7 @@ describe('gitSettings', () => {
       keepDays: 7,
       maxFileBytes: 10 * 1024 * 1024,
       maxFiles: 2000,
+      maxReadBytes: 1024 * 1024 * 1024,
       maxRepoBytes: 200 * 1024 * 1024,
       userAgent: 'course-sync',
     });

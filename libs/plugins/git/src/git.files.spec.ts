@@ -1,7 +1,7 @@
 import { choose, readmeOf, type TreeFile } from './git.files.js';
 
 const file = (path: string, size = 10): TreeFile => ({ path, oid: path, size });
-const LIMITS = { maxFileBytes: 100, maxFiles: 3 };
+const LIMITS = { maxFileBytes: 100, maxFiles: 3, maxReadBytes: Infinity };
 
 describe('choose', () => {
   it("leaves out others' code, builds, lockfiles and binaries", () => {
@@ -33,6 +33,27 @@ describe('choose', () => {
     );
     expect(files.map((f) => f.path)).toEqual(['a.md', 'b.md', 'c.md']);
     expect(skipped).toEqual({ kind: 0, size: 1, count: 1 });
+  });
+
+  it('leaves out those past the total, by path', () => {
+    const { files, skipped } = choose(
+      [file('c.pdf', 40), file('a.pdf', 40), file('b.pdf', 40)],
+      { ...LIMITS, maxReadBytes: 90 },
+    );
+    expect(files.map((f) => f.path)).toEqual(['a.pdf', 'b.pdf']);
+    expect(skipped).toEqual({ kind: 0, size: 0, count: 1 });
+  });
+
+  it("leaves out Visual Studio's caches", () => {
+    const { files } = choose(
+      [
+        file('lab/.vs/x/db.ipch'),
+        file('lab/ipch/a.ipch'),
+        file('lab/main.cpp'),
+      ],
+      LIMITS,
+    );
+    expect(files.map((f) => f.path)).toEqual(['lab/main.cpp']);
   });
 });
 
