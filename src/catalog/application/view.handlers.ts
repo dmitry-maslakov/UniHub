@@ -1,5 +1,6 @@
 import { CommandHandler, type ICommandHandler } from '@nestjs/cqrs';
 import { Transactional } from '@nestjs-cls/transactional';
+import type { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 import {
   fingerprintOf,
   viewChange,
@@ -86,11 +87,15 @@ export class ViewCoursesHandler implements ICommandHandler<ViewCoursesCommand> {
   }
 }
 
+// A course's view is changed whole or not at all, a query or more a record:
+// a repository of 20,000 files takes a minute or more, far past Prisma's 5 s.
+const VIEW_COURSE_TX = { timeout: 10 * 60_000, maxWait: 30_000 };
+
 @CommandHandler(ViewCourseCommand)
 export class ViewCourseHandler implements ICommandHandler<ViewCourseCommand> {
   constructor(private readonly views: ViewRepository) {}
 
-  @Transactional()
+  @Transactional<TransactionalAdapterPrisma>(VIEW_COURSE_TX)
   async execute({
     account,
     site,
