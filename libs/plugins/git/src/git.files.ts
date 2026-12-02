@@ -21,6 +21,8 @@ const SKIP_DIRS = new Set([
   'venv',
   '.idea',
   '.vscode',
+  '.vs',
+  'ipch',
   '.gradle',
   'dist',
 ]);
@@ -38,7 +40,7 @@ const LOCKFILES = new Set([
 ]);
 
 const BINARY =
-  /\.(exe|dll|so|dylib|o|a|obj|lib|class|jar|pyc|pyo|bin|wasm|map)$|\.min\.(js|css)$/i;
+  /\.(exe|dll|so|dylib|o|a|obj|lib|class|jar|pyc|pyo|bin|wasm|map|ipch|pdb|idb|ilk|ncb|sdf|suo|tlog|pch|iobj|ipdb)$|\.min\.(js|css)$/i;
 
 export interface Chosen {
   files: TreeFile[];
@@ -48,10 +50,11 @@ export interface Chosen {
 
 export function choose(
   tree: readonly TreeFile[],
-  limits: { maxFileBytes: number; maxFiles: number },
+  limits: { maxFileBytes: number; maxFiles: number; maxReadBytes: number },
 ): Chosen {
   const skipped = { kind: 0, size: 0, count: 0 };
   const files: TreeFile[] = [];
+  let total = 0;
   for (const file of [...tree].sort((a, b) => (a.path < b.path ? -1 : 1))) {
     const parts = file.path.split('/');
     const name = parts.at(-1)!.toLowerCase();
@@ -62,8 +65,15 @@ export function choose(
     )
       skipped.kind++;
     else if (file.size > limits.maxFileBytes) skipped.size++;
-    else if (files.length >= limits.maxFiles) skipped.count++;
-    else files.push(file);
+    else if (
+      files.length >= limits.maxFiles ||
+      total + file.size > limits.maxReadBytes
+    )
+      skipped.count++;
+    else {
+      files.push(file);
+      total += file.size;
+    }
   }
   return { files, skipped };
 }

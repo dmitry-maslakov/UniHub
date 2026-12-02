@@ -8,6 +8,7 @@ import {
 } from '@app/plugin-sdk';
 import { requestOf } from './git.address.js';
 import { gitConfig } from './git.config.js';
+import { ForgeRepos } from './git.forges.js';
 import { IsoGitRepos, type Repos } from './git.repos.js';
 import { GitSync } from './git.sync.js';
 
@@ -27,11 +28,18 @@ export class GitConnector implements PollsPortal, TakesRequests {
     @Inject(gitConfig.KEY)
     private readonly config: ConfigType<typeof gitConfig>,
   ) {
-    this.repos = new IsoGitRepos({
-      root: config.cachePath,
-      userAgent: config.userAgent,
-      maxRepoBytes: config.maxRepoBytes,
-    });
+    this.repos = new ForgeRepos(
+      new IsoGitRepos({
+        root: config.cachePath,
+        userAgent: config.userAgent,
+        maxRepoBytes: config.maxRepoBytes,
+      }),
+      {
+        root: config.cachePath,
+        userAgent: config.userAgent,
+        maxFileBytes: config.maxFileBytes,
+      },
+    );
   }
 
   address(input: string) {
@@ -48,6 +56,7 @@ export class GitConnector implements PollsPortal, TakesRequests {
       hosts: this.config.hosts,
       maxFileBytes: this.config.maxFileBytes,
       maxFiles: this.config.maxFiles,
+      maxReadBytes: this.config.maxReadBytes,
       ingest,
       repos: this.repos,
       logger: this.logger,

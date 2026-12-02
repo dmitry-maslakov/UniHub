@@ -20,6 +20,7 @@ export interface SyncOptions {
   hosts: readonly string[];
   maxFileBytes: number;
   maxFiles: number;
+  maxReadBytes: number;
   ingest: PortalIngest;
   repos: Repos;
   logger: Pick<Logger, 'log' | 'warn'>;
@@ -95,12 +96,12 @@ export class GitSync {
     if (had?.head === head && had.done) return null;
     const checkout =
       (await this.o.repos.cached(repo, head)) ??
-      (await this.o.repos.clone(repo, this.o.signal));
+      (await this.o.repos.clone(repo, this.o.signal, head));
     const { files, skipped } = choose(checkout.files, this.o);
     const left = skipped.kind + skipped.size + skipped.count;
     if (left)
       this.o.logger.log(
-        `${id}: ${left} files left out (${skipped.kind} of no use, ${skipped.size} too large, ${skipped.count} past the number)`,
+        `${id}: ${left} files left out (${skipped.kind} of no use, ${skipped.size} too large, ${skipped.count} past the number or the total)`,
       );
 
     const pass = await this.o.ingest.pass(id);
@@ -187,7 +188,10 @@ export class GitSync {
     for (const file of fetch) {
       this.o.signal.throwIfAborted();
       await this.skipRefused(id, () =>
-        pass.content(fileId(id, file.path), checkout.open(file.path)),
+        pass.content(
+          fileId(id, file.path),
+          checkout.open(file.path, this.o.signal),
+        ),
       );
     }
     this.state.repos[id].done = true;
