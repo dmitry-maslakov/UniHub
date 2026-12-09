@@ -1,220 +1,198 @@
 import { posix } from 'node:path';
 import type { Logger } from '@nestjs/common';
+import type { RunContext, RunItem } from '@app/plugin-sdk';
 import {
-  InvalidRecordError,
-  type CoursePass,
-  type FileRecord,
-  type PortalIngest,
-} from '@app/plugin-sdk';
-import { blobUrlOf, repoOf, type Repo } from './git.address.js';
-import { choose, readmeOf, type TreeFile } from './git.files.js';
-import type { Checkout, Repos } from './git.repos.js';
-import { stateOf, type RepoState, type State } from './git.state.js';
+  addressOf,
+  keyOf,
+  pageUrlOf,
+  RepoAddressError,
+  repoOf,
+  textOf,
+  type Repo,
+} from './git.address.js';
+import { choose, readmeOf } from './git.files.js';
+import type { Checkout, Head, Repos } from './git.repos.js';
+import { stateOf } from './git.state.js';
 
-// a README past this is a post of its first part
+// a README past this is a text of its first part
 const MAX_README_BYTES = 512 * 1024;
+// file things sent with one Have
+const BATCH = 100;
+// The rules that make a tree's list (choose(), readmeOf(), the keys and
+// metadata below): a set's id says which, so a change of them lists every
+// repository anew instead of reading an old list as the new one's
+const LISTING = 1;
 
-export interface SyncOptions {
-  // the repositories the account asked for, by their addresses
-  requested: readonly string[];
-  hosts: readonly string[];
+export interface Limits {
   maxFileBytes: number;
   maxFiles: number;
   maxReadBytes: number;
-  ingest: PortalIngest;
+}
+
+export interface SyncOptions extends Limits {
+  hosts: readonly string[];
   repos: Repos;
-  logger: Pick<Logger, 'log' | 'warn'>;
-  signal: AbortSignal;
+  logger: Pick<Logger, 'log'>;
 }
 
-interface Passed {
-  id: string;
-  repo: Repo;
-  pass: CoursePass;
-  checkout: Checkout;
-  // the files the hub asked for, by path
-  fetch: TreeFile[];
-}
+// The set a repository's tree is (connectors-v3.md, section 4): the
+// repository at a commit, and all that changes its list or its things'
+// metadata — the branch its pages are on, and the limits on its files.
+// Two connections of one repository at one commit, alike set up, read the
+// same set: the second gets it all with one UseSet.
+export const setIdOf = (repo: Repo, head: Head, limits: Limits) =>
+  `${keyOf(repo)}@${head.oid}#v${LISTING}` +
+  `;branch=${encodeURIComponent(head.branch ?? '')}` +
+  `;files=${limits.maxFiles};file=${limits.maxFileBytes}` +
+  `;read=${limits.maxReadBytes}`;
 
-// One run of a requester's account (README, Git repositories): the
-// repositories it asked for are its courses, each one's default branch a
-// pass of its files (folders as paths) and its README a post. A repository
-// whose branch hasn't moved since, and whose files the hub had, is left as
-// it is: no clone. One that can't be read this run keeps what its view
-// had.
+// Bytes are named by their blob, on their host (section 2): the same file
+// in a fork, or in another commit, is downloaded once
+export const blobIdOf = (repo: Repo, oid: string) => `${repo.host}:blob:${oid}`;
+
+export const fileKeyOf = (repo: Repo, path: string) => `${keyOf(repo)}:${path}`;
+export const folderKeyOf = (repo: Repo, path: string) =>
+  `${keyOf(repo)}:${path}/`;
+export const readmeKeyOf = (repo: Repo) => `${keyOf(repo)}#readme`;
+
+// One run of a connection of one repository (README, Git repositories): its
+// default branch's files, each under its folders, and its README a text.
+//
+// The ownership rule (section 4): a set or a blob is named only once this
+// run's forge said where the branch is and the commit's tree was received
+// from the forge. Every repository is public and read with no credential,
+// so a tree another run received is one this run's access gets alike: a
+// tree kept (cached()) counts, a commit only announced does not.
+//
+// A branch where the last run left it, listed alike, is the set the
+// connection reads already: the run says nothing changed and ends. Any
+// failure leaves the state empty, so the next run names its set again.
 export class GitSync {
-  private state!: State;
-
   constructor(private readonly o: SyncOptions) {}
 
-  async run() {
-    this.state = stateOf(await this.o.ingest.state());
-    const repos = new Map<string, Repo>();
-    for (const id of this.o.requested) {
-      // the hub keeps what the connector made of an address: its own
-      try {
-        repos.set(id, repoOf(id, this.o.hosts));
-      } catch {
-        this.o.logger.warn(`${id}: no repository of the forges read`);
+  async run(run: RunContext) {
+    run.state = {};
+    let repo: Repo;
+    try {
+      repo = repoOf(textOf(run.connection.settings.url), this.o.hosts);
+    } catch (error) {
+      if (!(error instanceof RepoAddressError)) throw error;
+      // a forge the operator no longer allows: its things close
+      await run.fail('', 'forbidden', {
+        message: `not a repository this hub reads: ${error.message}`,
+      });
+      return;
+    }
+    const key = keyOf(repo);
+    const had = stateOf(run.connection.state)[key];
+    await run.scope('', async () => {
+      const head = await this.o.repos.head(repo, run.signal);
+      if (had && had === setIdOf(repo, head, this.o)) {
+        run.facts.unchanged = true;
+        run.state = { [key]: had };
+        return;
       }
-    }
-    const { refused } = await this.o.ingest.courses(
-      [...repos].map(([id, repo]) => ({
-        externalId: id,
-        name: repo.path,
-        url: id,
-      })),
-    );
-    for (const { externalId, error } of refused) {
-      this.o.logger.warn(`${externalId}: ${error.message}`);
-      repos.delete(externalId);
-    }
-    // what the account no longer asks for is no longer in its view
-    for (const id of Object.keys(this.state.repos))
-      if (!repos.has(id)) delete this.state.repos[id];
-    await this.save();
-
-    const passed: Passed[] = [];
-    for (const [id, repo] of repos) {
-      this.o.signal.throwIfAborted();
-      try {
-        const done = await this.read(id, repo);
-        if (done) passed.push(done);
-      } catch (error) {
-        if (this.o.signal.aborted) throw error;
-        this.o.logger.warn(`${id}: ${(error as Error).message}`);
-      }
-    }
-    for (const done of passed) await this.download(done);
+      const checkout =
+        (await this.o.repos.cached(repo, head.oid)) ??
+        (await this.o.repos.clone(repo, run.signal, head.oid));
+      // a clone is of the branch as it is now: past head, if it moved
+      const setId = setIdOf(repo, { ...head, oid: checkout.oid }, this.o);
+      await run.set('', setId, () =>
+        this.list(run, repo, head.branch, checkout),
+      );
+      run.state = { [key]: setId };
+    });
   }
 
-  // Its pass, if its branch moved or the hub still lacks some of its files;
-  // null when its view is as it should be.
-  private async read(id: string, repo: Repo): Promise<Passed | null> {
-    const had = this.state.repos[id];
-    const head = await this.o.repos.head(repo, this.o.signal);
-    if (had?.head === head && had.done) return null;
-    const checkout =
-      (await this.o.repos.cached(repo, head)) ??
-      (await this.o.repos.clone(repo, this.o.signal, head));
+  // the repository, its README, and its files with their folders: nothing
+  // of the commit in their metadata, so a file a push left alone is the
+  // same thing, with the same bytes
+  private async list(
+    run: RunContext,
+    repo: Repo,
+    branch: string | undefined,
+    checkout: Checkout,
+  ) {
+    const top = keyOf(repo);
+    // a page on the branch, never at the commit: the address of a file a
+    // push left alone stays as it was
+    const page = (what: 'blob' | 'tree', path: string) =>
+      branch ? pageUrlOf(repo, branch, what, path) : addressOf(repo);
+    await run.upsert({
+      key: top,
+      type: 'repo',
+      title: repo.path,
+      url: addressOf(repo),
+    });
+
+    const readme = readmeOf(checkout.files);
+    if (readme)
+      // as written: a repository's markdown may hold any HTML, so none is
+      // made of it here
+      await run.upsert({
+        key: readmeKeyOf(repo),
+        parent: top,
+        type: 'page',
+        title: repo.path,
+        url: page('blob', readme.path),
+        text: await readUpTo(
+          checkout.open(readme.path, run.signal),
+          MAX_README_BYTES,
+        ),
+      });
+
     const { files, skipped } = choose(checkout.files, this.o);
     const left = skipped.kind + skipped.size + skipped.count;
     if (left)
       this.o.logger.log(
-        `${id}: ${left} files left out (${skipped.kind} of no use, ${skipped.size} too large, ${skipped.count} past the number or the total)`,
+        `${top}: ${left} files left out (${skipped.kind} of no use, ${skipped.size} too large, ${skipped.count} past the number or the total)`,
       );
 
-    const pass = await this.o.ingest.pass(id);
-    const readme = readmeOf(checkout.files);
-    if (readme)
-      await this.skipRefused(id, () =>
-        this.readme(id, repo, pass, checkout, readme),
-      );
+    const folders = new Set<string>();
+    // the key of a path's folder, sent (with the folders it is in) first
+    const parentOf = async (path: string): Promise<string> => {
+      const dir = posix.dirname(path);
+      if (dir === '.') return top;
+      if (!folders.has(dir)) {
+        const parent = await parentOf(dir);
+        folders.add(dir);
+        await run.upsert({
+          key: folderKeyOf(repo, dir),
+          parent,
+          type: 'folder',
+          title: posix.basename(dir),
+          url: page('tree', dir),
+        });
+      }
+      return folderKeyOf(repo, dir);
+    };
 
-    const now: RepoState['files'] = {};
-    const fetch: TreeFile[] = [];
+    const paths = new Map<string, string>();
+    let batch: RunItem[] = [];
+    const send = async () => {
+      const sending = batch;
+      batch = [];
+      await run.contents(sending, async (item) =>
+        checkout.open(paths.get(item.key)!, run.signal),
+      );
+    };
     for (const file of files) {
-      const before = had?.files[file.path];
-      const at = before?.o === file.oid ? before.at : checkout.date.getTime();
-      await this.skipRefused(id, async () => {
-        const sent = await pass.file(
-          this.recordOf(id, repo, checkout, file, at),
-        );
-        if (sent.fetch) fetch.push(file);
-        now[file.path] = { o: file.oid, s: file.size, at };
-      });
+      const item: RunItem = {
+        key: fileKeyOf(repo, file.path),
+        parent: await parentOf(file.path),
+        type: 'file',
+        title: posix.basename(file.path),
+        url: page('blob', file.path),
+        size: file.size,
+        contentId: blobIdOf(repo, file.oid),
+      };
+      paths.set(item.key, file.path);
+      batch.push(item);
+      if (batch.length >= BATCH) await send();
     }
-    const gone = Object.keys(had?.files ?? {})
-      .filter((path) => !(path in now))
-      .map((path) => fileId(id, path));
-    const items =
-      had?.readme && had.readme !== readme?.path ? [readmeId(id)] : [];
-    await pass.end({ files: gone, items });
-    this.state.repos[id] = {
-      head: checkout.oid,
-      files: now,
-      readme: readme?.path ?? null,
-      done: !fetch.length,
-    };
-    await this.save();
-    return { id, repo, pass, checkout, fetch };
-  }
-
-  // the README, as the post the course page shows first: its text
-  private async readme(
-    id: string,
-    repo: Repo,
-    pass: CoursePass,
-    checkout: Checkout,
-    file: TreeFile,
-  ) {
-    // as written: a repository's markdown may hold any HTML, so none is
-    // made of it here
-    const text = await readUpTo(checkout.open(file.path), MAX_README_BYTES);
-    await pass.item({
-      externalId: readmeId(id),
-      course: id,
-      kind: 'page',
-      title: repo.path,
-      url: blobUrlOf(repo, checkout.oid, file.path),
-      publishedAt: checkout.date,
-      raw: { text },
-    });
-  }
-
-  private recordOf(
-    id: string,
-    repo: Repo,
-    checkout: Checkout,
-    file: TreeFile,
-    at: number,
-  ): FileRecord {
-    const dir = posix.dirname(file.path);
-    return {
-      externalId: fileId(id, file.path),
-      course: id,
-      name: posix.basename(file.path),
-      ...(dir !== '.' && { path: dir }),
-      url: blobUrlOf(repo, checkout.oid, file.path),
-      size: file.size,
-      updatedAt: new Date(at),
-    };
-  }
-
-  // once every pass has ended, the files the hub asked for: the
-  // repository's run is done once they're through
-  private async download({ id, pass, checkout, fetch }: Passed) {
-    if (!fetch.length) return;
-    for (const file of fetch) {
-      this.o.signal.throwIfAborted();
-      await this.skipRefused(id, () =>
-        pass.content(
-          fileId(id, file.path),
-          checkout.open(file.path, this.o.signal),
-        ),
-      );
-    }
-    this.state.repos[id].done = true;
-    await this.save();
-  }
-
-  // a record the hub refuses is left out, said once, the rest goes on
-  private async skipRefused(id: string, send: () => Promise<unknown>) {
-    try {
-      await send();
-    } catch (error) {
-      if (!(error instanceof InvalidRecordError)) throw error;
-      this.o.logger.warn(`${id}: ${error.message}`);
-    }
-  }
-
-  private save() {
-    return this.o.ingest.saveState(this.state);
+    if (batch.length) await send();
   }
 }
-
-export const fileId = (repo: string, path: string) => `${repo}#${path}`;
-export const readmeId = (repo: string) => `${repo}#README`;
 
 // a stream's first `max` bytes, as UTF-8
 async function readUpTo(stream: AsyncIterable<Buffer>, max: number) {

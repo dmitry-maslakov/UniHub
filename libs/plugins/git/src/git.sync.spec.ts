@@ -1,152 +1,250 @@
-import { FakeForge, RecordingIngest } from './git.fakes.js';
-import { GitSync, fileId, readmeId } from './git.sync.js';
+import { FakeHub } from '@app/plugin-sdk/testing';
+import { gitSettings } from './git.config.js';
+import { GitConnector } from './git.connector.js';
+import { FakeForge, oidOf } from './git.fakes.js';
+import { fileKeyOf, folderKeyOf, readmeKeyOf, setIdOf } from './git.sync.js';
 
-const HOSTS = ['github.com'];
 const LABS = 'https://github.com/ftn/os-labs';
-const NOTES = 'https://github.com/ana/notes';
+const FORK = 'https://github.com/ana/os-labs';
+const labs = { host: 'github.com', path: 'ftn/os-labs' };
+const fork = { host: 'github.com', path: 'ana/os-labs' };
+const LIMITS = { GIT_MAX_FILES: '100', GIT_MAX_FILE_MB: '1' };
 
 let forge: FakeForge;
-let ingest: RecordingIngest;
-const warned: string[] = [];
+let hub: FakeHub;
 
-const run = (
-  requested: string[],
-  limits: { maxFileBytes: number; maxFiles: number; maxReadBytes?: number } = {
-    maxFileBytes: 1000,
-    maxFiles: 100,
-  },
-) =>
-  new GitSync({
-    requested,
-    hosts: HOSTS,
-    maxReadBytes: Infinity,
-    ...limits,
-    ingest,
-    repos: forge,
-    logger: { log: () => {}, warn: (m: string) => warned.push(m) },
-    signal: new AbortController().signal,
-  }).run();
+const connectorOf = (env: Record<string, string> = LIMITS) =>
+  new GitConnector(
+    gitSettings.parse({ GIT_HOSTS: 'github.com', ...env }),
+    forge,
+  );
+
+const connect = (user: string, url: string) =>
+  hub.connect({
+    connector: 'git',
+    owner: { user },
+    kind: 'repo',
+    settings: { url },
+  });
+
+const sync = (id: string, env?: Record<string, string>) =>
+  hub.sync(connectorOf(env), id);
+
+const keys = (user: string) =>
+  hub
+    .view(user)
+    .map((t) => t.key)
+    .sort();
 
 beforeEach(() => {
   forge = new FakeForge();
-  ingest = new RecordingIngest();
-  warned.length = 0;
+  hub = new FakeHub().connector('git', { topType: 'repo' }).user('a').user('b');
 });
 
 describe('GitSync', () => {
-  it('sends each repository asked for as a course: its files with their folders, its README as a post, contents once every pass ended', async () => {
+  it('lists a repository as a set: its README a text, its files under their folders, pages on the branch, bytes by blob', async () => {
     forge.push(LABS, 'c1', {
-      'README.md': '# OS labs\n\nRead *this* first.',
+      'README.md': '# OS labs',
       'lab1/task.pdf': 'pdf-1',
       'lab1/src/main.c': 'int main(){}',
       'node_modules/x/index.js': 'nope',
     });
-    forge.push(NOTES, 'n1', { 'notes.md': 'hi' });
+    const a = connect('a', LABS);
 
-    await run([LABS, NOTES]);
+    const run = await sync(a);
 
-    expect(ingest.catalog).toEqual([
-      { externalId: LABS, name: 'ftn/os-labs', url: LABS },
-      { externalId: NOTES, name: 'ana/notes', url: NOTES },
+    expect(run.status).toBe('succeeded');
+    expect(run.setsUsed).toEqual([
+      {
+        scope: '',
+        setId: setIdOf(
+          labs,
+          { oid: 'c1', branch: 'main' },
+          { maxFiles: 100, maxFileBytes: 1024 * 1024, maxReadBytes: 1024 ** 3 },
+        ),
+      },
     ]);
-    expect(ingest.files.get(fileId(LABS, 'lab1/src/main.c'))).toMatchObject({
-      course: LABS,
-      name: 'main.c',
-      path: 'lab1/src',
-      url: `${LABS}/blob/c1/lab1/src/main.c`,
+    expect(keys('a')).toEqual(
+      [
+        'github.com/ftn/os-labs',
+        'github.com/ftn/os-labs#readme',
+        'github.com/ftn/os-labs:README.md',
+        'github.com/ftn/os-labs:lab1/',
+        'github.com/ftn/os-labs:lab1/src/',
+        'github.com/ftn/os-labs:lab1/src/main.c',
+        'github.com/ftn/os-labs:lab1/task.pdf',
+      ].sort(),
+    );
+    const sent = new Map(run.items.map((i) => [i.key, i]));
+    expect(sent.get(fileKeyOf(labs, 'lab1/src/main.c'))).toEqual({
+      key: fileKeyOf(labs, 'lab1/src/main.c'),
+      parent: folderKeyOf(labs, 'lab1/src'),
+      type: 'file',
+      title: 'main.c',
+      url: `${LABS}/blob/main/lab1/src/main.c`,
       size: 12,
-      updatedAt: new Date(Date.UTC(2026, 10, 1)),
+      contentId: `github.com:blob:${oidOf('int main(){}')}`,
     });
-    expect(ingest.files.get(fileId(LABS, 'README.md'))).not.toHaveProperty(
-      'path',
-    );
-    expect(ingest.files.has(fileId(LABS, 'node_modules/x/index.js'))).toBe(
-      false,
-    );
-    expect(ingest.items.get(readmeId(LABS))).toMatchObject({
-      course: LABS,
-      kind: 'page',
-      title: 'ftn/os-labs',
-      raw: { text: '# OS labs\n\nRead *this* first.' },
+    expect(sent.get(folderKeyOf(labs, 'lab1/src'))).toMatchObject({
+      parent: folderKeyOf(labs, 'lab1'),
+      type: 'folder',
+      title: 'src',
+      url: `${LABS}/tree/main/lab1/src`,
     });
-    expect(ingest.log.indexOf(`end ${NOTES}`)).toBeLessThan(
-      ingest.log.findIndex((l) => l.startsWith('content')),
-    );
-    expect(ingest.contents.get(fileId(LABS, 'lab1/task.pdf'))?.body).toBe(
+    expect(sent.get(readmeKeyOf(labs))).toMatchObject({
+      parent: 'github.com/ftn/os-labs',
+      type: 'page',
+      text: '# OS labs',
+    });
+    expect(hub.bytes('a', fileKeyOf(labs, 'lab1/task.pdf'))?.toString()).toBe(
       'pdf-1',
     );
-  });
-
-  it("leaves a repository whose branch hasn't moved as it is, with no clone", async () => {
-    forge.push(LABS, 'c1', { 'a.md': 'a' });
-    await run([LABS]);
-    const passes = ingest.log.length;
-
-    await run([LABS]);
-
-    expect(forge.clones).toBe(1);
-    expect(ingest.log).toHaveLength(passes);
-  });
-
-  it('keeps an unchanged file at its date when the branch moves, and drops what went', async () => {
-    forge.push(LABS, 'c1', { 'README.md': '# a', 'a.md': 'a', 'b.md': 'b' }, 1);
-    await run([LABS]);
-    forge.push(LABS, 'c2', { 'a.md': 'a', 'b.md': 'b2' }, 5);
-
-    await run([LABS]);
-
-    expect(ingest.files.get(fileId(LABS, 'a.md'))?.updatedAt).toEqual(
-      new Date(Date.UTC(2026, 10, 1)),
-    );
-    expect(ingest.files.get(fileId(LABS, 'b.md'))?.updatedAt).toEqual(
-      new Date(Date.UTC(2026, 10, 5)),
-    );
-    expect(ingest.contents.get(fileId(LABS, 'b.md'))?.body).toBe('b2');
-    expect(ingest.files.has(fileId(LABS, 'README.md'))).toBe(false);
-    expect(ingest.items.has(readmeId(LABS))).toBe(false);
-  });
-
-  it("shares another account's clone of the same commit", async () => {
-    forge.push(LABS, 'c1', { 'a.md': 'a' });
-    await run([LABS]);
-    ingest = new RecordingIngest();
-
-    await run([LABS]);
-
-    expect(forge.clones).toBe(1);
-    expect(ingest.contents.get(fileId(LABS, 'a.md'))?.body).toBe('a');
-  });
-
-  it('goes on past a repository the forge fails on, which keeps what it had', async () => {
-    forge.push(LABS, 'c1', { 'a.md': 'a' });
-    forge.push(NOTES, 'n1', { 'n.md': 'n' });
-    await run([LABS, NOTES]);
-    forge.failing.add(LABS);
-    forge.push(NOTES, 'n2', { 'n.md': 'n2' });
-
-    await run([LABS, NOTES]);
-
-    expect(warned).toEqual([`${LABS}: the forge answered 500`]);
-    expect(ingest.files.has(fileId(LABS, 'a.md'))).toBe(true);
-    expect(ingest.contents.get(fileId(NOTES, 'n.md'))?.body).toBe('n2');
-  });
-
-  it('forgets a repository no longer asked for, and leaves out files past the limits', async () => {
-    forge.push(LABS, 'c1', {
-      'a.md': 'a',
-      'b.md': 'b',
-      'big.pdf': 'x'.repeat(50),
+    expect(hub.connection(a).state).toEqual({
+      'github.com/ftn/os-labs': run.setsUsed[0].setId,
     });
-    forge.push(NOTES, 'n1', { 'n.md': 'n' });
-    await run([LABS, NOTES], { maxFileBytes: 10, maxFiles: 1 });
+  });
 
-    expect([...ingest.files.keys()]).toEqual([
-      fileId(LABS, 'a.md'),
-      fileId(NOTES, 'n.md'),
+  it("says nothing changed when the branch hasn't moved: no listing, no set, no bytes", async () => {
+    forge.push(LABS, 'c1', { 'a.md': 'a' });
+    const a = connect('a', LABS);
+    await sync(a);
+    const before = hub.view('a');
+
+    const second = await sync(a);
+
+    expect(forge.clones).toBe(1);
+    expect(second.items).toEqual([]);
+    expect(second.setsUsed).toEqual([]);
+    expect(second.blobs).toEqual([]);
+    expect(hub.view('a')).toEqual(before);
+  });
+
+  it('sends on a push only the blobs it changed, the others the same things with the same pages', async () => {
+    forge.push(LABS, 'c1', { 'a.md': 'a', 'b.md': 'b', 'c.md': 'c' });
+    const a = connect('a', LABS);
+    const first = await sync(a);
+    forge.push(LABS, 'c2', { 'a.md': 'a', 'b.md': 'b2', 'c.md': 'c' });
+
+    const second = await sync(a);
+
+    expect(second.blobs.map((b) => b.contentId)).toEqual([
+      `github.com:blob:${oidOf('b2')}`,
     ]);
-    await run([NOTES]);
-    expect(Object.keys((ingest.saved as { repos: object }).repos)).toEqual([
-      NOTES,
+    const item = (run: typeof first) =>
+      run.items.find((i) => i.key === fileKeyOf(labs, 'a.md'));
+    expect(item(second)).toEqual(item(first));
+    expect(hub.bytes('a', fileKeyOf(labs, 'b.md'))?.toString()).toBe('b2');
+  });
+
+  it('drops what a force-push took away', async () => {
+    forge.push(LABS, 'c1', { 'README.md': '# a', 'x/a.md': 'a', 'b.md': 'b' });
+    const a = connect('a', LABS);
+    await sync(a);
+    forge.push(LABS, 'other', { 'b.md': 'b' });
+
+    await sync(a);
+
+    expect(keys('a')).toEqual([
+      'github.com/ftn/os-labs',
+      'github.com/ftn/os-labs:b.md',
     ]);
+  });
+
+  it('gives a second person the set the first one listed: no listing, no download', async () => {
+    forge.push(LABS, 'c1', { 'README.md': '# a', 'x/a.md': 'a' });
+    await sync(connect('a', LABS));
+    forge.opened.length = 0;
+
+    const second = await sync(connect('b', LABS));
+
+    expect(second.items).toEqual([]);
+    expect(second.blobs).toEqual([]);
+    expect(forge.opened).toEqual([]);
+    expect(hub.view('b').map((t) => [t.key, t.hash])).toEqual(
+      hub.view('a').map((t) => [t.key, t.hash]),
+    );
+  });
+
+  it("downloads none of a fork's blobs the repository's own run sent", async () => {
+    forge.push(LABS, 'c1', { 'a.md': 'a', 'b.md': 'b' });
+    forge.push(FORK, 'f1', { 'a.md': 'a', 'b.md': 'b', 'mine.md': 'mine' });
+    await sync(connect('a', LABS));
+
+    const forked = await sync(connect('b', FORK));
+
+    expect(forked.blobs.map((b) => b.contentId)).toEqual([
+      `github.com:blob:${oidOf('mine')}`,
+    ]);
+    expect(hub.bytes('b', fileKeyOf(fork, 'a.md'))?.toString()).toBe('a');
+  });
+
+  it('lists anew when a limit changes the list', async () => {
+    forge.push(LABS, 'c1', { 'a.md': 'a', 'b.md': 'b' });
+    const a = connect('a', LABS);
+    await sync(a, { GIT_MAX_FILES: '1' });
+    expect(keys('a')).toEqual([
+      'github.com/ftn/os-labs',
+      'github.com/ftn/os-labs:a.md',
+    ]);
+
+    await sync(a, { GIT_MAX_FILES: '2' });
+
+    expect(keys('a')).toContain(fileKeyOf(labs, 'b.md'));
+  });
+
+  it('names the commit it received, past the one the branch was said at', async () => {
+    forge.push(LABS, 'c1', { 'a.md': 'a' });
+    const head = forge.head.bind(forge);
+    // the branch moves between the question and the clone
+    forge.head = async (repo) => {
+      const said = await head(repo);
+      forge.push(LABS, 'c2', { 'a.md': 'a2' });
+      return said;
+    };
+    const run = await sync(connect('a', LABS));
+    expect(run.setsUsed[0].setId).toContain('@c2#');
+    expect(hub.bytes('a', fileKeyOf(labs, 'a.md'))?.toString()).toBe('a2');
+  });
+
+  it('keeps what it had and names nothing while the forge is away, and lists again after', async () => {
+    forge.push(LABS, 'c1', { 'a.md': 'a' });
+    const a = connect('a', LABS);
+    await sync(a);
+    forge.failing.add(LABS);
+
+    const broken = await sync(a);
+
+    expect(broken.fails).toMatchObject([{ scope: '', kind: 'down' }]);
+    expect(broken.setsUsed).toEqual([]);
+    expect(keys('a')).toContain(fileKeyOf(labs, 'a.md'));
+    expect(hub.connection(a).state).toEqual({});
+    forge.failing.clear();
+    const again = await sync(a);
+    expect(again.setsUsed).toHaveLength(1);
+    expect(again.blobs).toEqual([]);
+  });
+
+  it('closes a repository that is gone or no longer public', async () => {
+    forge.push(LABS, 'c1', { 'a.md': 'a' });
+    const a = connect('a', LABS);
+    await sync(a);
+    forge.branches.delete(LABS);
+
+    const gone = await sync(a);
+
+    expect(gone.fails).toMatchObject([{ scope: '', kind: 'not_found' }]);
+    expect(keys('a')).toEqual([]);
+  });
+
+  it('closes a repository of a forge the hub no longer reads', async () => {
+    forge.push(LABS, 'c1', { 'a.md': 'a' });
+    const a = connect('a', LABS);
+    await sync(a);
+
+    const run = await sync(a, { GIT_HOSTS: 'codeberg.org' });
+
+    expect(run.fails).toMatchObject([{ scope: '', kind: 'forbidden' }]);
+    expect(keys('a')).toEqual([]);
+    expect(forge.heads).toBe(1);
   });
 });
