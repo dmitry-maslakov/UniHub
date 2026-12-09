@@ -27,6 +27,7 @@
     "auth:generate": "auth generate --config src/identity/auth.cli.ts --output prisma/schema/identity.prisma --yes",
     "auth:create-admin": "auth create-admin --config src/identity/auth.cli.ts",
     "models:pending": "node dist/main.js models-pending",
+    "connector:key": "APP_ROLE=api node dist/main.js connector-key",
     "instances:adopt": "APP_ROLE=api node dist/main.js adopt-instances"
   },
   "dependencies": {

@@ -12,9 +12,9 @@ import { RedisModule } from './platform/redis/redis.module.js';
 import { roleConfig } from './platform/role/role.config.js';
 import { ValidationModule } from './platform/validation/validation.module.js';
 import { AccessModule } from './access/access.module.js';
-import { AccountsModule } from './accounts/accounts.module.js';
 import { HealthModule } from './health/health.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
+import { ConnectionsModule } from './connections/connections.module.js';
 import { IdentityModule } from './identity/identity.module.js';
 import { IngestModule } from './ingest/ingest.module.js';
 import { StorageModule } from './storage/storage.module.js';
@@ -63,7 +63,7 @@ import { WebModule } from './web/contracts.js';
     CatalogModule,
     IdentityModule,
     AccessModule,
-    AccountsModule,
+    ConnectionsModule,
     HealthModule,
     IngestModule,
     StorageModule,

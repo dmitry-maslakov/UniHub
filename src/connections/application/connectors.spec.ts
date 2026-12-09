@@ -1,0 +1,107 @@
+import {
+  ConnectorExistsError,
+  InvalidManifestError,
+  NoSuchConnectorError,
+  NoSuchKeyError,
+} from '../domain/errors.js';
+import { hashOfKey } from '../domain/keys.js';
+import { builtin, manifest, personal, setup } from './connections.fakes.js';
+
+describe('Connectors', () => {
+  it('keeps the built-in ones found, checked, under their own names', async () => {
+    const t = setup([]);
+    t.builtinFound.found = [manifest('canvas'), manifest('git')];
+    await t.registry.onApplicationBootstrap();
+    expect(await t.registry.get('canvas')).toMatchObject({
+      transport: 'builtin',
+      trust: 'trusted',
+      manifest: { connector: 'canvas' },
+    });
+
+    t.builtinFound.found = [manifest('git'), manifest('git')];
+    await expect(t.registry.onApplicationBootstrap()).rejects.toThrow(
+      /two built-in connectors are named "git"/,
+    );
+  });
+
+  it("won't take a built-in name an external connector has", async () => {
+    const t = setup([]);
+    await t.registry.register('canvas', 'grpc', null);
+    t.builtinFound.found = [manifest('canvas')];
+    await expect(t.registry.onApplicationBootstrap()).rejects.toThrow(
+      ConnectorExistsError,
+    );
+  });
+
+  it("offers a user what they may connect, someone's personal one to them alone", async () => {
+    const t = setup([
+      builtin('canvas'),
+      personal('mine', 'ana'),
+      { ...builtin('quiet'), manifest: null },
+    ]);
+    const offered = async (user: string, type: 'user' | 'group') =>
+      (await t.registry.offered(user, type)).map(({ connector, kinds }) => [
+        connector.id,
+        kinds.map((k) => k.id),
+      ]);
+    expect(await offered('ana', 'user')).toEqual([
+      ['canvas', ['token', 'repos']],
+      ['mine', ['mine']],
+    ]);
+    expect(await offered('bob', 'user')).toEqual([
+      ['canvas', ['token', 'repos']],
+    ]);
+    expect(await offered('ana', 'group')).toEqual([['canvas', ['wiki']]]);
+    await expect(t.registry.usable('mine', 'bob')).rejects.toThrow(
+      NoSuchConnectorError,
+    );
+  });
+
+  it('takes what an external connector says it is, of its own name alone', async () => {
+    const t = setup([builtin('canvas')]);
+    await t.registry.register('acs', 'grpc', null);
+    await expect(t.registry.register('acs', 'http', null)).rejects.toThrow(
+      ConnectorExistsError,
+    );
+    expect((await t.registry.get('acs')).manifest).toBeNull();
+    await t.registry.announce('acs', manifest('acs'));
+    expect((await t.registry.get('acs')).manifest?.connector).toBe('acs');
+
+    await expect(
+      t.registry.announce('acs', manifest('canvas')),
+    ).rejects.toThrow(NoSuchConnectorError);
+    await expect(
+      t.registry.announce('canvas', manifest('canvas')),
+    ).rejects.toThrow(NoSuchConnectorError);
+    const bad = manifest('acs');
+    bad.kinds = [];
+    await expect(t.registry.announce('acs', bad)).rejects.toThrow(
+      InvalidManifestError,
+    );
+  });
+});
+
+describe('ConnectorKeys', () => {
+  it('shows a key once and keeps its hash, for an external connector alone', async () => {
+    const t = setup([builtin('canvas')]);
+    await t.registry.register('acs', 'grpc', null);
+    const { id, key } = await t.keys.issue('acs');
+    expect(key).toMatch(/^ck_[\w-]{43}$/);
+    expect(t.keyRows.rows).toMatchObject([{ id, hash: hashOfKey(key) }]);
+    expect(JSON.stringify(t.keyRows.rows)).not.toContain(key);
+    await expect(t.keys.issue('canvas')).rejects.toThrow(NoSuchConnectorError);
+    await expect(t.keys.issue('none')).rejects.toThrow(NoSuchConnectorError);
+  });
+
+  it('tells whose a key is till it is revoked', async () => {
+    const t = setup([]);
+    await t.registry.register('acs', 'grpc', null);
+    const { id, key } = await t.keys.issue('acs');
+    expect(await t.keys.connectorOf(key)).toBe('acs');
+    expect(await t.keys.connectorOf('ck_other')).toBeNull();
+    expect(await t.keys.connectorOf(hashOfKey(key))).toBeNull();
+    await t.keys.revoke('acs', id);
+    expect(await t.keys.connectorOf(key)).toBeNull();
+    await expect(t.keys.revoke('acs', id)).rejects.toThrow(NoSuchKeyError);
+  });
+});
