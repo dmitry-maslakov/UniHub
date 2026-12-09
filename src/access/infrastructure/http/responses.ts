@@ -1,4 +1,4 @@
-import { ApiExtraModels, ApiProperty, getSchemaPath } from '@nestjs/swagger';
+import { ApiProperty } from '@nestjs/swagger';
 import type {
   Json,
   LinkMode,
@@ -25,13 +25,9 @@ import type {
 import type {
   CourseView,
   FileDetailsView,
-  FileResultView,
   FileView,
   ItemView,
   PortalCourseView,
-  PostResultView,
-  SearchPageView,
-  SearchView,
 } from '../../application/views.js';
 
 // The views the REST API answers with, described for OpenAPI. A branded
@@ -208,98 +204,6 @@ export class SnippetResponse implements Snippet {
     example: [[12, 18]],
   })
   highlights!: [start: number, end: number][];
-}
-
-export class SearchPageResponse implements SearchPageView {
-  @ApiProperty({ example: 3 }) page!: number;
-  @ApiProperty({
-    type: String,
-    example: 'office-text',
-    description: 'whose text it is, for GET /api/files/{id}/text',
-  })
-  processor!: PluginName;
-  @ApiProperty() snippet!: SnippetResponse;
-}
-
-export class FileResultResponse implements FileResultView {
-  @ApiProperty({
-    enum: ['file', 'member'],
-    description: 'a file, or a member of an archive the file is',
-  })
-  type!: 'file' | 'member';
-  @ApiProperty() fileId!: string;
-  @ApiProperty({ example: 'l5.pdf' }) name!: string;
-  @ApiProperty({ description: "folder in the portal, '' for the root" })
-  path!: string;
-  @ApiProperty({
-    type: String,
-    nullable: true,
-    example: 'lab1/src/main.c',
-    description:
-      'the path in the file of the member found (GET /api/files/{fileId}/members), null for the file itself',
-  })
-  member!: string | null;
-  @ApiProperty({ example: 'os', description: "the course's slug" })
-  course!: string;
-  @ApiProperty({ example: 'Operativni sistemi' }) courseName!: string;
-  @ApiProperty({
-    type: [SearchPageResponse],
-    description:
-      'its best pages first, at most 3; none when only its name matched',
-  })
-  pages!: SearchPageResponse[];
-  @ApiProperty({
-    type: SnippetResponse,
-    nullable: true,
-    description:
-      "its name (a member's path) where the words matched, null when only its text did",
-  })
-  matchedName!: SnippetResponse | null;
-  @ApiProperty({
-    type: [String],
-    description: 'other files of your courses with the same content',
-  })
-  sameContentIn!: string[];
-}
-
-export class PostResultResponse implements PostResultView {
-  @ApiProperty({ enum: ['post'] }) type!: 'post';
-  @ApiProperty({ description: 'GET /api/items/{itemId}' }) itemId!: string;
-  @ApiProperty({ example: 'announcement' }) kind!: string;
-  @ApiProperty({ type: String, nullable: true }) title!: string | null;
-  @ApiProperty({ type: String, nullable: true }) url!: string | null;
-  @ApiProperty({ type: Date, nullable: true }) publishedAt!: Date | null;
-  @ApiProperty({ example: 'os', description: "the course's slug" })
-  course!: string;
-  @ApiProperty({ example: 'Operativni sistemi' }) courseName!: string;
-  @ApiProperty({
-    description:
-      'its best fragment, of its title and what the portal gave as plain text',
-  })
-  snippet!: SnippetResponse;
-}
-
-@ApiExtraModels(FileResultResponse, PostResultResponse)
-export class SearchResponse implements SearchView {
-  @ApiProperty({
-    type: 'array',
-    items: {
-      oneOf: [
-        { $ref: getSchemaPath(FileResultResponse) },
-        { $ref: getSchemaPath(PostResultResponse) },
-      ],
-      discriminator: {
-        propertyName: 'type',
-        mapping: {
-          file: getSchemaPath(FileResultResponse),
-          member: getSchemaPath(FileResultResponse),
-          post: getSchemaPath(PostResultResponse),
-        },
-      },
-    },
-    description: 'best first, a file, a member or a post each (`type`)',
-  })
-  results!: (FileResultResponse | PostResultResponse)[];
 }
 
 export class DownloadResponse {
