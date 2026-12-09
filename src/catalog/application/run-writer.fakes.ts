@@ -261,13 +261,15 @@ export class InMemoryRunStore extends RunStore {
     key: string,
     connectionId: string,
     scopeItemId: string | null,
+    runId: string,
   ) {
     const had = await this.findSet(space, key);
     if (had) return had;
     const setId = randomUUID();
     this.sets.set(`${space}\0${key}`, setId);
     for (const l of this.under(connectionId, scopeItemId))
-      this.links.push({ ...l, id: randomUUID(), connectionId: null, setId });
+      if (l.confirmedRunId === runId)
+        this.links.push({ ...l, id: randomUUID(), connectionId: null, setId });
     return setId;
   }
 

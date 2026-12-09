@@ -213,7 +213,8 @@ export class RunWriter {
   // scope's last set replaced (what the new one lacks is gone with it).
   // A set the space has is used at once, and the connection's own links
   // under the scope go; one it hasn't is made at Finish of what the run
-  // sent under the scope, unless the run is partial
+  // sent under the scope, unless the run is partial. A scope the space has
+  // no item for has none of the connection's links under it to go
   @Transactional()
   async useSet(ctx: RunCtx, scope: string, key: string) {
     const setId = await this.store.findSet(ctx.space, key);
@@ -222,10 +223,9 @@ export class RunWriter {
       return;
     }
     await this.store.useSet(ctx.connectionId, scope, setId, new Date());
-    await this.store.removeUnder(
-      ctx.connectionId,
-      await this.scopeItem(ctx, scope),
-    );
+    const scopeItemId = await this.scopeItem(ctx, scope);
+    if (!scope || scopeItemId)
+      await this.store.removeUnder(ctx.connectionId, scopeItemId);
     await this.connections.touch(ctx.connectionId);
   }
 
@@ -295,11 +295,14 @@ export class RunWriter {
     at: Date,
   ) {
     const scopeItemId = await this.scopeItem(ctx, scope);
+    // nothing was sent under a scope the space doesn't know: no set of it
+    if (scope && !scopeItemId) return;
     const setId = await this.store.registerSet(
       ctx.space,
       key,
       ctx.connectionId,
       scopeItemId,
+      ctx.runId,
     );
     await this.store.useSet(ctx.connectionId, scope, setId, at);
     await this.store.removeUnder(ctx.connectionId, scopeItemId);

@@ -275,6 +275,7 @@ export class PrismaRunStore extends RunStore {
     key: string,
     connectionId: string,
     scopeItemId: string | null,
+    runId: string,
   ) {
     const made = await this.tx.$queryRaw<{ id: string }[]>`
       INSERT INTO "ItemSet" (id, space, key)
@@ -299,7 +300,8 @@ export class PrismaRunStore extends RunStore {
         "rootId", type, title, url, mime, size, "publishedAt",
         "sourceUpdatedAt", meta, attrs, "textHash", "contentRefId",
         "confirmedRunId", "confirmedAt", now()
-      FROM "Link" WHERE id IN (SELECT id FROM members)`;
+      FROM "Link"
+      WHERE id IN (SELECT id FROM members) AND "confirmedRunId" = ${runId}`;
     return setId;
   }
 

@@ -114,13 +114,16 @@ export abstract class RunStore {
 
   // the id of a set, if the space has it
   abstract findSet(space: string, key: string): Promise<string | null>;
-  // A set made of the connection's links under the scope, copied, unless
-  // the space had it already (another run registered it): its id either way
+  // A set made of the connection's links under the scope that the run
+  // confirmed, copied (a link an earlier run left isn't the run's list),
+  // unless the space had it already (another run registered it): its id
+  // either way
   abstract registerSet(
     space: string,
     key: string,
     connectionId: string,
     scopeItemId: string | null,
+    runId: string,
   ): Promise<string>;
   // the set the connection uses for the scope from now on, the last one
   // replaced, confirmed `at`

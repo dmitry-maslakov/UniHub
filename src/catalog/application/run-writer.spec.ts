@@ -527,6 +527,49 @@ describe('sets (§4)', () => {
     expect(await writer.haveSet(runOf('P', false), 'gh/o/r@1')).toBe('unknown');
   });
 
+  it("of a scope the space has no item for, known, leaves the connection's other links", async () => {
+    const { writer, store } = await setup();
+    await commit(writer, 'A', 'gh/o/r@1', [blob('a', '1')]);
+    const b = runOf('B');
+    await writer.upsert(b, [course, tab, file(1)]);
+    await writer.useSet(b, 'gh/x/y', 'gh/o/r@1');
+    await writer.finish(b, { state: {} });
+    expect([...store.linksOf('B').keys()]).toEqual(['c1', 'c1/files', 'f1']);
+    expect(store.connectionSets.filter((s) => s.connectionId === 'B')).toEqual([
+      expect.objectContaining({ scope: 'gh/x/y' }),
+    ]);
+  });
+
+  it("of a scope the space has no item for, deferred, leaves the connection's links and registers nothing", async () => {
+    const { writer, store } = await setup();
+    const run = runOf('A');
+    await writer.upsert(run, [course, tab, file(1)]);
+    await writer.useSet(run, 'gh/x/y', 'gh/x/y@1');
+    await writer.finish(run, { state: {} });
+    expect([...store.linksOf('A').keys()]).toEqual(['c1', 'c1/files', 'f1']);
+    expect(store.sets.size).toBe(0);
+    expect(store.connectionSets).toHaveLength(0);
+  });
+
+  it('holds only what the registering run sent, not what an earlier partial run left', async () => {
+    const { writer, store } = await setup();
+    const partial = runOf('A');
+    await writer.upsert(partial, [repo, blob('a', '1'), blob('b', '2')]);
+    await writer.finish(partial, { state: {}, partial: true });
+
+    const full = runOf('A');
+    await writer.upsert(full, [repo, blob('a', '1')]);
+    await writer.complete(full, '');
+    await writer.useSet(full, '', 'gh/o/r@1');
+    await writer.finish(full, { state: {} });
+
+    const setId = store.sets.get('canvas\0gh/o/r@1')!;
+    const members = store.links
+      .filter((l) => l.setId === setId)
+      .map((l) => store.keyOf(l.itemId));
+    expect(members).toEqual(['gh/o/r', 'gh/o/r:a']);
+  });
+
   it('a not found scope drops its set', async () => {
     const { writer, store } = await setup();
     await commit(writer, 'A', 'gh/o/r@1', [blob('a', '1')]);
