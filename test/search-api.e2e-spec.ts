@@ -21,7 +21,7 @@ import { bootApp } from './app.js';
 import { testEnv, testVectors } from './env.js';
 import { FakePluginsModule } from './fake-plugins.js';
 import { sha256 } from './sha256.js';
-import { sourceOf, type Source } from './sources.js';
+import { noneForEveryone, sourceOf, type Source } from './sources.js';
 
 // Search as users get it, GET /api/search and the MCP tool search, on
 // OpenSearch. Which hashes CourseSearch looks through and how it shows what
@@ -158,6 +158,7 @@ describe('search API', { timeout: 60_000 }, () => {
   beforeAll(async () => {
     app = await bootApp({ mails, imports: [FakePluginsModule] });
     opensearch = app.get(OPENSEARCH);
+    await noneForEveryone(app);
     ours = await sourceOf(app, {
       connector: CONNECTOR,
       owner: { type: 'group', id: ALL_GROUP },
