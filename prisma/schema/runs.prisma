@@ -1,0 +1,61 @@
+// Runs of connections (connectors-v3.md, §8): their history and status. The
+// queue itself is BullMQ's (schedules, leases as job locks, NextRun as a
+// worker's next job); a row here says what a run was and how it ended.
+
+enum RunTrigger {
+  schedule
+  manual
+  connector
+  configure
+}
+
+// queued: waiting for a connector; running: one took it; then how it
+// ended. At most one queued or running per connection (a partial unique
+// index in the migration)
+enum RunStatus {
+  queued
+  running
+  succeeded
+  partial
+  failed
+  cancelled
+}
+
+// a source's fact a run failed with (Fail)
+enum RunFailCode {
+  auth
+  not_found
+  forbidden
+  rate_limited
+  down
+}
+
+// A run. jobId is its BullMQ job. tokenHash is the sha256 of the run's
+// token, which writes only to its connection. upserts, blobs and bytes are
+// counted by the hub from Upsert and PutBlob; expected is the connector's
+// estimate. failScope is the key the failure was for, null for the whole
+// connection
+model Run {
+  id           String       @id @default(uuid())
+  connectionId String
+  connection   Connection   @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  trigger      RunTrigger
+  status       RunStatus    @default(queued)
+  jobId        String?
+  tokenHash    String?      @unique
+  attempt      Int          @default(0)
+  createdAt    DateTime     @default(now())
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  upserts      Int          @default(0)
+  blobs        Int          @default(0)
+  bytes        BigInt       @default(0)
+  expected     Int?
+  failCode     RunFailCode?
+  failScope    String?
+  failMessage  String?
+  retryAfter   DateTime?
+
+  @@index([connectionId, createdAt(sort: Desc)])
+  @@index([status])
+}
