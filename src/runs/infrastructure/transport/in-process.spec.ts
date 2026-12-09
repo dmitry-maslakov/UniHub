@@ -155,6 +155,25 @@ describe('inProcessRun', () => {
     expect(await lost.finish().catch((e) => e.reason)).toBe('RUN_LOST');
   });
 
+  it('refuses every call of a run whose lease is gone, as the network does', async () => {
+    const { writer, store } = await setup();
+    const access = new FakeRunAccess();
+    const run = inProcessRun(
+      writer,
+      access,
+      runCtx('A'),
+      connection('A'),
+      new AbortController().signal,
+    );
+    await run.upsert({ key: 'c1', type: 'course' });
+    await run.flush();
+    access.lostRuns.add('run-of-A');
+    await run.upsert({ key: 'c2', type: 'course' });
+    expect(await run.flush().catch((e) => e)).toBeInstanceOf(HubRefusedError);
+    expect(await run.finish().catch((e) => e.reason)).toBe('RUN_LOST');
+    expect([...store.linksOf('A').keys()]).toEqual(['c1']);
+  });
+
   it('hears the run stopped through its signal', async () => {
     const { writer } = await setup();
     const stop = new AbortController();

@@ -383,6 +383,19 @@ describe('blobs over HTTP', () => {
     expect(bad.status).toBe(400);
   });
 
+  it('answers 415 to a body of any type but octet-stream, and stores nothing', async () => {
+    await setup();
+    const json = await put('wiki/x:1@v 2', '{"a":1}', {
+      'content-type': 'application/json',
+    });
+    expect(json.status).toBe(415);
+    expect(hub.store.refs[0].hash).toBeNull();
+    const typed = await put('wiki/x:1@v 2', Buffer.from('pdf'), {
+      'content-type': 'application/octet-stream; charset=binary',
+    });
+    expect(typed.status).toBe(200);
+  });
+
   it('takes no more than storage keeps', async () => {
     await setup();
     const answer = await put('wiki/x:1@v 2', Buffer.alloc(5000));

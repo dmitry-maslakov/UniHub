@@ -24,7 +24,7 @@ const bytesOf = (data: BlobData) =>
 
 // a refusal of the hub as the sdk's HubRefusedError, as the kit's client
 // makes it from the wire; any other error as it came
-async function refusals<T>(call: () => Promise<T>): Promise<T> {
+async function refused<T>(call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (error) {
@@ -36,12 +36,19 @@ async function refusals<T>(call: () => Promise<T>): Promise<T> {
   }
 }
 
-// The hub's calls of one run, as the sdk's RunPort has them
+// The hub's calls of one run, as the sdk's RunPort has them. Each call
+// renews the run's lease first, as a token's call does over the network: a
+// run whose lease ran out, or was taken over, is refused (RUN_LOST).
 export function inProcessPort(
   writer: RunWriter,
   access: RunAccess,
   run: RunCtx,
 ): RunPort {
+  const refusals = <T>(call: () => Promise<T>) =>
+    refused(async () => {
+      await access.renew(run);
+      return call();
+    });
   return {
     upsert: (items) => refusals(() => writer.upsert(run, items)),
     remove: (keys) => refusals(() => writer.remove(run, keys)),

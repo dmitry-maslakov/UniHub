@@ -10,6 +10,7 @@ import {
   Put,
   Req,
   UnauthorizedException,
+  UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import type { Request } from 'express';
@@ -18,6 +19,11 @@ import { SHA256_HEADER } from '@app/connector-kit';
 import { RunWriter } from '../../../catalog/contracts.js';
 import { AllowAnonymous } from '../../../identity/contracts.js';
 import { bearerOf, CallerAuth } from './auth.interceptor.js';
+
+// no type, or the bytes' own
+const isOctetStream = (type: string | undefined) =>
+  type === undefined ||
+  type.split(';')[0].trim().toLowerCase() === 'application/octet-stream';
 
 const SHA256 = /^[0-9a-f]{64}$/i;
 
@@ -28,7 +34,8 @@ const SHA256 = /^[0-9a-f]{64}$/i;
 // come in a header, when the sender had the bytes whole; a stream has none
 // till its end, so the hub answers the one it computed, and the sender
 // checks it. Not the API of the web app: no session, the token is the only
-// way in, and the route is left out of the documents.
+// way in, and the route is left out of the documents. The content type is
+// application/octet-stream (or none), whatever the file is: 415 for another.
 @ApiExcludeController()
 @AllowAnonymous()
 @Controller('connector/v2/blobs')
@@ -45,11 +52,18 @@ export class BlobsController {
     @Param('contentId') contentId: string,
     @Headers('authorization') authorization: string | undefined,
     @Headers(SHA256_HEADER) sha: string | undefined,
+    @Headers('content-type') contentType: string | undefined,
     @Req() request: Request,
   ) {
     if (sha !== undefined && !SHA256.test(sha))
       throw new BadRequestException(`${SHA256_HEADER} is 64 hex digits`);
     const run = await this.runOf(authorization);
+    // the API's body parsers take any other type (JSON, a form) off the
+    // stream before this runs: the hub would store the nothing that is left
+    if (!isOctetStream(contentType) || request.readableEnded)
+      throw new UnsupportedMediaTypeException(
+        'the body of a blob is application/octet-stream',
+      );
     const { hash } = await this.writer.putBlob(run, contentId, request, sha);
     return hash;
   }

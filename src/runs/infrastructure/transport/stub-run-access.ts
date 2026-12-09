@@ -33,5 +33,7 @@ export class StubRunAccess extends RunAccess {
     return null;
   }
 
+  async renew(): Promise<void> {}
+
   async expectState(): Promise<void> {}
 }

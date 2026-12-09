@@ -55,10 +55,14 @@ export abstract class RunAccess {
   // A run the connector decides on, in the queue as the hub's are.
   // NoSuchConnectionError for a connection that isn't the connector's
   abstract open(connectorId: string, connectionId: string): Promise<GrantedRun>;
-  // Who a run token writes as, its lease renewed by the call. null for a
-  // token that is none's or whose run is over; RunLostError for one whose
-  // lease is gone
+  // Who a run token writes as, its lease renewed by the call (as renew()
+  // does). null for a token that is none's or whose run is over;
+  // RunLostError for one whose lease is gone
   abstract resolve(token: string): Promise<RunCtx | null>;
+  // The one rule of a run's lease for every transport: renews it, or
+  // RunLostError when it is gone. A built-in connector's run, which has no
+  // token, is held to it before each write; resolve() applies it to a token's
+  abstract renew(run: RunCtx): Promise<void>;
   // RunLostError when the connection's state isn't the one (by its hash,
   // stableHash) the run began with
   abstract expectState(ctx: RunCtx, expected: string): Promise<void>;

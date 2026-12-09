@@ -55,6 +55,8 @@ export const OTHER_KEY = 'ck_the-key-of-other';
 export class FakeRunAccess extends RunAccess {
   readonly runs = new Map<string, RunCtx>();
   readonly lost = new Set<string>();
+  // runs whose lease is gone, by run id
+  readonly lostRuns = new Set<string>();
   readonly queue: GrantedRun[] = [];
   readonly expected: { run: string; hash: string }[] = [];
   readonly opened: string[] = [];
@@ -86,7 +88,13 @@ export class FakeRunAccess extends RunAccess {
 
   async resolve(token: string) {
     if (this.lost.has(token)) throw new RunLostError();
-    return this.runs.get(token) ?? null;
+    const ctx = this.runs.get(token) ?? null;
+    if (ctx) await this.renew(ctx);
+    return ctx;
+  }
+
+  async renew(ctx: RunCtx) {
+    if (this.lostRuns.has(ctx.runId)) throw new RunLostError();
   }
 
   async expectState(ctx: RunCtx, expected: string) {
