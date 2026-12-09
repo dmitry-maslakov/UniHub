@@ -13,7 +13,7 @@ describe('languages', () => {
     signedIn();
     server.use(
       http.get(api('/courses'), () => HttpResponse.json([])),
-      http.get(api('/me/portals'), () => HttpResponse.json([])),
+      http.get(api('/me/connections'), () => HttpResponse.json([])),
     );
     renderApp('/');
 
@@ -33,7 +33,7 @@ describe('languages', () => {
       within(nav)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Moji predmeti', 'Pretraga', 'Izvori', 'Poveži AI']);
+    ).toEqual(['Moji predmeti', 'Pretraga', 'Veze', 'Pretplate', 'Poveži AI']);
     expect(
       await screen.findByRole('heading', { name: 'Moji predmeti', level: 1 }),
     ).toBeVisible();
@@ -63,7 +63,7 @@ describe('languages', () => {
     signedIn();
     server.use(
       http.get(api('/courses'), () => HttpResponse.json([])),
-      http.get(api('/me/portals'), () => HttpResponse.json([])),
+      http.get(api('/me/connections'), () => HttpResponse.json([])),
     );
     renderApp('/search');
 
@@ -83,22 +83,25 @@ describe('languages', () => {
             slug: 'os',
             name: 'Operating systems',
             sources: [],
-            portalCourses: [],
+            sourceCourses: [],
           },
         ]),
       ),
-      http.get(api('/me/portals'), () => HttpResponse.json([])),
+      http.get(api('/me/connections'), () => HttpResponse.json([])),
       http.get(api('/courses/os/files'), () => HttpResponse.json([])),
       http.get(api('/courses/os/items'), () =>
         HttpResponse.json([
           {
             id: 'i1',
-            portal: 'canvas',
-            kind: 'announcement',
+            parentId: null,
+            type: 'announcement',
             title: 'Exam',
             url: null,
             publishedAt: '2026-11-07T12:00:00.000Z',
-            raw: {},
+            changedAt: null,
+            meta: null,
+            attrs: null,
+            hasText: true,
           },
         ]),
       ),
@@ -112,33 +115,42 @@ describe('languages', () => {
     ).toBeVisible();
   });
 
-  it('puts the Sources page into Serbian, the hub’s portal names kept', async () => {
+  it('puts the Connections page into Serbian, the connector’s own words kept', async () => {
     signedIn();
     await i18n.changeLanguage('sr-Latn');
     server.use(
-      http.get(api('/me/portals'), () =>
+      http.get(api('/me/connections'), () => HttpResponse.json([])),
+      http.get(api('/connectors'), () =>
         HttpResponse.json([
           {
-            portal: 'canvas',
-            label: 'Canvas',
-            mode: 'token',
-            linked: false,
-            instance: null,
-            status: null,
-            expiresAt: null,
-            picked: null,
+            id: 'canvas',
+            title: 'Canvas',
+            description: null,
+            personal: false,
+            kinds: [
+              {
+                id: 'account',
+                title: 'Canvas nalog',
+                description: null,
+                multiple: false,
+                stepped: false,
+                fields: [],
+              },
+            ],
           },
         ]),
       ),
     );
-    renderApp('/sources');
+    renderApp('/connections');
 
     expect(
-      await screen.findByRole('heading', { name: 'Izvori', level: 1 }),
+      await screen.findByRole('heading', { name: 'Veze', level: 1 }),
     ).toBeVisible();
     expect(
-      await screen.findByRole('button', { name: 'Poveži Canvas' }),
+      await screen.findByRole('button', {
+        name: 'Poveži Canvas nalog izvora Canvas',
+      }),
     ).toBeVisible();
-    expect(screen.getByText('Nije povezano.')).toBeVisible();
+    expect(screen.getByText('Još nema veza')).toBeVisible();
   });
 });

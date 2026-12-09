@@ -3,181 +3,72 @@ import { InjectTransactionHost } from '@nestjs-cls/transactional';
 import type { PrismaTxHost } from '../../../platform/database/prisma.service.js';
 import {
   FindCourseQuery,
-  GetPortalCourseQuery,
   ListCoursesQuery,
-  ListHubCoursesQuery,
   type CourseDto,
-  type HubCourseDto,
+  type TopItemDto,
 } from '../../application/queries.js';
-import { SHARED_ACCOUNT } from '@app/kernel';
-import { portalCourseSlug, slugOfPortalCourse } from '../../domain/values.js';
-import { courseValues, instanceOf, portalOf, seenByShared } from '../rows.js';
-import { courseSeen, shows } from './viewers.js';
+import { topSlug } from '../../domain/values.js';
+import { linkVisibleSql } from './access.js';
+import { connectorSql, tierSql } from './links.sql.js';
 
-// a portal course as the shared account sees it: its version
-const sharedVersion = {
-  where: { sights: seenByShared },
-  take: 1,
-} as const;
+const byName = new Intl.Collator('und', { numeric: true });
 
-const byPortalCourse = (a: { slug: string }, b: { slug: string }) =>
-  a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0;
+// by year, those that span years last, then by title
+const byYear = (a: TopItemDto, b: TopItemDto) =>
+  (a.year ?? Infinity) - (b.year ?? Infinity) ||
+  byName.compare(a.title, b.title) ||
+  (a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : 0);
+
+interface TopRow extends Omit<TopItemDto, 'year'> {
+  year: number | null;
+  courseId: string | null;
+  courseSlug: string | null;
+  courseName: string | null;
+}
+
+// The top items a reader reads together into courses (queries.ts): those
+// linked to a course under it, any other a course of its own
+export function coursesOf(rows: readonly TopRow[]): CourseDto[] {
+  const courses = new Map<string, CourseDto>();
+  for (const { courseId, courseSlug, courseName, ...top } of rows) {
+    const slug = courseSlug ?? topSlug(top.space, top.key);
+    const course = courses.get(slug) ?? {
+      id: courseId,
+      slug,
+      name: courseName ?? top.title,
+      tops: [],
+    };
+    course.tops.push(courseId ? top : { ...top, year: null });
+    courses.set(slug, course);
+  }
+  return [...courses.values()]
+    .map((course) => ({ ...course, tops: course.tops.sort(byYear) }))
+    .sort(
+      (a, b) =>
+        byName.compare(a.name, b.name) ||
+        (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0),
+    );
+}
 
 @QueryHandler(ListCoursesQuery)
 export class ListCoursesHandler implements IQueryHandler<ListCoursesQuery> {
   constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
 
-  // the courses and their portal courses in one go, whatever their number;
-  // of one slug, the admins' courses or the portal courses alone
-  async execute({ viewers, slug }: ListCoursesQuery): Promise<CourseDto[]> {
-    const { tx } = this.txHost;
-    const now = new Date();
-    const { accounts, shared, open } = viewers;
-    const own = slug === undefined ? undefined : slugOfPortalCourse(slug);
-    // a portal course with each its name as the viewers see it
-    const portalCourse = {
-      select: {
-        id: true,
-        portal: true,
-        externalId: true,
-        versions: {
-          where: { sights: { some: courseSeen(viewers, now) } },
-          take: 1,
-          select: { name: true, url: true },
-        },
-      },
-    } as const;
-    const seenBy = (account: string | { in: string[] }) => ({
-      versions: { some: { sights: { some: { account, ...shows(now) } } } },
-    });
-    // through the shared account in a course granted, or the user's own
-    const sharedPart = {
-      ...(shared.courses && { courseId: { in: [...shared.courses] } }),
-      portalCourse: {
-        portal: { notIn: [...shared.except] },
-        ...seenBy(SHARED_ACCOUNT),
-      },
-    };
-    const ownPart = { portalCourse: seenBy({ in: [...accounts] }) };
-    // or through the shared account in a public portal
-    const openCourse = {
-      portal: { in: [...open] },
-      ...seenBy(SHARED_ACCOUNT),
-    };
-    const openPart = { portalCourse: openCourse };
-    const [courses, unlinked] = await Promise.all([
-      own
-        ? []
-        : tx.course.findMany({
-            where: {
-              ...(slug !== undefined && { slug }),
-              // an admin's every one
-              ...(shared.courses && {
-                OR: [
-                  { id: { in: [...shared.courses] } },
-                  { links: { some: ownPart } },
-                  { links: { some: openPart } },
-                ],
-              }),
-            },
-            orderBy: { slug: 'asc' },
-            select: {
-              id: true,
-              slug: true,
-              name: true,
-              links: {
-                where: { OR: [sharedPart, ownPart, openPart] },
-                // postgres puts nulls last: the portal courses that span
-                // years
-                orderBy: [{ year: 'asc' }, { portalCourseId: 'asc' }],
-                select: { year: true, portalCourse },
-              },
-            },
-          }),
-      (accounts.length || open.length) && own !== null
-        ? tx.portalCourse.findMany({
-            where: {
-              link: null,
-              ...own,
-              OR: [seenBy({ in: [...accounts] }), openCourse],
-            },
-            ...portalCourse,
-          })
-        : [],
-    ]);
-    const part = (
-      { versions, ...course }: (typeof unlinked)[number],
-      year: number | null,
-    ) => ({
-      ...course,
-      portal: portalOf(course),
-      name: versions[0].name,
-      url: versions[0].url,
-      year,
-    });
-    return [
-      ...courses.map(({ links, ...course }) => ({
-        ...course,
-        portalCourses: links.map(({ year, portalCourse }) =>
-          part(portalCourse, year),
-        ),
-      })),
-      ...unlinked
-        .map((course) => {
-          const entry = part(course, null);
-          return {
-            id: entry.id,
-            slug: portalCourseSlug(entry.portal, entry.externalId),
-            name: entry.name,
-            portalCourses: [entry],
-          };
-        })
-        // a hashed id is found by its portal, then by its slug
-        .filter((course) => slug === undefined || course.slug === slug)
-        .sort(byPortalCourse),
-    ];
-  }
-}
-
-@QueryHandler(ListHubCoursesQuery)
-export class ListHubCoursesHandler implements IQueryHandler<ListHubCoursesQuery> {
-  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
-
-  // every course with its links in one go; a link's name is its portal
-  // course's version the shared account shows, none once it shows none
-  async execute(): Promise<HubCourseDto[]> {
-    const courses = await this.txHost.tx.course.findMany({
-      orderBy: { slug: 'asc' },
-      select: {
-        id: true,
-        slug: true,
-        name: true,
-        links: {
-          orderBy: [{ year: 'asc' }, { portalCourseId: 'asc' }],
-          select: {
-            year: true,
-            portalCourse: {
-              select: {
-                portal: true,
-                instance: true,
-                externalId: true,
-                versions: { ...sharedVersion, select: { name: true } },
-              },
-            },
-          },
-        },
-      },
-    });
-    return courses.map(({ links, ...course }) => ({
-      ...course,
-      links: links.map(({ year, portalCourse }) => ({
-        portal: portalOf(portalCourse),
-        instance: instanceOf(portalCourse),
-        externalId: portalCourse.externalId,
-        year,
-        name: portalCourse.versions[0]?.name ?? null,
-      })),
-    }));
+  // each top item's own link the reader reads, the first of their tiers
+  async execute({ reader }: ListCoursesQuery): Promise<CourseDto[]> {
+    const rows = await this.txHost.tx.$queryRaw<TopRow[]>`
+      SELECT t.*, cl.year, co.id AS "courseId", co.slug AS "courseSlug",
+        co.name AS "courseName"
+      FROM (
+        SELECT DISTINCT ON (l."itemId") l."itemId", i.space, i.key, l.title,
+          l.url, ${connectorSql} AS "connectorId", ${tierSql(reader)} AS tier
+        FROM "Link" l JOIN "Item" i ON i.id = l."itemId"
+        WHERE l."rootId" = l."itemId" AND ${linkVisibleSql(reader.scope, 'l')}
+        ORDER BY l."itemId", tier, l.id
+      ) t
+      LEFT JOIN "CourseLink" cl ON cl.space = t.space AND cl.key = t.key
+      LEFT JOIN "Course" co ON co.id = cl."courseId"`;
+    return coursesOf(rows);
   }
 }
 
@@ -190,35 +81,5 @@ export class FindCourseHandler implements IQueryHandler<FindCourseQuery> {
       where: by,
       select: { id: true, slug: true, name: true },
     });
-  }
-}
-
-@QueryHandler(GetPortalCourseQuery)
-export class GetPortalCourseHandler implements IQueryHandler<GetPortalCourseQuery> {
-  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
-
-  async execute({ id }: GetPortalCourseQuery) {
-    const row = await this.txHost.tx.portalCourse.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        portal: true,
-        externalId: true,
-        versions: {
-          ...sharedVersion,
-          select: { name: true, url: true, meta: true },
-        },
-      },
-    });
-    const version = row?.versions[0];
-    if (!row || !version) return null;
-    const { versions: _, ...course } = row;
-    return {
-      ...course,
-      portal: portalOf(course),
-      name: version.name,
-      url: version.url,
-      ...courseValues(version),
-    };
   }
 }

@@ -54,6 +54,17 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - uses: bufbuild/buf-action@v1
+        with:
+          lint: true
+          # the module has no BSR to push to
+          format: false
+          breaking: false
+          push: false
+          # the workflow's token may not comment on the PR
+          pr_comment: false
+      # libs/connector-kit/src/gen is what proto/unihub generates
+      - run: npm run proto:generate && git diff --exit-code libs/connector-kit/src/gen
       - run: npm run lint
       - run: npm run typecheck
       # the ocr plugin's spec runs the real engine, with the image's languages

@@ -1,11 +1,12 @@
-import { ITEM_INGESTED, type Message } from '@app/plugin-sdk';
-import { PluginName, PortalId } from '@app/kernel';
+import { CONTENT_REFERENCED, type Message } from '@app/plugin-sdk';
+import { PluginName } from '@app/kernel';
+import { sha256 } from '../../../test/sha256.js';
 import { aggregator, catalogOf } from '../../../test/discovered-plugins.js';
 import { DeliverMessage } from './deliver-message.js';
 
 const message: Message = {
-  topic: ITEM_INGESTED,
-  payload: { portal: PortalId.parse('canvas'), itemId: 'i1' },
+  topic: CONTENT_REFERENCED,
+  payload: { hash: sha256('x') },
 };
 
 const job = (name: string) => ({
@@ -19,7 +20,7 @@ describe('DeliverMessage', () => {
   const handle = vi.fn(async () => {});
   const deliver = new DeliverMessage(
     catalogOf({
-      aggregators: [aggregator('feed', [ITEM_INGESTED], { handle })],
+      aggregators: [aggregator('feed', [CONTENT_REFERENCED], { handle })],
     }),
   );
 

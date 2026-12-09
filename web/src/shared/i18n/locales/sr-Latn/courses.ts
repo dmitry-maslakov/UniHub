@@ -5,22 +5,34 @@ export default {
   list: {
     title: 'Moji predmeti',
     description:
-      'Predmeti koje pratiš. Tvoje AI aplikacije čitaju njih, one koje sakriješ i sve javne izvore.',
+      'Predmeti koje pratiš: tvojih veza, grupa na koje si pretplaćen i oni koje ti je dodelio administrator. Tvoje AI aplikacije čitaju njih, one koje sakriješ i sve predmete koje smeš da čitaš.',
     descriptionEmpty:
-      'Još nema šta da se čita. Poveži svoj nalog na portalu ili izaberi predmete sa javnog sajta, i pojaviće se ovde.',
+      'Još nema šta da se čita. Poveži izvor ili se pretplati na grupu, i njeni predmeti će se pojaviti ovde.',
     aria: 'Tvoji predmeti',
     noSource: 'Još nema izvora',
     allHidden: 'Svi tvoji predmeti su sakriveni. Prikaži neki sa liste ispod.',
+    noneOwn_one:
+      'Još nemaš svoj predmet: dostupan je {{count}} predmet iz tvojih grupa. Uključi prekidač da ga vidiš.',
+    noneOwn_few:
+      'Još nemaš svoj predmet: dostupna su {{count}} predmeta iz tvojih grupa. Uključi prekidač da ih vidiš.',
+    noneOwn_other:
+      'Još nemaš svoj predmet: dostupno je {{count}} predmeta iz tvojih grupa. Uključi prekidač da ih vidiš.',
     loading: 'Učitavaju se tvoji predmeti',
     empty: {
       title: 'Još nema predmeta',
-      body: 'Poveži nalog na portalu ili izaberi javne predmete u Izvorima, i pojaviće se ovde. Administrator ti može i dodeliti predmet.',
-      action: 'Dodaj izvor',
+      body: 'Poveži izvor u Izvorima, i njegovi predmeti će se pojaviti ovde. Administrator ti može i dodeliti predmet.',
+      action: 'Poveži izvor',
     },
-    addSource: {
-      title: 'Dodaj izvor',
+    everything: {
+      label: 'Prikaži sve dostupno',
+      description_one: 'Još {{count}} predmet iz tvojih grupa',
+      description_few: 'Još {{count}} predmeta iz tvojih grupa',
+      description_other: 'Još {{count}} predmeta iz tvojih grupa',
     },
-    firstSync: {
+    runs: {
+      title: 'Tvoji izvori',
+    },
+    firstRun: {
       title: 'Prvi put čitamo tvoj {{label}}',
       body: 'Tvoji predmeti će se pojaviti ovde za nekoliko minuta. Možeš da ostaviš ovu stranicu otvorenu.',
     },
@@ -73,9 +85,10 @@ export default {
     aria: 'Izvori',
     withYear: '{{name}} ({{year}})',
     via: {
-      account: 'preko tvog naloga',
-      public: 'javni izvor',
-      link: 'dodao administrator',
+      own: 'preko tvoje veze',
+      subscribed: 'preko grupe na koju si pretplaćen',
+      group: 'preko jedne od tvojih grupa',
+      other: 'dodelio ti je administrator',
     },
   },
   posts: {

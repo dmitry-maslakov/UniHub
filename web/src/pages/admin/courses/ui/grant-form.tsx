@@ -4,9 +4,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fetchClient } from '@/shared/api';
+import { type Option, RemoteSelect } from '@/shared/ui';
 import { invalidateHubCourses } from '../api/hub-courses';
 import { candidatesQuery, readersQuery } from '../api/readers';
-import { type Option, RemoteSelect } from './remote-select';
 
 type Candidate = Option & { name: string };
 

@@ -1,18 +1,31 @@
 import { Query } from '@nestjs/cqrs';
-import type {
-  ContentHash,
-  Instance,
-  Json,
-  MediaType,
-  PortalId,
-} from '@app/kernel';
-import type { PortalRef } from '../domain/portal-ref.js';
-import type { CourseSlug } from '../domain/values.js';
-import type { Stamp } from '../domain/view/view.repository.js';
+import type { ContentHash, Json, MediaType } from '@app/kernel';
+import type { LinkScope } from './access.queries.js';
 
 // What other modules read from catalog: shapes of their own, so catalog's
 // records can change without breaking them. Read straight from the database
 // (infrastructure/read), past the aggregates.
+//
+// A reader reads items through links (connectors-v3.md, §2-§3): every query
+// here finds only the links their LinkScope reads (read/access.ts), and an
+// item once, however many of them reach it. Its metadata comes from one of
+// those, picked the same way each time: the first of `prefer` that reaches
+// it (their own connections', then those subscribed to, then their groups'),
+// then any other (a grant's), then by the link's id. Ids are Items': the
+// same whichever link a reader reads an item by, and across runs.
+
+// links of these connections, or of the sets they use
+export interface LinkTier {
+  readonly connectionIds: readonly string[];
+  readonly setIds: readonly string[];
+}
+
+export interface Reader {
+  readonly scope: LinkScope;
+  // the reader's own links first: an item's metadata is the first tier's
+  // that has it
+  readonly prefer: readonly LinkTier[];
+}
 
 export interface CourseRef {
   id: string;
@@ -20,198 +33,66 @@ export interface CourseRef {
   name: string;
 }
 
-// A course an admin made, with every portal course linked to it and the
-// name the shared account sees it by (null while it sees none)
-export interface HubCourseDto extends CourseRef {
-  links: {
-    portal: PortalId;
-    instance: Instance;
-    externalId: string;
-    year: number | null;
-    name: string | null;
-  }[];
-}
-
-// a portal course the shared account shows now, and the course it is
-// linked to
-export interface SharedPortalCourseDto {
-  id: string;
-  portal: PortalId;
-  externalId: string;
-  name: string;
-  course: CourseRef | null;
-}
-
-export interface CourseDto extends CourseRef {
-  // by year, the ones that span years last
-  portalCourses: {
-    id: string;
-    portal: PortalId;
-    externalId: string;
-    // its name and address as the viewers see it
-    name: string;
-    url: string | null;
-    year: number | null;
-  }[];
-}
-
-export interface PortalCourseDto {
-  id: string;
-  portal: PortalId;
-  externalId: string;
-  name: string;
-  url: string | null;
-  meta: Json | null;
-}
-
-// a course of a portal's catalog, as the shared account sees it now, and
-// since when (the first time it sent it)
-export interface CatalogCourseDto {
-  id: string;
-  externalId: string;
-  name: string;
-  url: string | null;
-  since: Date;
-}
-
-export interface ItemDto {
-  id: string;
-  portal: PortalId;
-  externalId: string;
-  portalCourseId: string | null;
-  kind: string;
-  title: string | null;
-  url: string | null;
-  publishedAt: Date | null;
-  raw: Json;
-  removed: boolean;
-  // when the hub last changed it: its record, or its removal
-  updatedAt: Date;
-}
-
-// an item that isn't removed, by when the hub last changed it
-export interface ItemStampDto {
-  id: string;
-  updatedAt: Date;
-}
-
-export interface FileDto {
-  id: string;
-  portal: PortalId;
-  externalId: string;
-  portalCourseId: string | null;
-  itemId: string | null;
-  name: string;
-  path: string;
-  url: string | null;
-  size: number | null;
-  mime: MediaType | null;
-  // when the portal last changed the file, as it dates it (Canvas: its
-  // content's modified_at); with `size` the stamp of its bytes. Null when
-  // the portal gave none
-  sourceUpdatedAt: Date | null;
-  contentHash: ContentHash | null;
-  removed: boolean;
-}
-
-// a file as a course shows it, and that course (ListCoursesQuery's id)
-export interface CourseFileDto extends FileDto {
-  courseId: string;
-}
-
-// A post as the viewers read it: listed once their view shows it, its
-// body (`raw`) only once it opens it too (not locked for their account,
-// past its hold), as a file's content is
-export interface ViewedItemDto extends Omit<ItemDto, 'raw'> {
-  raw: Json | null;
-}
-
-// a post as a course shows it, and that course
-export interface CourseItemDto extends ViewedItemDto {
-  courseId: string;
-}
-
-// a post a course shows, as search answers it
-export interface VisibleItemDto {
+// A top item (a source's course) as a reader reads it, by the link they read
+// it through: `tier` is that link's place in the reader's `prefer`, its
+// length for a link of none of them (a grant's)
+export interface TopItemDto {
   itemId: string;
-  courseId: string;
-  kind: string;
-  title: string | null;
+  space: string;
+  key: string;
+  title: string;
+  url: string | null;
+  // the connector of the link's connection, or of a connection using its set
+  connectorId: string | null;
+  tier: number;
+  // the academic year an admin linked it for, null when it spans years or
+  // isn't linked
+  year: number | null;
+}
+
+// The top items a reader reads, as courses: those an admin linked to a
+// course together, under the course's slug and name (`id` the course's);
+// any other a course of its own, by topSlug and its title (`id` null)
+export interface CourseDto {
+  id: string | null;
+  slug: string;
+  name: string;
+  // by year, those that span years last, then by title
+  tops: TopItemDto[];
+}
+
+// a reader's courses, by name
+export class ListCoursesQuery extends Query<CourseDto[]> {
+  constructor(public readonly reader: Reader) {
+    super();
+  }
+}
+
+// An item under a top item, with no content: a post, a page, a folder, an
+// event, a file the source shows and doesn't give. `parentId` is the item
+// it is under, null when it's right under its top item
+export interface CourseItemDto {
+  id: string;
+  rootId: string;
+  parentId: string | null;
+  type: string;
+  title: string;
   url: string | null;
   publishedAt: Date | null;
+  // when the source says it last changed
+  sourceUpdatedAt: Date | null;
+  meta: Json | null;
+  attrs: Json | null;
+  // its text (GetTextQuery), when the connector sent one
+  textHash: string | null;
 }
 
-// a file a course shows, by its content, and the portal course it's in
-export interface VisibleContentDto {
-  fileId: string;
-  courseId: string;
-  portalCourseId: string;
-  hash: ContentHash;
-  name: string;
-  path: string;
-}
-
-// Whose views a user reads (access works it out, README: Portal accounts).
-// In the portals read as shared, all but `except`, the shared account's,
-// of the courses granted them (`courses`, null for every one); in the
-// public ones (`open`), the shared account's too, of every portal course;
-// in the others, what their own `accounts` see, whole, linked to a course
-// or not. A reader query finds only what these see now, and a file's
-// content only once their view opens it.
-export interface Viewers {
-  accounts: readonly string[];
-  shared: { courses: readonly string[] | null; except: readonly PortalId[] };
-  open: readonly PortalId[];
-}
-
-// The courses the viewers read, by slug, each with its portal courses in
-// their view: a course granted, whatever it holds of them, or one that
-// links a portal course their own accounts see or of a public portal;
-// then, by slug too, the portal courses their own accounts see or of a
-// public portal that no course links, each a course of its own
-// (portalCourseSlug, its id the portal course's). With `slug`, the one of
-// that slug alone, if they read it.
-export class ListCoursesQuery extends Query<CourseDto[]> {
+// The items of these top items the reader reads, newest first, without
+// those that have content (files)
+export class ListCourseItemsQuery extends Query<CourseItemDto[]> {
   constructor(
-    public readonly viewers: Viewers,
-    public readonly slug?: CourseSlug,
-  ) {
-    super();
-  }
-}
-
-// Every course an admin made, with all it links (by slug)
-export class ListHubCoursesQuery extends Query<HubCourseDto[]> {}
-
-// Every portal course whose version the shared account shows now, in any
-// portal, with the course an admin linked it to
-export class ListSharedPortalCoursesQuery extends Query<
-  SharedPortalCourseDto[]
-> {}
-
-// The site of a portal whose portal courses an admin links: the one its
-// connector's settings read (CANVAS_URL), none for a portal of one site.
-// Plugins answer it.
-export class ConfiguredInstanceQuery extends Query<Instance> {
-  constructor(public readonly portal: PortalId) {
-    super();
-  }
-}
-
-// an admin's course by the id catalog gave it
-export class FindCourseQuery extends Query<CourseRef | null> {
-  constructor(public readonly by: { id: string }) {
-    super();
-  }
-}
-
-// What these portal courses (a course's, as ListCoursesQuery gives them)
-// published, newest first, the ones the viewers see (see
-// GetCourseItemQuery)
-export class ListCourseItemsQuery extends Query<ViewedItemDto[]> {
-  constructor(
-    public readonly viewers: Viewers,
-    public readonly portalCourseIds: readonly string[],
+    public readonly reader: Reader,
+    public readonly rootIds: readonly string[],
     public readonly offset: number,
     public readonly limit: number,
   ) {
@@ -219,182 +100,122 @@ export class ListCourseItemsQuery extends Query<ViewedItemDto[]> {
   }
 }
 
-// their files by folder and name, the ones the viewers see (see
-// GetCourseFileQuery)
-export class ListCourseFilesQuery extends Query<FileDto[]> {
-  constructor(
-    public readonly viewers: Viewers,
-    public readonly portalCourseIds: readonly string[],
-    public readonly offset: number,
-    public readonly limit: number,
-    // only the files of this post, by the id its view shows
-    public readonly itemId?: string,
-  ) {
-    super();
-  }
-}
-
-// A file and its course (as ListCoursesQuery names it), if the viewers see
-// it: in a portal course, and attached to no post or one they see too.
-// Null otherwise. Its content is null until their view opens it.
-export class GetCourseFileQuery extends Query<CourseFileDto | null> {
-  constructor(
-    public readonly viewers: Viewers,
-    public readonly fileId: string,
-  ) {
-    super();
-  }
-}
-
-// the files the viewers see (see GetCourseFileQuery) whose content their
-// view opens, of these portal courses or of all, by folder and name: what
-// search may look through
-export class ListVisibleContentQuery extends Query<VisibleContentDto[]> {
-  constructor(
-    public readonly viewers: Viewers,
-    public readonly portalCourseIds: readonly string[] | null,
-  ) {
-    super();
-  }
-}
-
-// A file's content as the counts of what is read need it: what
-// ListVisibleContentQuery lists, in no order and with the name and type only
-export interface VisibleKeyDto {
-  hash: ContentHash;
-  name: string;
-  mime: MediaType | null;
-  portalCourseId: string;
-}
-
-// the same files as ListVisibleContentQuery, narrower and unordered, for
-// counting
-export class ListVisibleKeysQuery extends Query<VisibleKeyDto[]> {
-  constructor(
-    public readonly viewers: Viewers,
-    public readonly portalCourseIds: readonly string[] | null,
-  ) {
-    super();
-  }
-}
-
-// A post and its course, if the viewers see it, in a portal course. Null
-// otherwise.
+// one of them by its id, null when the reader reads it through no link under
+// a top item, or it has content
 export class GetCourseItemQuery extends Query<CourseItemDto | null> {
   constructor(
-    public readonly viewers: Viewers,
+    public readonly reader: Reader,
     public readonly itemId: string,
   ) {
     super();
   }
 }
 
-// the posts the viewers see (see GetCourseItemQuery) and their view opens,
-// of these portal courses or of all: what search may look through
-export class ListVisibleItemsQuery extends Query<VisibleItemDto[]> {
+// An item under a top item with content: a link of it the reader reads
+// names its bytes (ContentRef). `contentHash` is null till the hub has them;
+// it's the bytes of the reader's first link that has them. `path` is the
+// titles of the items between its top item and it, by its metadata's link
+export interface CourseFileDto {
+  id: string;
+  rootId: string;
+  parentId: string | null;
+  type: string;
+  name: string;
+  path: string;
+  url: string | null;
+  size: number | null;
+  mime: MediaType | null;
+  sourceUpdatedAt: Date | null;
+  contentHash: ContentHash | null;
+}
+
+// their files by path and name; with `parentId`, those right under it
+export class ListCourseFilesQuery extends Query<CourseFileDto[]> {
   constructor(
-    public readonly viewers: Viewers,
-    public readonly portalCourseIds: readonly string[] | null,
-  ) {
-    super();
-  }
-}
-
-// The courses of a portal as its shared account sees them now: a public
-// portal's catalog, which users pick from. With `externalId`, that one
-// alone, if it's there.
-export class ListPortalCatalogQuery extends Query<CatalogCourseDto[]> {
-  constructor(
-    public readonly portal: PortalId,
-    public readonly externalId?: string,
-  ) {
-    super();
-  }
-}
-
-// The ones below are for plugins and processing, and find removed records
-// too (with `removed` set): a version is removed once no account sees it.
-// A post or a file by its version's id, as catalog's events name it (the
-// record's own id, for the shared account's version); a portal course by
-// its own id, as the shared account sees it.
-
-export class GetPortalCourseQuery extends Query<PortalCourseDto | null> {
-  constructor(public readonly id: string) {
-    super();
-  }
-}
-
-export class GetItemQuery extends Query<ItemDto | null> {
-  constructor(public readonly id: string) {
-    super();
-  }
-}
-
-export class GetFileQuery extends Query<FileDto | null> {
-  constructor(public readonly id: string) {
-    super();
-  }
-}
-
-// by the portal's id, as the shared account sees it
-export class FindFileQuery extends Query<FileDto | null> {
-  constructor(public readonly file: PortalRef) {
-    super();
-  }
-}
-
-// the files that hold this content and aren't removed
-export class ListFilesOfContentQuery extends Query<FileDto[]> {
-  constructor(public readonly hash: ContentHash) {
-    super();
-  }
-}
-
-// a page of items that aren't removed, by id, after the given one: for
-// walking all of them without their records
-export class ListItemsQuery extends Query<ItemStampDto[]> {
-  constructor(
-    public readonly after: string | null,
+    public readonly reader: Reader,
+    public readonly rootIds: readonly string[],
+    public readonly offset: number,
     public readonly limit: number,
+    public readonly parentId?: string,
   ) {
     super();
   }
 }
 
-// a page of files that have content and aren't removed, by id, after the
-// given one: for walking all of them
-export class ListFilesWithContentQuery extends Query<FileDto[]> {
+// one file by its id, null when the reader reads it through no link under a
+// top item, or it has no content
+export class GetCourseFileQuery extends Query<CourseFileDto | null> {
   constructor(
-    public readonly after: string | null,
-    public readonly limit: number,
+    public readonly reader: Reader,
+    public readonly itemId: string,
   ) {
     super();
   }
 }
 
-// For ingest's passes.
+// A file's bytes as the counts of what processors have read need them
+export interface CourseContentDto {
+  rootId: string;
+  hash: ContentHash;
+  name: string;
+  mime: MediaType | null;
+}
 
-// whether the hub has a file's bytes as the portal had them at `stamp`, in
-// a version any account sees of it
-export class HasBytesQuery extends Query<boolean> {
+// the files the reader reads whose bytes the hub has, of these top items or
+// of all, in no order
+export class ListCourseContentsQuery extends Query<CourseContentDto[]> {
   constructor(
-    public readonly file: PortalRef,
-    public readonly stamp: Stamp,
+    public readonly reader: Reader,
+    public readonly rootIds: readonly string[] | null,
   ) {
     super();
   }
 }
 
-// For plugins' runs and accounts' lists.
+// a text items name by its sha256, null for one the hub doesn't keep
+export class GetTextQuery extends Query<string | null> {
+  constructor(public readonly hash: string) {
+    super();
+  }
+}
 
-// Which of these users' accounts have had a pass shown by `at` since they
-// were linked (or replaced): the others' next run is their first
-// (README, Portal accounts). Nothing of when, or of what they saw.
-export class ViewsShownQuery extends Query<string[]> {
-  constructor(
-    public readonly accounts: readonly string[],
-    public readonly at: Date,
-  ) {
+// What admins read: the courses they made and the top items they link.
+// An admin learns nothing of what users' own connections hold: a top item
+// is named by the links of groups' connections (or the sets they use) alone.
+
+// a top item a course links, by its space and key, whether a connector
+// reported it or not; `title` is a group's link's, null without one
+export interface HubLinkDto {
+  space: string;
+  key: string;
+  year: number | null;
+  title: string | null;
+  connectorId: string | null;
+}
+
+export interface HubCourseDto extends CourseRef {
+  // by year, those that span years last
+  links: HubLinkDto[];
+}
+
+// every course an admin made, by slug
+export class ListHubCoursesQuery extends Query<HubCourseDto[]> {}
+
+// a top item of a group's connection, and the course it's linked to
+export interface LinkableTopItemDto {
+  space: string;
+  key: string;
+  title: string;
+  connectorId: string | null;
+  course: CourseRef | null;
+}
+
+// every top item of groups' connections, in no order: those an admin links
+export class ListLinkableTopItemsQuery extends Query<LinkableTopItemDto[]> {}
+
+// an admin's course by the id catalog gave it
+export class FindCourseQuery extends Query<CourseRef | null> {
+  constructor(public readonly by: { id: string }) {
     super();
   }
 }

@@ -16,6 +16,7 @@ export {
   GetPostTextQuery,
   GetTextPageQuery,
   ListContainedQuery,
+  ListContainersQuery,
   ListMembersQuery,
   ListTextsQuery,
   ListWaitingQuery,

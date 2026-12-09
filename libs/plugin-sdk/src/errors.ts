@@ -1,59 +1,69 @@
-import { InvalidError, NotFoundError, UnavailableError } from '@app/kernel';
+import { UnavailableError } from '@app/kernel';
+import type { FailKind, HubReason } from '@app/connector-kit';
 
-// Errors a plugin can get back from the hub. `reason` tells them apart in
-// code, the same reasons a gRPC connector gets.
+// What a source said of a scope of it (connectors-v3.md, sections 6 and 7):
+// thrown by a connector's own code, and by the sdk's clients, inside
+// `run.scope()`, which tells the hub with Fail. `kind` is the contract's word.
+export abstract class SourceError extends Error {
+  abstract readonly kind: FailKind;
 
-// a record refers to a course, item or file the plugin never sent
-export class UnknownReferenceError extends NotFoundError {
-  readonly reason = 'UNKNOWN_REFERENCE';
-
-  constructor(readonly externalId: string) {
-    super(`unknown reference ${externalId}`);
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = new.target.name;
   }
 }
 
-// A record the hub won't take: not the shape records.ts describes
-// (INVALID_RECORD), or against a rule, like a file naming another course
-// than its post's (FILE_COURSE_MISMATCH) or content past the hub's limit
-// (CONTENT_TOO_LARGE). Fix the record or skip it.
-export class InvalidRecordError extends InvalidError {
+// the source does not take the connection's token: the connection reads
+// nothing till it is configured again
+export class SourceAuthError extends SourceError {
+  readonly kind = 'auth';
+}
+
+// there is no such thing at the source (any more)
+export class SourceNotFoundError extends SourceError {
+  readonly kind = 'not_found';
+}
+
+// the thing is there, and closed to this connection
+export class SourceForbiddenError extends SourceError {
+  readonly kind = 'forbidden';
+}
+
+// The source asks to come back later: `retryAfter` in seconds, when it said.
+// Access stays as it was.
+export class RateLimitedError extends SourceError {
+  readonly kind = 'rate_limited';
+
   constructor(
-    readonly issues: string[],
-    readonly reason: Uppercase<string> = 'INVALID_RECORD',
+    readonly retryAfter?: number,
+    options?: ErrorOptions,
   ) {
-    super(`invalid record: ${issues.join('; ')}`);
+    super(
+      retryAfter === undefined
+        ? 'the source limits requests'
+        : `the source limits requests, retry after ${retryAfter} s`,
+      options,
+    );
   }
 }
 
-// The portal doesn't take a credential a user linked (expired, revoked, or
-// never valid). It says nothing of the credential, nor of whose it was.
-export class CredentialRejectedError extends InvalidError {
-  readonly reason = 'CREDENTIAL_REJECTED';
-
-  constructor() {
-    super('the portal did not take the credential');
-  }
+// the source is away or answers with errors; access stays as it was
+export class SourceDownError extends SourceError {
+  readonly kind = 'down';
 }
 
-// The portal's site lets no app use a token a user pastes, whatever it is
-// (Canvas hosted by Instructure, whose API policy allows OAuth alone). It
-// says nothing of the credential.
-export class TokensNotAllowedError extends InvalidError {
-  readonly reason = 'TOKENS_NOT_ALLOWED';
-
-  constructor() {
-    super("the portal's site takes no pasted tokens");
-  }
-}
-
-// An address a user typed that names no course the portal could have
-// (TakesRequests): `issue` says why, in words a user may read, and quotes
-// nothing of the address.
-export class InvalidAddressError extends InvalidError {
-  readonly reason = 'INVALID_ADDRESS';
-
-  constructor(readonly issue: string) {
-    super(`not an address of the portal: ${issue}`);
+// The hub refused a call of a run: `reason` is one of the contract's
+// (UNKNOWN_PARENT, INVALID_ITEM, CONTENT_TOO_LARGE, QUOTA, STATE_TOO_LARGE,
+// RUN_LOST), the same over every transport. RUN_LOST ends the run: its lease
+// is gone, and every call after it is refused the same way.
+export class HubRefusedError extends Error {
+  constructor(
+    readonly reason: HubReason,
+    message: string,
+    options?: ErrorOptions,
+  ) {
+    super(`${reason}: ${message}`, options);
+    this.name = new.target.name;
   }
 }
 

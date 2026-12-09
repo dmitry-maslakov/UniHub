@@ -2,15 +2,15 @@ import { Injectable, Logger } from '@nestjs/common';
 import { QueryBus } from '@nestjs/cqrs';
 import type { ContentHash } from '@app/kernel';
 import {
-  ListVisibleKeysQuery,
+  ListCourseContentsQuery,
+  type CourseContentDto,
   type CourseSlug,
-  type VisibleKeyDto,
 } from '../../catalog/contracts.js';
 import {
   ListWaitingQuery,
   type WaitingContent,
 } from '../../processing/contracts.js';
-import { listedCourses, readableCourse } from './readable.js';
+import { Readable } from './readable.js';
 import { courseView, type CourseView } from './views.js';
 
 export interface Waiting {
@@ -27,7 +27,7 @@ export interface CourseProcessingView {
 // how far the processors are with these files' contents: a content is
 // waiting for text, for pictures, or both (WaitingContent)
 export function progressOf(
-  files: readonly Pick<VisibleKeyDto, 'hash'>[],
+  files: readonly Pick<CourseContentDto, 'hash'>[],
   waiting: ReadonlyMap<ContentHash, WaitingContent>,
 ): CourseProcessingView {
   const hashes = new Set(files.map(({ hash }) => hash));
@@ -42,22 +42,21 @@ export function progressOf(
 }
 
 // What the processors still have to read of a user's courses, over the
-// files their view opens (the file list's own query). Members of archives
+// files they read whose bytes the hub has. Members of archives
 // aren't counted: only top-level files, as existing queries list them.
 @Injectable()
 export class CourseProcessing {
   private readonly logger = new Logger(CourseProcessing.name);
 
-  constructor(private readonly queries: QueryBus) {}
+  constructor(
+    private readonly queries: QueryBus,
+    private readonly readable: Readable,
+  ) {}
 
   async of(userId: string, slug: CourseSlug) {
-    const { viewers, portalCourseIds } = await readableCourse(
-      this.queries,
-      userId,
-      slug,
-    );
+    const { reader, rootIds } = await this.readable.course(userId, slug);
     const files = await this.queries.execute(
-      new ListVisibleKeysQuery(viewers, portalCourseIds),
+      new ListCourseContentsQuery(reader, rootIds),
     );
     return progressOf(files, await this.waiting(files));
   }
@@ -68,16 +67,16 @@ export class CourseProcessing {
   async listing(
     userId: string,
   ): Promise<(CourseView & { processing?: Waiting })[]> {
-    const { viewers, courses } = await listedCourses(this.queries, userId);
-    const portalCourseIds = courses.flatMap(({ portalCourses }) =>
-      portalCourses.map(({ id }) => id),
+    const { reader, courses } = await this.readable.courses(userId);
+    const rootIds = courses.flatMap(({ tops }) =>
+      tops.map(({ itemId }) => itemId),
     );
     // the counts never fail the list
     let counted;
     try {
-      const files = portalCourseIds.length
+      const files = rootIds.length
         ? await this.queries.execute(
-            new ListVisibleKeysQuery(viewers, portalCourseIds),
+            new ListCourseContentsQuery(reader, rootIds),
           )
         : [];
       counted = { files, waiting: await this.waiting(files) };
@@ -89,9 +88,9 @@ export class CourseProcessing {
     }
     const { files, waiting } = counted;
     return courses.map((course) => {
-      const ids = new Set(course.portalCourses.map(({ id }) => id));
+      const ids = new Set(course.tops.map(({ itemId }) => itemId));
       const { waiting: counts } = progressOf(
-        files.filter(({ portalCourseId }) => ids.has(portalCourseId)),
+        files.filter(({ rootId }) => ids.has(rootId)),
         waiting,
       );
       return counts.text || counts.pictures
@@ -100,7 +99,7 @@ export class CourseProcessing {
     });
   }
 
-  private async waiting(files: readonly VisibleKeyDto[]) {
+  private async waiting(files: readonly CourseContentDto[]) {
     if (!files.length) return new Map<ContentHash, WaitingContent>();
     const found = await this.queries.execute(
       new ListWaitingQuery(

@@ -6,6 +6,7 @@ import type { PrismaTxHost } from '../../../platform/database/prisma.service.js'
 import {
   FindMemberQuery,
   ListContainedQuery,
+  ListContainersQuery,
   ListMembersQuery,
   type ContainedMember,
   type MemberInfo,
@@ -87,6 +88,20 @@ export class ListContainedHandler implements IQueryHandler<ListContainedQuery> {
             AND r.processor = ANY(${this.plugins.processorNames}::text[])
             AND jsonb_array_length(r.parts) > 0
         )
+      ORDER BY m.hash, m.position`;
+  }
+}
+
+@QueryHandler(ListContainersQuery)
+export class ListContainersHandler implements IQueryHandler<ListContainersQuery> {
+  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
+
+  execute({ hashes }: ListContainersQuery) {
+    if (!hashes.length) return Promise.resolve([]);
+    return this.txHost.tx.$queryRaw<ContainedMember[]>`
+      SELECT m.hash AS container, m.path, m.content AS hash
+      FROM "Member" m
+      WHERE m.content = ANY(${hashes}::text[])
       ORDER BY m.hash, m.position`;
   }
 }

@@ -3,11 +3,12 @@ import { api } from '@/shared/api';
 
 export const LINKABLE_PAGE = 50;
 
-// the shared and public portals' courses whose names have the words, by name
+// the top items (a course, a wiki) of groups' connections whose titles have
+// the words, by title: what a course can link
 export const linkableQuery = (q: string) =>
   api.queryOptions(
     'get',
-    '/api/admin/portal-courses',
+    '/api/admin/top-items',
     { params: { query: { limit: LINKABLE_PAGE, ...(q && { q }) } } },
     { placeholderData: keepPreviousData },
   );

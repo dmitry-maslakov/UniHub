@@ -75,6 +75,8 @@ export abstract class UnpackingRepository {
   abstract current(hash: ContentHash): Promise<Unpacking | null>;
   // replaces the content's tree, in one transaction
   abstract save(unpacking: Unpacking): Promise<void>;
+  // the trees of these contents, their members with them
+  abstract removeOf(hashes: readonly ContentHash[]): Promise<void>;
   // what every tree there is was made by, without its members
   abstract trees(): AsyncIterable<Made>;
   // the members, of any content's tree, that hold this content

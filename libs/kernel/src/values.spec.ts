@@ -1,9 +1,7 @@
 import { InvalidValueError, NotFoundError } from './errors.js';
 import {
-  AccountLink,
   ContentHash,
   Instance,
-  LinkMode,
   MediaType,
   PluginName,
   PortalId,
@@ -43,13 +41,6 @@ describe('portal ids and plugin names', () => {
     expect(PluginName.safeParse('office-text').success).toBe(true);
     for (const bad of ['', 'Canvas', 'a__b', 'a:b', 'a b'])
       expect(PortalId.safeParse(bad).success).toBe(false);
-  });
-});
-
-describe('link modes', () => {
-  it("link a user account by token or by requests: shared and public read the portal's one", () => {
-    expect(LinkMode.options).toEqual(['shared', 'token', 'public', 'requests']);
-    expect(AccountLink.options).toEqual(['token', 'requests']);
   });
 });
 

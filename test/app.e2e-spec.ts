@@ -37,9 +37,10 @@ describe('the HTTP app', () => {
         '/api/files/{id}/members',
         '/api/search',
         '/api/users/{userId}/courses/{courseId}',
-        '/api/portal-courses/{portal}/{externalId}/course',
-        '/api/me/portals',
-        '/api/me/portals/{portal}/token',
+        '/api/connectors',
+        '/api/me/connections',
+        '/api/me/subscriptions',
+        '/api/me/connections/{id}/runs',
       ]),
     );
     expect(doc.paths['/api/courses/{slug}/items'].get.parameters).toEqual(
@@ -56,11 +57,11 @@ describe('the HTTP app', () => {
       doc.paths['/api/courses'].post.requestBody.content['application/json']
         .schema,
     ).toMatchObject({ properties: { slug: {}, name: {} } });
-    // set, never read back
+    // a connection's answers (its secrets among them) set, never read back
     expect(
-      doc.paths['/api/me/portals/{portal}/token'].put.requestBody.content[
+      doc.paths['/api/me/connections/configure'].post.requestBody.content[
         'application/json'
       ].schema,
-    ).toMatchObject({ properties: { token: { writeOnly: true } } });
+    ).toMatchObject({ properties: { answers: { writeOnly: true } } });
   });
 });

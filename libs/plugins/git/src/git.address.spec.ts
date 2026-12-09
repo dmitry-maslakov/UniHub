@@ -1,5 +1,4 @@
-import { InvalidAddressError } from '@app/plugin-sdk';
-import { blobUrlOf, repoOf, requestOf } from './git.address.js';
+import { keyOf, pageUrlOf, RepoAddressError, repoOf } from './git.address.js';
 
 const HOSTS = ['github.com', 'gitlab.com', 'codeberg.org'];
 
@@ -44,35 +43,36 @@ describe('repoOf', () => {
           return e;
         }
       })();
-      expect(error).toBeInstanceOf(InvalidAddressError);
+      expect(error).toBeInstanceOf(RepoAddressError);
       expect((error as Error).message).not.toContain('secret');
       expect((error as Error).message).not.toContain('evil');
     }
   });
 });
 
-describe('requestOf', () => {
-  it("is the repository's own address, its name its path", () => {
-    expect(requestOf('https://Codeberg.org/Ana/Notes.git', HOSTS)).toEqual({
-      externalId: 'https://codeberg.org/ana/notes',
-      name: 'ana/notes',
-      url: 'https://codeberg.org/ana/notes',
-    });
+describe('keyOf', () => {
+  it('is the host and the path, the same for every spelling', () => {
+    expect(keyOf(repoOf('https://Codeberg.org/Ana/Notes.git', HOSTS))).toBe(
+      'codeberg.org/ana/notes',
+    );
   });
 });
 
-describe('blobUrlOf', () => {
-  it("is the file's page on each forge, its path encoded", () => {
-    const at = (host: string) =>
-      blobUrlOf({ host, path: 'a/b' }, 'c0ffee', 'docs/Lab 1.pdf');
-    expect(at('github.com')).toBe(
-      'https://github.com/a/b/blob/c0ffee/docs/Lab%201.pdf',
+describe('pageUrlOf', () => {
+  it("is a file's or a folder's page on the branch, on each forge, its path encoded", () => {
+    const at = (host: string, what: 'blob' | 'tree') =>
+      pageUrlOf({ host, path: 'a/b' }, 'main', what, 'docs/Lab 1.pdf');
+    expect(at('github.com', 'blob')).toBe(
+      'https://github.com/a/b/blob/main/docs/Lab%201.pdf',
     );
-    expect(at('codeberg.org')).toBe(
-      'https://codeberg.org/a/b/src/commit/c0ffee/docs/Lab%201.pdf',
+    expect(at('github.com', 'tree')).toBe(
+      'https://github.com/a/b/tree/main/docs/Lab%201.pdf',
     );
-    expect(at('gitlab.com')).toBe(
-      'https://gitlab.com/a/b/-/blob/c0ffee/docs/Lab%201.pdf',
+    expect(at('codeberg.org', 'blob')).toBe(
+      'https://codeberg.org/a/b/src/branch/main/docs/Lab%201.pdf',
+    );
+    expect(at('gitlab.com', 'tree')).toBe(
+      'https://gitlab.com/a/b/-/tree/main/docs/Lab%201.pdf',
     );
   });
 });

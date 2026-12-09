@@ -1,6 +1,7 @@
 import { text } from 'node:stream/consumers';
 import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
+import { RateLimitedError } from './errors.js';
 import {
   OutOfBudgetError,
   RequestFailedError,
@@ -44,6 +45,18 @@ const server = setupServer(
       await delay(500);
       return new HttpResponse('late');
     }
+    if (pathname === '/busy')
+      return new HttpResponse(null, {
+        status: 429,
+        headers: { 'retry-after': '120' },
+      });
+    if (pathname === '/away-for-now')
+      return new HttpResponse(null, {
+        status: 503,
+        headers: { 'retry-after': 'Wed, 21 Oct 2099 07:28:00 GMT' },
+      });
+    if (pathname === '/broken')
+      return new HttpResponse('oops', { status: 503 });
     if (pathname === '/big') return new HttpResponse('x'.repeat(2048));
     if (pathname === '/hang.pdf')
       return new HttpResponse(
@@ -169,6 +182,22 @@ describe('SiteClient', () => {
       size: null,
       modified: null,
     });
+  });
+
+  it('reads a limit as a RateLimitedError, with when to come back', async () => {
+    const site = client();
+    const limited = (path: string) =>
+      site.text(at(path), 1024).then(
+        () => expect.unreachable(),
+        (e: unknown) => e as RateLimitedError,
+      );
+
+    const busy = await limited('/busy');
+    expect(busy).toBeInstanceOf(RateLimitedError);
+    expect(busy.retryAfter).toBe(120);
+    expect((await limited('/away-for-now')).retryAfter).toBeGreaterThan(0);
+    // a 503 that says nothing of when is an answer like any other
+    expect((await site.text(at('/broken'), 1024)).status).toBe(503);
   });
 
   it('fails a text answer past its limit', async () => {

@@ -2,8 +2,12 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Readable } from 'node:stream';
 import axios from 'axios';
+import { request } from 'undici';
 import {
   guarded,
+  guardedDispatcher,
+  isPublicAddress,
+  retryAfterOf,
   MAX_ANSWER_BYTES,
   portalRequests,
   refusedByGuard,
@@ -137,5 +141,77 @@ describe('portal requests', () => {
     const { data } = await http.get<Readable>(url, { responseType: 'stream' });
     expect(await refusal(data.toArray())).toMatch(/maxContentLength/);
     expect(portalRequests).toMatchObject({ proxy: false, maxRedirects: 5 });
+  });
+});
+
+describe('the guarded dispatcher', () => {
+  const servers: { close(): void }[] = [];
+  afterEach(() => servers.splice(0).forEach((s) => s.close()));
+
+  it('refuses an address inside, typed or looked up, at every hop', async () => {
+    const portal = await local((req, res) => {
+      if (req.url === '/to-inside') {
+        res.writeHead(302, { location: 'http://files.example.edu/x' });
+        return res.end();
+      }
+      res.end('fine');
+    });
+    servers.push(portal);
+    const strict = guardedDispatcher({
+      resolve: async (h) => [await lookup(h)],
+    });
+    for (const url of [
+      `http://127.0.0.1:${portal.port}/`,
+      `http://[::1]:${portal.port}/`,
+      `http://files.example.edu:${portal.port}/`,
+    ]) {
+      const error = await refusal(request(url, { dispatcher: strict }));
+      expect(error).toMatch(/is not allowed/);
+    }
+    expect(portal.asked).toEqual([]);
+
+    // loopback let in, as the spec's portal; a redirect inside still refused
+    const open = guardedDispatcher({
+      allow: ['127.0.0.1'],
+      resolve: async (h) => [await lookup(h)],
+    });
+    const answer = await request(`http://canvas.example.edu:${portal.port}/`, {
+      dispatcher: open,
+    });
+    expect(await answer.body.text()).toBe('fine');
+    const hop = await request(
+      `http://canvas.example.edu:${portal.port}/to-inside`,
+      { dispatcher: open, maxRedirections: 1 },
+    ).then(
+      () => 'went through',
+      (e: Error) => (e.cause as Error | undefined)?.message ?? e.message,
+    );
+    expect(hop).toMatch(/10\.0\.0\.7.*is not allowed/);
+  });
+
+  it('tells public addresses from the rest', () => {
+    expect(isPublicAddress('93.184.216.34')).toBe(true);
+    expect(isPublicAddress('2606:2800:220:1::')).toBe(true);
+    for (const inside of [
+      '10.1.2.3',
+      '127.0.0.1',
+      '::1',
+      '169.254.169.254',
+      '0.0.0.0',
+      '::ffff:192.168.0.1',
+      'not an address',
+    ])
+      expect(isPublicAddress(inside), inside).toBe(false);
+  });
+});
+
+describe('retryAfterOf', () => {
+  it('reads seconds or a date, and nothing else', () => {
+    const now = Date.parse('2026-01-01T00:00:00Z');
+    expect(retryAfterOf('120', now)).toBe(120);
+    expect(retryAfterOf('Thu, 01 Jan 2026 00:01:00 GMT', now)).toBe(60);
+    expect(retryAfterOf('Wed, 31 Dec 2025 00:00:00 GMT', now)).toBe(0);
+    expect(retryAfterOf('soon', now)).toBeUndefined();
+    expect(retryAfterOf(undefined, now)).toBeUndefined();
   });
 });

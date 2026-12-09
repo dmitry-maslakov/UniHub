@@ -18,7 +18,12 @@ import git, {
   type GitHttpResponse,
   type HttpClient,
 } from 'isomorphic-git';
-import { portalRequests } from '@app/plugin-sdk';
+import {
+  portalRequests,
+  RateLimitedError,
+  SourceDownError,
+  SourceNotFoundError,
+} from '@app/plugin-sdk';
 import { addressOf, cloneUrlOf, type Repo } from './git.address.js';
 import type { TreeFile } from './git.files.js';
 import { packedSizes } from './git.pack.js';
@@ -31,30 +36,62 @@ const IDLE_MS = 60_000;
 // a clone a run is making: one older than this was left by a run that died
 const STALE_CLONE_MS = 2 * CLONE_MS;
 
-// A repository's tree at one commit, cloned: its files, each with its
-// blob's size, the commit's date, and a file's bytes, read off the pack
-// only when asked for (nothing is checked out).
+// A repository's tree at one commit, received from the forge: its files,
+// each with its blob's size, and a file's bytes, read only when asked for
+// (nothing is checked out).
 export interface Checkout {
   oid: string;
-  date: Date;
   files: TreeFile[];
   // its bytes as they come, given up on `signal`
   open(path: string, signal?: AbortSignal): Readable;
 }
 
+// Where a repository's default branch is: its commit, and its name when
+// the forge says it (a page's address is on the branch, never the commit)
+export interface Head {
+  oid: string;
+  branch?: string;
+}
+
 // What the plugin asks of the forges and of the clones it keeps: a port,
-// so a run is tested without either.
-export interface Repos {
-  // the commit the repository's default branch is at
-  head(repo: Repo, signal: AbortSignal): Promise<string>;
-  // its tree at `oid`, if a clone of it is kept
-  cached(repo: Repo, oid: string): Promise<Checkout | null>;
+// so a run is tested without either. A forge's answers come as the sdk's
+// source errors: no such public repository (not_found), a limit on
+// requests, the forge away (down).
+export abstract class Repos {
+  // where the repository's default branch is
+  abstract head(repo: Repo, signal: AbortSignal): Promise<Head>;
+  // its tree at `oid`, if a clone or a listing of it is kept
+  abstract cached(repo: Repo, oid: string): Promise<Checkout | null>;
   // its tree at `oid` where the forge's API lists it (ForgeRepos); else a
   // clone of its default branch as it is now, kept: at a newer commit than
   // head() said, if it moved on meanwhile
-  clone(repo: Repo, signal: AbortSignal, oid?: string): Promise<Checkout>;
+  abstract clone(
+    repo: Repo,
+    signal: AbortSignal,
+    oid?: string,
+  ): Promise<Checkout>;
   // clones no run used for `days` go
-  prune(days: number): Promise<void>;
+  abstract prune(days: number): Promise<void>;
+}
+
+// isomorphic-git's answer of a forge, as the sdk's source errors: forges
+// answer 401 for a repository that isn't there or isn't public
+export function forgeErrorOf(error: unknown, repo: Repo): unknown {
+  const { code, data } = (error ?? {}) as {
+    code?: string;
+    data?: { statusCode?: number };
+  };
+  if (code !== 'HttpError') return error;
+  const status = data?.statusCode ?? 0;
+  if ([401, 403, 404, 410].includes(status))
+    return new SourceNotFoundError(
+      `${addressOf(repo)}: no such public repository`,
+      { cause: error },
+    );
+  if (status === 429) return new RateLimitedError(undefined, { cause: error });
+  return new SourceDownError(`${repo.host} answered ${status}`, {
+    cause: error,
+  });
 }
 
 // isomorphic-git's requests, through the sdk's guarded agents: an https
@@ -109,7 +146,7 @@ export function guardedHttp(options: {
 // directory and renames it in place. Bare of a work tree: what's on disk
 // is the pack, at most maxRepoBytes, never its blobs inflated. One clone
 // at a time per process, as isomorphic-git holds the pack in memory.
-export class IsoGitRepos implements Repos {
+export class IsoGitRepos extends Repos {
   private readonly cloning = pLimit(1);
 
   constructor(
@@ -118,19 +155,30 @@ export class IsoGitRepos implements Repos {
       userAgent: string;
       maxRepoBytes: number;
     },
-  ) {}
+  ) {
+    super();
+  }
 
-  async head(repo: Repo, signal: AbortSignal) {
-    const refs = await git.listServerRefs({
-      http: this.http(AbortSignal.any([signal, AbortSignal.timeout(HEAD_MS)])),
-      url: cloneUrlOf(repo),
-      protocolVersion: 2,
-      prefix: 'HEAD',
-      symrefs: true,
-    });
+  async head(repo: Repo, signal: AbortSignal): Promise<Head> {
+    const refs = await git
+      .listServerRefs({
+        http: this.http(
+          AbortSignal.any([signal, AbortSignal.timeout(HEAD_MS)]),
+        ),
+        url: cloneUrlOf(repo),
+        protocolVersion: 2,
+        prefix: 'HEAD',
+        symrefs: true,
+      })
+      .catch((error: unknown) => {
+        throw forgeErrorOf(error, repo);
+      });
     const head = refs.find((r) => r.ref === 'HEAD');
-    if (!head) throw new Error(`${addressOf(repo)} has no default branch`);
-    return head.oid;
+    // an empty repository
+    if (!head)
+      throw new SourceNotFoundError(`${addressOf(repo)} has no default branch`);
+    const branch = head.target?.replace(/^refs\/heads\//, '');
+    return { oid: head.oid, ...(branch && { branch }) };
   }
 
   async cached(repo: Repo, oid: string) {
@@ -155,18 +203,22 @@ export class IsoGitRepos implements Repos {
     const temp = join(into, `.clone-${randomUUID()}`);
     await mkdir(into, { recursive: true });
     try {
-      await git.clone({
-        fs,
-        http: this.http(
-          AbortSignal.any([signal, AbortSignal.timeout(CLONE_MS)]),
-        ),
-        dir: temp,
-        url: cloneUrlOf(repo),
-        depth: 1,
-        singleBranch: true,
-        noTags: true,
-        noCheckout: true,
-      });
+      await git
+        .clone({
+          fs,
+          http: this.http(
+            AbortSignal.any([signal, AbortSignal.timeout(CLONE_MS)]),
+          ),
+          dir: temp,
+          url: cloneUrlOf(repo),
+          depth: 1,
+          singleBranch: true,
+          noTags: true,
+          noCheckout: true,
+        })
+        .catch((error: unknown) => {
+          throw forgeErrorOf(error, repo);
+        });
       const oid = await git.resolveRef({ fs, dir: temp, ref: 'HEAD' });
       const dir = join(into, oid);
       try {
@@ -222,7 +274,6 @@ export class IsoGitRepos implements Repos {
   // the commit's blobs, as the tree has them (no symlinks, no submodules),
   // each one's size its pack's
   private async checkoutOf(dir: string, oid: string): Promise<Checkout> {
-    const { commit } = await git.readCommit({ fs, dir, oid });
     const sizes = await packedSizes(join(dir, '.git'));
     const files: TreeFile[] = [];
     await git.walk({
@@ -243,7 +294,6 @@ export class IsoGitRepos implements Repos {
     const byPath = new Map(files.map((f) => [f.path, f.oid]));
     return {
       oid,
-      date: new Date(commit.committer.timestamp * 1000),
       files,
       open: (path) => {
         const blob = byPath.get(path);

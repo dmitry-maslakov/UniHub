@@ -1,38 +1,15 @@
-import { randomBytes } from 'node:crypto';
-import { Injectable, Module, type INestApplication } from '@nestjs/common';
-import {
-  PollConnector,
-  type IdentifiesAccounts,
-  type PollsPortal,
-} from '@app/plugin-sdk';
+import type { INestApplication } from '@nestjs/common';
 import type { Mail } from '../src/identity/domain/mailer.js';
 import { bootApp } from './app.js';
 import { accounts, ORIGIN } from './accounts.js';
-import { portalIngest } from './ingest.js';
+import { sources } from './sources.js';
 
 // Each admin route once, behind its role. What a request may hold is
 // checked on its schema (catalog's values.spec and requests.spec), what a
 // command refuses on fakes (course.handlers.spec); a route declares which
 // schema it takes, so one bad request each shows it is there.
 
-const PORTAL = 'admin-test';
-// read with users' own accounts, and a public one
-const OWN = 'admin-own';
-const OPEN = 'admin-open';
-
-// the connector of the portal read with users' own accounts
-@PollConnector({ portal: OWN, schedule: '0 0 1 1 *', links: ['token'] })
-@Injectable()
-class OwnPortal implements PollsPortal, IdentifiesAccounts {
-  async poll() {}
-
-  async identify() {
-    return { id: '1', expiresAt: null };
-  }
-}
-
-@Module({ providers: [OwnPortal] })
-class OwnPluginsModule {}
+const SPACE = 'admin-test';
 
 describe('course admin routes', { timeout: 20_000 }, () => {
   let app: INestApplication;
@@ -47,45 +24,37 @@ describe('course admin routes', { timeout: 20_000 }, () => {
       http().delete(path).set('origin', ORIGIN).set('cookie', cookie),
     get: (path: string) => http().get(path).set('cookie', cookie),
   });
-  const link = `/api/portal-courses/${PORTAL}/1388/course`;
+  const top = (key: string) =>
+    `/api/course-links?space=${SPACE}&key=${encodeURIComponent(key)}`;
 
   let admin: ReturnType<typeof as>;
   let student: ReturnType<typeof as>;
 
   beforeAll(async () => {
-    vi.stubEnv('PORTAL_LINKS', `${OWN}=token, ${OPEN}=public`);
-    vi.stubEnv('PORTAL_LABELS', `${OPEN}=Course catalog`);
-    vi.stubEnv(
-      'PORTAL_CREDENTIALS_SECRETS',
-      `1:${randomBytes(32).toString('base64')}`,
-    );
-    vi.stubEnv(
-      'CONNECTOR_TOKENS',
-      `grpc-test=good-test-token-0001, ${OPEN}=open-test-token-0001`,
-    );
-    app = await bootApp({ mails, imports: [OwnPluginsModule] });
-
-    await portalIngest(app, PORTAL).course({
-      externalId: '1388',
-      name: 'OS 2026/27',
-    });
-    await portalIngest(app, OPEN).course({
-      externalId: 'open-1',
-      name: 'Kriptografija admina',
-    });
-    await portalIngest(app, OWN).course({
-      externalId: 'own-1',
-      name: 'Somebody mreže',
-    });
+    app = await bootApp({ mails });
+    const src = sources(app, SPACE);
     student = as(await signUp('student@admin.test'));
     admin = as(await signUp('admin@admin.test'));
     await makeAdmin('admin@admin.test');
+    // a group's connection reads two courses, the student's own a third
+    const staff = await src.connection({
+      type: 'group',
+      id: await src.group('admin-staff', []),
+    });
+    await src.run(staff, [
+      { key: 'site/1388', type: 'course', title: 'OS 2026/27' },
+      { key: 'site/open-1', type: 'course', title: 'Kriptografija admina' },
+    ]);
+    const own = await src.connection({
+      type: 'user',
+      id: await userId('student@admin.test'),
+    });
+    await src.run(own, [
+      { key: 'site/own-1', type: 'course', title: 'Somebody mreže' },
+    ]);
   });
 
-  afterAll(async () => {
-    await app.close();
-    vi.unstubAllEnvs();
-  });
+  afterAll(() => app.close());
 
   it('lets only admins in', async () => {
     await http().post('/api/courses').send({}).expect(401);
@@ -124,43 +93,57 @@ describe('course admin routes', { timeout: 20_000 }, () => {
     await admin.post('/api/courses', { slug: 'Not A Slug' }).expect(400);
   });
 
-  it('links a portal course to a course and unlinks it', async () => {
-    await admin.put(link, { course: 'admin-os', year: 2026 }).expect(204);
+  it('links a top item to a course by its space and key, and unlinks it', async () => {
+    await admin
+      .put('/api/course-links', {
+        space: SPACE,
+        key: 'site/1388',
+        course: 'admin-os',
+        year: 2026,
+      })
+      .expect(204);
     const courses = await admin.get('/api/courses').expect(200);
     expect(courses.body).toContainEqual({
       slug: 'admin-os',
       name: 'Operativni sistemi',
-      sources: [PORTAL],
-      portalCourses: [
+      sources: [SPACE],
+      sourceCourses: [
         {
-          portal: PORTAL,
-          externalId: '1388',
-          name: 'OS 2026/27',
+          space: SPACE,
+          key: 'site/1388',
+          title: 'OS 2026/27',
           url: null,
           year: 2026,
-          via: 'link',
+          connector: SPACE,
+          via: 'other',
         },
       ],
       hidden: false,
     });
 
-    await admin.delete(link).expect(204);
+    await admin.delete(top('site/1388')).expect(204);
     const after = await admin.get('/api/courses').expect(200);
-    expect(after.body).toContainEqual(
-      expect.objectContaining({ slug: 'admin-os', portalCourses: [] }),
+    expect(after.body.map(({ slug }: { slug: string }) => slug)).not.toContain(
+      'admin-os',
     );
+    await admin
+      .put('/api/course-links', {
+        space: SPACE,
+        key: 'site/1388',
+        course: 'nope',
+      })
+      .expect(404);
   });
 
-  it('checks a portal course named against its schema', async () => {
+  it('checks a top item named against its schema', async () => {
     await admin
-      .put('/api/portal-courses/Not_A_Portal/1388/course', {
-        course: 'admin-os',
-      })
+      .put('/api/course-links', { space: '', key: 'k', course: 'admin-os' })
       .expect(400);
-    // an id postgres can't look up: refused, not a 500
+    // text postgres can't look up: refused, not a 500
     await admin
-      .delete(`/api/portal-courses/${PORTAL}/a%00b/course`)
+      .delete(`/api/course-links?space=${SPACE}&key=a%00b`)
       .expect(400);
+    await admin.delete(`/api/course-links?space=${SPACE}`).expect(400);
   });
 
   describe('reads', () => {
@@ -172,12 +155,14 @@ describe('course admin routes', { timeout: 20_000 }, () => {
           .post('/api/courses', { slug: 'admin-nets', name: 'Mreže' })
           .expect(201)
       ).body.id;
-      for (const [portal, externalId, year] of [
-        [OPEN, 'open-1', 2026],
-        [OWN, 'own-1', null],
+      for (const [key, year] of [
+        ['site/open-1', 2026],
+        ['site/own-1', null],
       ])
         await admin
-          .put(`/api/portal-courses/${portal}/${externalId}/course`, {
+          .put('/api/course-links', {
+            space: SPACE,
+            key,
             course: 'admin-nets',
             year,
           })
@@ -193,7 +178,7 @@ describe('course admin routes', { timeout: 20_000 }, () => {
     it('lists hub courses with their links and readers, to admins only', async () => {
       for (const path of [
         '/api/admin/courses',
-        '/api/admin/portal-courses',
+        '/api/admin/top-items',
         `/api/admin/courses/${courseId}/readers`,
       ])
         await student.get(path).expect(403);
@@ -205,55 +190,49 @@ describe('course admin routes', { timeout: 20_000 }, () => {
         slug: 'admin-nets',
         name: 'Mreže',
         readers: 1,
+        // a user's own connection's title isn't an admin's to read
         links: [
           {
-            portal: OPEN,
-            label: 'Course catalog',
-            mode: 'public',
-            instance: null,
-            externalId: 'open-1',
+            space: SPACE,
+            key: 'site/open-1',
             year: 2026,
-            unlinkable: true,
-            name: 'Kriptografija admina',
+            title: 'Kriptografija admina',
+            connectorId: SPACE,
           },
           {
-            portal: OWN,
-            label: OWN,
-            mode: 'token',
-            instance: null,
-            externalId: 'own-1',
+            space: SPACE,
+            key: 'site/own-1',
             year: null,
-            unlinkable: true,
-            name: null,
+            title: null,
+            connectorId: null,
           },
         ],
       });
     });
 
-    it("lists shared and public portal courses to link, by name, and none of a token portal's", async () => {
+    it("lists groups' top items to link, by title, and none of a user's own", async () => {
       const { body } = await admin
-        .get('/api/admin/portal-courses?q=KRIPTOGRAFIJA%20admina')
+        .get('/api/admin/top-items?q=KRIPTOGRAFIJA%20admina')
         .expect(200);
       expect(body).toEqual({
         total: 1,
-        portalCourses: [
+        topItems: [
           {
-            portal: OPEN,
-            label: 'Course catalog',
-            mode: 'public',
-            externalId: 'open-1',
-            name: 'Kriptografija admina',
+            space: SPACE,
+            key: 'site/open-1',
+            title: 'Kriptografija admina',
+            connectorId: SPACE,
             course: { id: courseId, slug: 'admin-nets', name: 'Mreže' },
           },
         ],
       });
       const every = await admin
-        .get('/api/admin/portal-courses?limit=200')
+        .get('/api/admin/top-items?limit=200')
         .expect(200);
       expect(
-        every.body.portalCourses.map((p: { portal: string }) => p.portal),
-      ).not.toContain(OWN);
-      await admin.get('/api/admin/portal-courses?limit=0').expect(400);
+        every.body.topItems.map((t: { key: string }) => t.key),
+      ).not.toContain('site/own-1');
+      await admin.get('/api/admin/top-items?limit=0').expect(400);
     });
 
     it("lists a course's readers, and no course's", async () => {

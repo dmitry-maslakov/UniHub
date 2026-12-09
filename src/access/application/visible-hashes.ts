@@ -1,0 +1,92 @@
+import { Injectable } from '@nestjs/common';
+import type { ContentHash } from '@app/kernel';
+import { QueryBus } from '@nestjs/cqrs';
+import { VisibleHashesQuery, type LinkScope } from '../../catalog/contracts.js';
+import { ListContainedQuery } from '../../processing/contracts.js';
+import type { AccessScope } from './scope.js';
+
+// The bytes a user's scope reads, by sha256, kept a while per user and
+// fingerprint of the scope (AccessScope.fingerprint): a change to who reads
+// what is a key of its own, so it counts at once; new bytes in a scope that
+// stays the same count once the kept list runs out (the adapter's time)
+export abstract class VisibleHashCache {
+  abstract get(userId: string, key: string): Promise<readonly string[] | null>;
+  abstract put(
+    userId: string,
+    key: string,
+    hashes: readonly string[],
+  ): Promise<void>;
+}
+
+// What a search may look through, before it ranks anything: null for every
+// hash (an admin's reads), else the set of them, none for a scope that
+// reads nothing. `byDefault` for a search that names no scope of its own:
+// the user's own connections, those subscribed to and their grants.
+@Injectable()
+export class VisibleHashes {
+  constructor(
+    private readonly queries: QueryBus,
+    private readonly cache: VisibleHashCache,
+  ) {}
+
+  async of(
+    scope: AccessScope,
+    { byDefault = false } = {},
+  ): Promise<ReadonlySet<string> | null> {
+    return this.kept(scope, byDefault, '', (links) =>
+      this.queries.execute(new VisibleHashesQuery(links)),
+    );
+  }
+
+  // What a search may find (connectors-v3.md, §4: all by sha256): the bytes
+  // the links read, the members with a text of those that are archives, and
+  // the links' items' texts; kept as of() keeps its own
+  async searchable(
+    scope: AccessScope,
+    { byDefault = false } = {},
+  ): Promise<ReadonlySet<string> | null> {
+    return this.kept(scope, byDefault, ':searchable', (links) =>
+      searchableOf(this.queries, links),
+    );
+  }
+
+  private async kept(
+    scope: AccessScope,
+    byDefault: boolean,
+    suffix: string,
+    read: (links: LinkScope) => Promise<string[]>,
+  ): Promise<ReadonlySet<string> | null> {
+    const links = byDefault ? scope.searchedByDefault() : scope.links();
+    if (links.all) return null;
+    if (
+      !links.connectionIds.length &&
+      !links.setIds.length &&
+      !links.grantRoots.length
+    )
+      return new Set();
+    const key = `${scope.fingerprint(links)}${suffix}`;
+    const kept = await this.cache.get(scope.userId, key);
+    if (kept) return new Set(kept);
+    const hashes = await read(links);
+    await this.cache.put(scope.userId, key, hashes);
+    return new Set(hashes);
+  }
+}
+
+// the hashes a search finds among the links of a scope, of these top items
+// alone if named: their bytes and texts, and the members with a text of the
+// bytes that are archives
+export async function searchableOf(
+  queries: QueryBus,
+  links: LinkScope,
+  rootIds?: readonly string[],
+) {
+  const named = await queries.execute(
+    new VisibleHashesQuery(links, { texts: true, rootIds }),
+  );
+  if (!named.length) return named;
+  const contained = await queries.execute(
+    new ListContainedQuery(named as ContentHash[]),
+  );
+  return [...new Set([...named, ...contained.map(({ hash }) => hash)])];
+}

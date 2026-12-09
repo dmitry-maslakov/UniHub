@@ -24,11 +24,11 @@ describe('states', () => {
                 slug: 'os',
                 name: 'Operating systems',
                 sources: [],
-                portalCourses: [],
+                sourceCourses: [],
               },
             ]),
       ),
-      http.get(api('/me/portals'), () => HttpResponse.json([])),
+      http.get(api('/me/connections'), () => HttpResponse.json([])),
     );
     const { queryClient } = renderApp('/');
     expect(await screen.findByText('Operating systems')).toBeVisible();
@@ -74,11 +74,11 @@ describe('states', () => {
                 slug: 'os',
                 name: 'Operating systems',
                 sources: [],
-                portalCourses: [],
+                sourceCourses: [],
               },
             ]),
       ),
-      http.get(api('/me/portals'), () => HttpResponse.json([])),
+      http.get(api('/me/connections'), () => HttpResponse.json([])),
     );
     renderApp('/');
 
@@ -115,7 +115,7 @@ describe('states', () => {
     signedIn();
     server.use(
       http.get(api('/courses'), () => HttpResponse.error()),
-      http.get(api('/me/portals'), () => HttpResponse.json([])),
+      http.get(api('/me/connections'), () => HttpResponse.json([])),
     );
     renderApp('/');
 
@@ -131,7 +131,7 @@ describe('states', () => {
       http.get(api('/courses/gone'), () =>
         HttpResponse.json({ statusCode: 404 }, { status: 404 }),
       ),
-      http.get(api('/me/portals'), () => HttpResponse.json([])),
+      http.get(api('/me/connections'), () => HttpResponse.json([])),
     );
     renderApp('/courses/gone');
 

@@ -1,16 +1,9 @@
 import { extname } from 'node:path';
-import { CronExpressionParser } from 'cron-parser';
 import type { z } from 'zod';
-import {
-  AccountLink,
-  InvalidValueError,
-  MediaType,
-  PluginName,
-  PortalId,
-} from '@app/kernel';
+import { InvalidValueError, MediaType, PluginName } from '@app/kernel';
 
-// What the plugins' decorators said, checked. Names and portals go into
-// keys and job ids, so only what PluginName and PortalId allow.
+// What the plugins' decorators said, checked. Names go into keys and job
+// ids, so only what PluginName allows.
 
 const valid = <S extends z.ZodType>(
   schema: S,
@@ -22,66 +15,10 @@ const valid = <S extends z.ZodType>(
   return parsed.data;
 };
 
-// A poll's schedule as BullMQ reads it: a pattern, one its own parser
-// (cron-parser) takes. Checked as plugins are found, so a bad one stops the
-// app at start, in every role, instead of failing once the schedules are set.
-const parses = (pattern: string) => {
-  try {
-    CronExpressionParser.parse(pattern);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-const schedule = (pattern: string) => {
-  if (!pattern || !parses(pattern))
-    throw new InvalidValueError('poll schedule', pattern);
-  return pattern;
-};
-
-export interface PushSpec {
-  portal: PortalId;
-  // how users may link accounts of their own; shared needs no naming
-  links: readonly AccountLink[];
-  // the portal is a site per school, its records kept apart by site
-  instances: boolean;
-}
-
-export interface PollSpec extends PushSpec {
-  schedule: string;
-  // the portal's directory of courses, sent whole: users pick from it
-  catalog: boolean;
-}
-
 export interface AggregatorSpec<T extends string = string> {
   name: PluginName;
   topics: readonly T[];
 }
-
-export const pushSpec = (options: {
-  portal: string;
-  links?: readonly string[];
-  instances?: boolean;
-}): PushSpec => ({
-  portal: valid(PortalId, 'connector portal', options.portal),
-  links: [...new Set(options.links ?? [])].map((link) =>
-    valid(AccountLink, 'connector link', link),
-  ),
-  instances: options.instances === true,
-});
-
-export const pollSpec = (options: {
-  portal: string;
-  schedule: string;
-  links?: readonly string[];
-  instances?: boolean;
-  catalog?: boolean;
-}): PollSpec => ({
-  ...pushSpec(options),
-  schedule: schedule(options.schedule),
-  catalog: options.catalog === true,
-});
 
 export const aggregatorSpec = <T extends string>(options: {
   name: string;

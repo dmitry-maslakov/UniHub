@@ -5,7 +5,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { mcp } from './access/contracts.js';
 import { appConfig } from './app.config.js';
-import { connectIngest } from './ingest/contracts.js';
+import { CONNECT_PATH, ConnectExpress } from './runs/contracts.js';
 
 // How the HTTP app is set up, shared by main.ts and the e2e apps so they
 // can't drift apart.
@@ -13,13 +13,17 @@ import { connectIngest } from './ingest/contracts.js';
 // Better Auth reads raw request bodies; the auth module parses the rest
 export const appOptions: NestApplicationOptions = { bodyParser: false };
 
-// The microservices (MCP, gRPC) all start here, as they must before the app
+// The microservices (MCP) all start here, as they must before the app
 // listens.
 export async function configureApp(app: INestApplication) {
   const { trustProxy } = app.get<ConfigType<typeof appConfig>>(appConfig.KEY);
   // behind caddy, the client's address comes from X-Forwarded-For
   (app as NestExpressApplication).set('trust proxy', trustProxy);
   app.use(helmet());
+  // Connect over HTTP for the connectors that can't reach the gRPC port
+  // (runs); a path of the Hub service only, the blobs under it are a
+  // controller's. Before the global prefix, which is the controllers'
+  app.use(CONNECT_PATH, app.get(ConnectExpress).middleware);
   // The auth module has already put /api/auth on the prefix's exclude list,
   // which options here replace: so it's named again, beside OAuth's
   // discovery documents, which clients look for at the root (identity's
@@ -42,6 +46,5 @@ export async function configureApp(app: INestApplication) {
   // a guarded controller in access (/api/mcp)
   mcp.setHttpAdapter(app.getHttpAdapter());
   app.connectMicroservice({ strategy: mcp });
-  connectIngest(app);
   await app.startAllMicroservices();
 }

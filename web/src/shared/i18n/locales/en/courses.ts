@@ -2,22 +2,34 @@ export default {
   list: {
     title: 'My courses',
     description:
-      'The courses you follow. Your AI apps read these, the ones you hide, and every public source.',
+      'The courses you follow: those of your connections, of the groups you subscribed to, and the ones an admin gave you. Your AI apps read these, the ones you hide, and every course you may read.',
     descriptionEmpty:
-      'Nothing to read yet. Link your own account of a portal, or pick courses from a public site, and they show up here.',
+      'Nothing to read yet. Connect a source, or subscribe to a group, and its courses show up here.',
     aria: 'Your courses',
     noSource: 'No source yet',
     allHidden: 'You hide all of your courses. Show one from the list below.',
+    noneOwn_one:
+      'None of your own yet: {{count}} course from your groups is available. Turn on the switch to see it.',
+    noneOwn_few:
+      'None of your own yet: {{count}} courses from your groups are available. Turn on the switch to see them.',
+    noneOwn_other:
+      'None of your own yet: {{count}} courses from your groups are available. Turn on the switch to see them.',
     loading: 'Loading your courses',
     empty: {
       title: 'No courses yet',
-      body: 'Link a portal account or pick public courses under Sources, and they show up here. An admin can also give you a course.',
-      action: 'Add a source',
+      body: 'Connect a source under Sources, and its courses show up here. An admin can also give you a course.',
+      action: 'Connect a source',
     },
-    addSource: {
-      title: 'Add a source',
+    everything: {
+      label: 'Show everything available',
+      description_one: '{{count}} more course from your groups',
+      description_few: '{{count}} more courses from your groups',
+      description_other: '{{count}} more courses from your groups',
     },
-    firstSync: {
+    runs: {
+      title: 'Your sources',
+    },
+    firstRun: {
       title: 'Reading your {{label}} for the first time',
       body: 'Your courses show up here in a few minutes. You can leave this page open.',
     },
@@ -71,9 +83,10 @@ export default {
     aria: 'Sources',
     withYear: '{{name}} ({{year}})',
     via: {
-      account: 'through your account',
-      public: 'public source',
-      link: 'added by an admin',
+      own: 'through your connection',
+      subscribed: 'through a group you subscribed to',
+      group: 'through one of your groups',
+      other: 'given to you by an admin',
     },
   },
   posts: {

@@ -1,21 +1,23 @@
 import { Logger } from '@nestjs/common';
 import {
-  InvalidRecordError,
+  contentIdOf,
+  HubRefusedError,
   OutOfBudgetError,
+  RateLimitedError,
   readPage,
   RequestFailedError,
   RobotsUnreadableError,
+  SourceNotFoundError,
   UnreadablePageError,
-  type CoursePass,
-  type FileRecord,
   type Head,
   type Json,
-  type PortalIngest,
+  type RunContext,
+  type RunItem,
   type SiteClient,
   type SitePage,
   type SiteRobots,
 } from '@app/plugin-sdk';
-import { stateOf, type State } from './pmwiki.state.js';
+import { fitted, stateOf, type State } from './pmwiki.state.js';
 import {
   changesIn,
   changesOf,
@@ -37,49 +39,47 @@ import {
 const PAGE_LIMIT = 8 * 1024 * 1024;
 const DAY_MS = 86_400_000;
 
-// the site asks us to stop (429, 503): the run ends, its state saved, and
-// the next one goes on
-class StopRunError extends Error {}
-
-// What one page's trouble is, not the run's. Lasting: the site says it
-// isn't there, or isn't to be read (404, 410, robots.txt), which another
-// look soon won't change.
+// What one page's trouble is, not the run's. `status` is the site's answer,
+// when it gave one: 404 and 410 say the page is gone; `robots` that the
+// site asks not to be read there.
 class PageFailedError extends Error {
   constructor(
     message: string,
-    readonly lasting = false,
+    readonly status?: number,
+    readonly robots = false,
   ) {
     super(message);
   }
 }
 
+// a file the site answers with something that is none (an error, a login)
+class FileNotServedError extends Error {}
+
 const ok = (status: number) => status >= 200 && status < 300;
 const where = (url: URL) => url.pathname + url.search;
 
-// a course's id: its page's address, but its scheme
+// a course's key: its page's address, but its scheme
 const idOf = (page: string) => {
   const url = new URL(page);
   return url.host + url.pathname + url.search;
 };
 
 export interface SyncOptions {
-  wikis: readonly string[];
+  // the wiki's address, as wikiAddress gives it
+  wiki: string;
   revisitDays: number;
-  // per run and site, as each client counts it
+  // per run, as the client counts it
   maxRequests: number;
-  ingest: PortalIngest;
-  // the run's client of a site, one per origin
-  client(origin: string): SiteClient;
-  signal: AbortSignal;
+  run: RunContext;
+  client: SiteClient;
 }
 
 interface Course {
   // its page's own address
   url: string;
+  // its key
   id: string;
   name: string;
-  // the listed wiki its page is of
-  wiki: string;
 }
 
 // a page as read, and where it was answered from
@@ -88,193 +88,201 @@ interface Read {
   at: URL;
 }
 
-interface Found {
-  record: FileRecord;
-  url: URL;
-  upload: boolean;
-}
-
-interface Passed {
-  course: Course;
-  pass: CoursePass;
-  fetch: Found[];
-  // every file it links that the hub lacks was in the pass
-  whole: boolean;
-}
-
-// One run over the listed wikis (README, PmWiki): their catalog of courses,
-// then a pass of each course that's due, then the files the hub asked for.
+// One run over a wiki (README, PmWiki): its courses, then a pass of each
+// that's due, each a Complete of its own once its list was whole.
 export class Sync {
   private readonly logger = new Logger('PmwikiConnector');
   private state: State = stateOf(null);
   private readonly today = Math.floor(Date.now() / DAY_MS);
   private readonly hosts: ReadonlySet<string>;
-  private readonly robots = new Map<string, Promise<SiteRobots>>();
-  // each page's last change, as its wiki's recent changes say this run
+  private readonly wikis: readonly string[];
+  private robots?: Promise<SiteRobots>;
+  // each page's last change, as the wiki's recent changes say this run
   private readonly changes = new Map<string, string>();
-  // course pages read this run as their links were looked into
+  // course pages read this run as the index's links were looked into
   private readonly pages = new Map<string, SitePage>();
-  // per site, the requests the downloads of the passes so far may take
-  private readonly reserved = new Map<string, number>();
+  // courses whose list was told whole this run: the hub ignores that when
+  // the run ends partial, so they are due again then
+  private readonly completed = new Set<string>();
   private read = 0;
   private stored = 0;
   private left = 0;
 
   constructor(private readonly o: SyncOptions) {
-    this.hosts = new Set(o.wikis.map((wiki) => new URL(wiki).host));
+    this.wikis = [o.wiki];
+    this.hosts = new Set([new URL(o.wiki).host]);
   }
 
-  async run() {
-    this.state = stateOf(await this.o.ingest.state());
+  private get run() {
+    return this.o.run;
+  }
+
+  async execute() {
+    this.state = stateOf(this.run.connection.state);
+    // edited as the run goes, saved by its Finish
+    this.run.state = this.state as unknown as Json;
     try {
-      await this.sync(await this.catalog());
+      await this.catalog();
+      await this.sync();
     } catch (error) {
       if (error instanceof OutOfBudgetError)
         this.logger.warn('out of requests: the next run goes on');
-      else if (error instanceof StopRunError)
-        this.logger.warn(`${error.message}: the next run goes on`);
-      else throw error;
+      else {
+        // the run may end partial, and the hub then keeps what these
+        // courses dropped: they are read again the next run
+        for (const id of this.completed)
+          if (this.state.courses[id]) this.state.courses[id].d = 0;
+        throw error;
+      }
     } finally {
-      // a run the hub let go of can't save: it has been told already
-      await this.save().catch((error: unknown) => {
-        if (!this.o.signal.aborted) throw error;
-      });
+      this.run.state = fitted(this.state) as unknown as Json;
       this.logger.log(
         `read ${this.read} courses, stored ${this.stored} files, ${this.left} left due`,
       );
     }
   }
 
-  // Every wiki's courses, sent as the catalog: a wiki that fails this run,
-  // or runs out of its site's requests, lists what it did before. A course
-  // is named by the wiki its page is of, when that one lists it, else by
-  // the first that does.
+  // The wiki's courses, as its index lists them, in the state. A wiki that
+  // fails this run keeps what it listed before.
   private async catalog() {
-    for (const wiki of this.o.wikis)
-      try {
-        await this.wiki(wiki);
-      } catch (error) {
-        if (
-          !(error instanceof PageFailedError) &&
-          !(error instanceof OutOfBudgetError)
-        )
-          throw error;
-        this.logger.warn(`${wiki}: ${error.message}`);
-      }
-    const named = new Map<string, Course>();
-    for (const own of [true, false])
-      for (const lister of this.o.wikis)
-        for (const [url, name] of Object.entries(
-          this.state.wikis[lister]?.courses ?? {},
-        )) {
-          const wiki = wikiOf(url, this.o.wikis);
-          if (!wiki || named.has(url) || (wiki === lister) !== own) continue;
-          const title = this.state.wikis[wiki]?.title ?? '';
-          named.set(url, {
-            url,
-            id: idOf(url),
-            name: courseName(name, title),
-            wiki,
-          });
-        }
-    const courses = [...named.values()];
-    const { refused } = await this.o.ingest.courses(
-      courses.map(({ id, name, url }) => ({ externalId: id, name, url })),
-    );
-    const skipped = new Set(
-      refused.map(({ externalId, error }) => {
-        this.logger.warn(`course ${externalId} skipped: ${error.message}`);
-        return externalId;
-      }),
-    );
-    return courses.filter((course) => !skipped.has(course.id));
+    try {
+      await this.wiki();
+    } catch (error) {
+      if (!(error instanceof PageFailedError)) throw error;
+      this.logger.warn(`${this.o.wiki}: ${error.message}`);
+      await this.run.fail('', 'down', { message: error.message });
+    }
   }
 
-  // A wiki's recent changes, then its index, read again when it changed,
+  // The wiki's recent changes, then its index, read again when it changed,
   // is due, or wasn't got through, and the courses it links. What its links
   // are is kept as each is told, so a run that stops partway goes on from
   // there; at a revisit, those that were none are looked at again.
-  private async wiki(wiki: string) {
-    const ws = (this.state.wikis[wiki] ??= {
-      title: '',
-      m: null,
-      d: 0,
-      links: {},
-      courses: {},
-    });
-    const changes = await this.page(changesOf(wiki));
+  private async wiki() {
+    const s = this.state;
+    const changes = await this.page(changesOf(this.o.wiki));
     if (!changes) throw new PageFailedError('its recent changes are no page');
     for (const [page, change] of changesIn(changes.page, this.hosts))
       this.changes.set(page, change);
-    ws.title = titleOf(changes.page);
+    s.title = titleOf(changes.page);
 
-    if (ws.index === undefined || (ws.index === null && this.revisit(ws.d))) {
-      const list = await this.page(pagesOf(wiki));
-      ws.index = list && indexIn(list.page, this.hosts);
-      if (!ws.index) {
-        this.logger.warn(`${wiki}: no Teaching page, nor a Courses group`);
-        Object.assign(ws, { index: null, d: this.today, courses: {} });
+    if (s.index === undefined || (s.index === null && this.revisit(s.d))) {
+      const list = await this.page(pagesOf(this.o.wiki));
+      s.index = list && indexIn(list.page, this.hosts);
+      if (!s.index) {
+        this.logger.warn(
+          `${this.o.wiki}: no Teaching page, nor a Courses group`,
+        );
+        s.index = null;
+        s.d = this.today;
+        this.forget(Object.keys(s.courses));
+        // no index lists a course: all the top level goes
+        await this.run.complete('');
         return;
       }
     }
-    if (!ws.index) return;
-    const change = this.changes.get(ws.index) ?? null;
-    const revisit = this.revisit(ws.d);
-    const retry = ws.a !== undefined && ws.a !== this.today;
-    if (ws.d && change === ws.m && !revisit && !retry) return;
+    if (!s.index) return;
+    const change = this.changes.get(s.index) ?? null;
+    const revisit = this.revisit(s.d);
+    const retry = s.a !== undefined && s.a !== this.today;
+    if (s.d && change === s.m && !revisit && !retry) return;
 
-    const at = ws.index;
+    const at = s.index;
     let index;
     try {
       index = await this.page(new URL(at));
     } finally {
       // looked for again next run, should it have moved
-      if (!index) ws.index = undefined;
+      if (!index) s.index = undefined;
     }
     if (!index) throw new PageFailedError(`${at}: no wiki page`);
     const own = ownAddress(index.page, index.at, this.hosts) ?? at;
     const linked = new Set<string>();
-    const courses: Record<string, string> = {};
+    const found = new Map<string, string>();
     let untold = false;
     for (const { url, name } of courseLinks(
       index.page,
-      this.o.wikis,
+      this.wikis,
       this.hosts,
     )) {
       linked.add(url);
-      if (!(url in ws.links) || (revisit && ws.links[url] === null)) {
+      if (!(url in s.links) || (revisit && s.links[url] === null)) {
         const told = await this.courseAt(url);
         if (told === undefined) {
           untold = true;
           continue;
         }
-        ws.links[url] = told;
+        s.links[url] = told === url ? true : told;
       }
-      const course = ws.links[url];
-      if (
-        course &&
-        course !== own &&
-        !isHome(course, wikiOf(course, this.o.wikis)!)
-      )
-        courses[course] ??= name;
+      const link = s.links[url];
+      const course = link === true ? url : link;
+      if (course && course !== own && !isHome(course, this.o.wiki))
+        if (!found.has(course)) found.set(course, name);
     }
-    for (const url of Object.keys(ws.links))
-      if (!linked.has(url)) delete ws.links[url];
+    for (const url of Object.keys(s.links))
+      if (!linked.has(url)) delete s.links[url];
     // an index that holds documents of its own is a course of them
-    if (documentsIn(index.page, wiki, this.hosts).length) {
-      courses[own] ??= pageName(own);
+    if (documentsIn(index.page, this.o.wiki, this.hosts).length) {
+      if (!found.has(own)) found.set(own, pageName(own));
       this.pages.set(own, index.page);
     }
-    Object.assign(ws, { m: change, d: this.today, courses });
-    if (untold) ws.a = this.today;
-    else delete ws.a;
+
+    const ids = new Set<string>();
+    for (const [url, name] of found) {
+      const id = idOf(url);
+      ids.add(id);
+      const prev = s.courses[id];
+      s.courses[id] = {
+        m: prev?.m ?? null,
+        d: prev?.d ?? 0,
+        ...(prev?.a !== undefined && { a: prev.a }),
+        n: courseName(name, s.title),
+      };
+    }
+    // each course is told again, so that its own link is confirmed with
+    // every read of the index: Complete confirms only what is under a scope
+    await this.run.upsert(
+      ...[...found].map(([url, name]) =>
+        this.courseItem(
+          { url, id: idOf(url), name: courseName(name, s.title) },
+          this.changes.get(url) ?? null,
+        ),
+      ),
+    );
+    // a link that couldn't be told may be one of those not seen: nothing
+    // is dropped till all are
+    if (!untold) {
+      this.forget(Object.keys(s.courses).filter((id) => !ids.has(id)));
+      await this.run.complete('');
+    }
+    Object.assign(s, { m: change, d: this.today });
+    if (untold) s.a = this.today;
+    else delete s.a;
   }
 
-  // The course page a link is: its own address, when it's a page of one of
-  // the wikis; null when it's none, or the site says it isn't there to
-  // read; undefined when it can't be told now.
+  // courses no index links any longer, out of the state: the hub closes
+  // them, and all under them, by the Complete of the top level
+  private forget(ids: string[]) {
+    for (const id of ids) delete this.state.courses[id];
+  }
+
+  // a course's own link
+  private courseItem(course: Course, change: string | null): RunItem {
+    const at = change ? timeOf(change) : null;
+    return {
+      key: course.id,
+      type: 'course',
+      title: course.name,
+      url: course.url,
+      ...(at && { updatedAt: at }),
+    };
+  }
+
+  // The course page a link is: its own address, when it's a page of the
+  // wiki; null when it's none, or the site says it isn't there to read;
+  // undefined when it can't be told now.
   private async courseAt(url: string) {
-    // read already this run, by another index's link
+    // read already this run, by another link
     if (this.pages.has(url)) return url;
     let read;
     try {
@@ -282,21 +290,27 @@ export class Sync {
     } catch (error) {
       if (!(error instanceof PageFailedError)) throw error;
       this.logger.warn(error.message);
-      return error.lasting ? null : undefined;
+      return error.robots || error.status === 404 || error.status === 410
+        ? null
+        : undefined;
     }
     const own = read && ownAddress(read.page, read.at, this.hosts);
-    if (!read || !own || !wikiOf(own, this.o.wikis)) return null;
+    if (!read || !own || !wikiOf(own, this.wikis)) return null;
     this.pages.set(own, read.page);
     return own;
   }
 
   // a wiki's page, null when it's no wiki's (it has no #wikitext)
   private async page(url: URL): Promise<Read | null> {
-    if (!(await this.robotsOf(url.origin)).allowed(url))
-      throw new PageFailedError(`${where(url)}: robots.txt disallows it`, true);
+    if (!(await this.robotsOf()).allowed(url))
+      throw new PageFailedError(
+        `${where(url)}: robots.txt disallows it`,
+        undefined,
+        true,
+      );
     let answer;
     try {
-      answer = await this.o.client(url.origin).text(url, PAGE_LIMIT);
+      answer = await this.o.client.text(url, PAGE_LIMIT);
     } catch (error) {
       if (error instanceof RequestFailedError)
         throw new PageFailedError(error.message);
@@ -306,7 +320,7 @@ export class Sync {
     if (!ok(answer.status))
       throw new PageFailedError(
         `${where(url)}: the site answered ${answer.status}`,
-        answer.status === 404 || answer.status === 410,
+        answer.status,
       );
     let page;
     try {
@@ -319,16 +333,12 @@ export class Sync {
     return page && { page, at: answer.url };
   }
 
-  // A site's robots.txt, asked once a run: one it can't read leaves that
-  // site's wikis as they were this run, and a 429 or 503 stops the run.
-  private async robotsOf(origin: string) {
-    let robots = this.robots.get(origin);
-    if (!robots) {
-      robots = this.o.client(origin).robots();
-      this.robots.set(origin, robots);
-    }
+  // The site's robots.txt, asked once a run: one it can't read leaves the
+  // wiki as it was this run, and a 429 or 503 ends the run.
+  private async robotsOf() {
+    this.robots ??= this.o.client.robots();
     try {
-      return await robots;
+      return await this.robots;
     } catch (error) {
       if (!(error instanceof RobotsUnreadableError)) throw error;
       if (error.status !== null) this.stopOn(error.status);
@@ -336,188 +346,192 @@ export class Sync {
     }
   }
 
+  // the site asks us to stop: the run ends as the site limits it, its state
+  // saved, and the next one goes on
   private stopOn(status: number) {
-    if (status === 429 || status === 503)
-      throw new StopRunError(`the site answered ${status}`);
+    if (status === 429 || status === 503) throw new RateLimitedError();
   }
 
   private revisit(day: number) {
     return this.today - day >= this.o.revisitDays;
   }
 
-  // never read, failed on another day, changed, or due again
+  // never read, failed on another day, changed, renamed, or due again
   private isDue(course: Course) {
     const cs = this.state.courses[course.id];
-    if (cs?.a === this.today) return false;
-    if (!cs?.d || cs.a !== undefined) return true;
+    if (cs.a === this.today) return false;
+    if (!cs.d || cs.a !== undefined) return true;
     const change = this.changes.get(course.url);
-    return (change !== undefined && change !== cs.m) || this.revisit(cs.d);
+    return (
+      (change !== undefined && change !== cs.m) ||
+      cs.n !== course.name ||
+      this.revisit(cs.d)
+    );
   }
 
-  // what a site's requests leave, besides the downloads already to come
-  private spare(origin: string) {
-    const spent = this.o.client(origin).requests;
-    return this.o.maxRequests - spent - (this.reserved.get(origin) ?? 0);
+  private spare() {
+    return this.o.maxRequests - this.o.client.requests;
   }
 
-  // The courses due, those never read first, then those read longest ago,
-  // each with as many of its files as fit in what its site's requests
-  // leave: those the hub lacks first (their HEAD and their download), then
-  // those it has, asked of longest ago first (their HEAD). A course passed
-  // without some of those the hub lacks has them next run. A course whose
-  // page doesn't fit, or none of whose files do, waits. Then the downloads.
-  private async sync(courses: Course[]) {
-    const due = courses
+  // The courses due, those never read first, then those read longest ago.
+  // A course is passed whole when the run's requests leave one for its page
+  // and one for each of its files; one that wouldn't fit even a run of its
+  // own is passed as far as they go, and read again at its next revisit.
+  private async sync() {
+    const due = Object.entries(this.state.courses)
+      .map(([id, cs]): Course => ({ id, url: `https://${id}`, name: cs.n }))
       .filter((course) => this.isDue(course))
-      .map((course) => ({ course, cs: this.state.courses[course.id] }))
-      .sort(
-        (a, b) =>
-          (a.cs?.d ?? 0) - (b.cs?.d ?? 0) ||
-          Number(a.cs?.a !== undefined) - Number(b.cs?.a !== undefined),
-      )
-      .map(({ course }) => course);
-    this.left = due.length;
-    const passed: Passed[] = [];
-    for (const course of due) {
-      const url = new URL(course.url);
-      const cached = this.pages.get(course.url);
-      if (this.spare(url.origin) < (cached ? 0 : 1)) continue;
-      let read, robots;
-      try {
-        read = cached ? { page: cached, at: url } : await this.page(url);
-        robots = await this.robotsOf(url.origin);
-      } catch (error) {
-        if (!(error instanceof PageFailedError)) throw error;
-        this.failed(course, error.message);
-        continue;
-      }
-      if (!read) {
-        this.failed(course, `${where(url)}: no wiki page`);
-        continue;
-      }
-      // another page in its place (a redirect, a login): its own is away
-      const own = ownAddress(read.page, read.at, this.hosts);
-      if (own !== course.url) {
-        this.failed(course, `${where(url)}: answered as ${own}`);
-        continue;
-      }
-      const held = this.state.courses[course.id]?.f ?? {};
-      const linked = documentsIn(read.page, course.wiki, this.hosts)
-        .filter((doc) => robots.allowed(new URL(doc.url)))
-        .map((doc) => ({ doc, id: `${course.id}|${doc.path}` }));
-      const lacked = linked.filter(({ id }) => !(id in held));
-      const had = linked
-        .filter(({ id }) => id in held)
-        .sort((a, b) => held[a.id] - held[b.id]);
-      let left = this.spare(url.origin);
-      const asked = new Set<string>();
-      for (const { id } of [...lacked, ...had]) {
-        const cost = id in held ? 1 : 2;
-        if (cost > left) break;
-        asked.add(id);
-        left -= cost;
-      }
-      if (linked.length && !asked.size) continue;
-      if (asked.size < linked.length)
-        this.logger.warn(
-          `${where(url)}: ${linked.length - asked.size} of its ${linked.length} files wait for the next run's requests`,
+      .sort((a, b) => {
+        const x = this.state.courses[a.id];
+        const y = this.state.courses[b.id];
+        return (
+          x.d - y.d || Number(x.a !== undefined) - Number(y.a !== undefined)
         );
-      const whole = lacked.every(({ id }) => asked.has(id));
-      const sent = await this.pass(course, read.page, linked, asked, whole);
-      passed.push(sent);
-      this.reserved.set(
-        url.origin,
-        (this.reserved.get(url.origin) ?? 0) + sent.fetch.length,
-      );
-      this.read++;
-      if (whole) this.left--;
+      });
+    this.left = due.length;
+    for (const course of due) {
+      if (await this.pass(course)) this.left--;
     }
-    await this.download(passed);
   }
 
-  // The course's page and the files asked of its links, as one pass. A
-  // file not asked this run, or one the site fails to say anything of,
-  // stays as it was; one its page no longer links, or the site answers 404
-  // or 410 to, is gone. The course is read once it's whole and its
-  // downloads are through; till then it's due again.
-  private async pass(
-    course: Course,
-    page: SitePage,
-    linked: { doc: Document; id: string }[],
-    asked: ReadonlySet<string>,
-    whole: boolean,
-  ): Promise<Passed> {
-    const before = this.state.courses[course.id];
-    const held = before?.f ?? {};
-    const found: Found[] = [];
-    // still in its view, as they were
-    const kept: Record<string, number> = {};
-    for (const { id } of linked)
-      if (!asked.has(id) && id in held) kept[id] = held[id];
-    for (const { doc, id } of linked) {
-      if (!asked.has(id)) continue;
-      const head = await this.headOf(doc);
-      if (head === 'gone') continue;
-      if (head === null) {
-        if (id in held) kept[id] = held[id];
-        continue;
-      }
-      const mime = head.type.split(';')[0].trim();
-      found.push({
-        url: new URL(doc.url),
-        upload: doc.upload,
-        record: {
-          externalId: id,
-          course: course.id,
-          item: course.id,
-          name: doc.name,
-          url: doc.url,
-          ...(head.size !== null && { size: head.size }),
-          ...(mime && { mime }),
-          ...(head.modified && { updatedAt: head.modified }),
-        },
-      });
+  // One course: its page, its files, and Complete of its list when that
+  // was whole. True when the course is read as far as it can be this run.
+  private async pass(course: Course) {
+    const { run } = this;
+    const url = new URL(course.url);
+    const cached = this.pages.get(course.url);
+    if (this.spare() < (cached ? 0 : 1)) return false;
+    let read: Read | null;
+    let robots: SiteRobots;
+    try {
+      read = cached ? { page: cached, at: url } : await this.page(url);
+      robots = await this.robotsOf();
+    } catch (error) {
+      if (!(error instanceof PageFailedError)) throw error;
+      await this.failed(
+        course,
+        error.message,
+        error.status === 404 || error.status === 410,
+      );
+      return false;
+    }
+    if (!read) {
+      await this.failed(course, `${where(url)}: no wiki page`);
+      return false;
+    }
+    // another page in its place (a redirect, a login): its own is away
+    const own = ownAddress(read.page, read.at, this.hosts);
+    if (own !== course.url) {
+      await this.failed(course, `${where(url)}: answered as ${own}`);
+      return false;
     }
 
-    const pass = await this.o.ingest.pass(course.id);
+    const linked = documentsIn(read.page, this.o.wiki, this.hosts).filter(
+      (doc) => robots.allowed(new URL(doc.url)),
+    );
+    // a HEAD each, at least
+    const fits = linked.length <= this.spare();
+    if (!fits && linked.length + 1 <= this.o.maxRequests) {
+      this.logger.warn(
+        `${where(url)}: its ${linked.length} files wait for a run's requests`,
+      );
+      return false;
+    }
+    const files = linked.slice(0, this.spare());
+    let whole = files.length === linked.length;
+    let soft = false;
+
     const change = this.changes.get(course.url) ?? null;
     const at = change ? timeOf(change) : null;
-    await this.skipRefused(`course ${course.id}`, () =>
-      pass.item({
-        externalId: course.id,
-        course: course.id,
-        kind: 'page',
-        title: course.name,
-        url: course.url,
-        ...(at && { publishedAt: at }),
-        raw: { body: page.body },
-      }),
-    );
-    const fetch: Found[] = [];
-    const now = { ...kept };
-    for (const file of found)
-      await this.skipRefused(`file ${file.record.externalId}`, async () => {
-        if ((await pass.file(file.record)).fetch) fetch.push(file);
-        now[file.record.externalId] = this.today;
-      });
+    await run.upsert(this.courseItem(course, change), {
+      key: `${course.id}#wikitext`,
+      parent: course.id,
+      type: 'post',
+      title: course.name,
+      url: course.url,
+      ...(at && { publishedAt: at }),
+      text: read.page.body,
+    });
+    for (const doc of files) {
+      const outcome = await this.file(course, doc);
+      if (outcome === 'unknown') whole = false;
+      if (outcome === 'unknown' || outcome === 'failed') soft = true;
+    }
+    if (whole) {
+      await run.complete(course.id);
+      this.completed.add(course.id);
+    }
 
-    const gone = Object.keys(held).filter((id) => !(id in now));
-    // till the end goes through, its view holds what's gone too: an end
-    // that fails leaves that for the next run to name
+    this.read++;
     this.state.courses[course.id] = {
-      m: before?.m ?? null,
-      d: before?.d ?? 0,
-      f: { ...held, ...now },
-    };
-    await this.save();
-    await pass.end({ files: gone });
-    this.state.courses[course.id] = {
+      n: course.name,
       m: change,
-      d: whole && !fetch.length ? this.today : 0,
-      f: now,
+      // a course too large for any run is read again at its revisit
+      d: whole || !fits ? this.today : 0,
+      ...(soft && { a: this.today }),
     };
-    await this.save();
-    return { course, pass, fetch, whole };
+    return whole;
+  }
+
+  // One file of a course: what the site says of it, then its bytes if the
+  // hub lacks them. 'unknown' when the site fails to say; 'failed' when its
+  // bytes can't be had (the file is told anyway, without them); 'gone'
+  // when the site says it isn't there.
+  private async file(course: Course, doc: Document) {
+    const { run } = this;
+    const key = `${course.id}|${doc.path}`;
+    // a request for its HEAD, and one for its bytes should the hub lack
+    // them: a Have the run can't follow with its bytes would hold them for
+    // other runs till its lease ends
+    if (this.spare() < 2) throw new OutOfBudgetError();
+    const head = await this.headOf(doc);
+    if (head === 'gone') {
+      await run.remove([key]);
+      return 'gone';
+    }
+    if (head === null) return 'unknown';
+    const mime = head.type.split(';')[0].trim();
+    // bytes are named only by what the site stamped them with
+    const stamp = head.modified ?? undefined;
+    const item: RunItem = {
+      key,
+      parent: course.id,
+      type: 'file',
+      title: doc.name,
+      url: doc.url,
+      ...(head.size !== null && { size: head.size }),
+      ...(mime && { mime }),
+      ...(head.modified && { updatedAt: head.modified }),
+      ...(stamp && {
+        contentId: contentIdOf({
+          url: doc.url,
+          lastModified: stamp,
+          size: head.size ?? undefined,
+        }),
+      }),
+    };
+    try {
+      const outcome = await run.content(item, () => this.download(doc));
+      if (outcome === 'sent') this.stored++;
+      return outcome === 'refused' ? 'failed' : 'told';
+    } catch (error) {
+      run.signal.throwIfAborted();
+      if (
+        error instanceof FileNotServedError ||
+        error instanceof RequestFailedError
+      ) {
+        this.logger.warn(error.message);
+        return 'failed';
+      }
+      if (
+        error instanceof HubRefusedError &&
+        error.reason === 'CONTENT_TOO_LARGE'
+      ) {
+        this.logger.warn(`${doc.path}: too large to keep`);
+        return 'told';
+      }
+      throw error;
+    }
   }
 
   // What the site says of a file: null when it says nothing it can be
@@ -526,7 +540,7 @@ export class Sync {
   private async headOf(doc: Document): Promise<Head | 'gone' | null> {
     const url = new URL(doc.url);
     try {
-      const head = await this.o.client(url.origin).head(url);
+      const head = await this.o.client.head(url);
       this.stopOn(head.status);
       if (head.status === 404 || head.status === 410) return 'gone';
       if (!ok(head.status)) {
@@ -549,75 +563,42 @@ export class Sync {
     }
   }
 
-  // Once every pass has ended, the files the hub asked for; a course is
-  // read once its downloads are through. One the run doesn't get through
-  // is read again next run, when the hub asks for what it still lacks.
-  private async download(passed: Passed[]) {
-    for (const { course, pass, fetch, whole } of passed) {
-      if (!fetch.length) continue;
-      for (const file of fetch) await this.fetch(pass, file);
-      if (whole) {
-        this.state.courses[course.id].d = this.today;
-        await this.save();
-      }
-    }
-  }
-
-  // A file that can't be had is a warning; the others go on.
-  private async fetch(pass: CoursePass, { record, url, upload }: Found) {
+  // A file's bytes, as the site streams them. One it says is gone is
+  // refused by the run as one file; a page in its place is none.
+  private async download(doc: Document) {
+    const url = new URL(doc.url);
+    const answer = await this.o.client.stream(url);
     try {
-      const answer = await this.o.client(url.origin).stream(url);
-      const { status, body, type } = answer;
-      try {
-        this.stopOn(status);
-        if (!ok(status))
-          return this.logger.warn(
-            `${url.pathname}: the site answered ${status}`,
-          );
-        // a page in a file's place: a login, an error, another page
-        if (
-          answer.url.pathname !== url.pathname ||
-          (type.includes('text/html') && !upload)
-        )
-          return this.logger.warn(
-            `${url.pathname}: answered with another page`,
-          );
-        await pass.content(record.externalId, body);
-        this.stored++;
-      } finally {
-        body.destroy();
-      }
-    } catch (error) {
-      this.o.signal.throwIfAborted();
-      if (error instanceof RequestFailedError)
-        return this.logger.warn(error.message);
+      this.stopOn(answer.status);
+      if (answer.status === 404 || answer.status === 410)
+        throw new SourceNotFoundError(
+          `${url.pathname}: the site says it is gone`,
+        );
+      if (!ok(answer.status))
+        throw new FileNotServedError(
+          `${url.pathname}: the site answered ${answer.status}`,
+        );
+      // a page in a file's place: a login, an error, another page
       if (
-        error instanceof InvalidRecordError &&
-        error.reason === 'CONTENT_TOO_LARGE'
+        answer.url.pathname !== url.pathname ||
+        (answer.type.includes('text/html') && !doc.upload)
       )
-        return this.logger.warn(`${url.pathname}: too large to keep`);
+        throw new FileNotServedError(
+          `${url.pathname}: answered with another page`,
+        );
+      return answer.body;
+    } catch (error) {
+      answer.body.destroy();
       throw error;
     }
   }
 
-  // the course stays as it was, and is tried again another day
-  private failed(course: Course, message: string) {
+  // the course stays as it was, and is tried again another day; one whose
+  // page the site says is gone goes, with what's under it
+  private async failed(course: Course, message: string, gone = false) {
     this.logger.warn(message);
-    const cs = this.state.courses[course.id] ?? { m: null, d: 0, f: {} };
+    await this.run.fail(course.id, gone ? 'not_found' : 'down', { message });
+    const cs = this.state.courses[course.id];
     this.state.courses[course.id] = { ...cs, a: this.today };
-  }
-
-  // a record the hub refuses is that one's problem: logged and skipped
-  private async skipRefused(what: string, send: () => Promise<unknown>) {
-    try {
-      await send();
-    } catch (error) {
-      if (!(error instanceof InvalidRecordError)) throw error;
-      this.logger.warn(`${what} skipped: ${error.message}`);
-    }
-  }
-
-  private async save() {
-    await this.o.ingest.saveState(this.state as unknown as Json);
   }
 }

@@ -1,4 +1,4 @@
-import type { CourseRecord, FileRecord, ItemRecord } from '@app/plugin-sdk';
+import type { RunItem } from '@app/plugin-sdk';
 import type {
   Assignment,
   CanvasFile,
@@ -7,19 +7,56 @@ import type {
   Page,
   Topic,
 } from './canvas.types.js';
+import { hostOf, type Site } from './site.js';
 import { raw } from './visibility.js';
 
-// Canvas's objects as the hub's records. Items of different kinds share
-// one id space in the hub, Canvas's ids don't, hence the prefixes;
-// announcements and discussions share theirs, so 'topic:'.
+// Canvas's objects as the hub's things. A key carries the site's name
+// (`canvas.example.edu/file:123`), so two sites never meet, and a made-up
+// one gets keys of its own. Canvas's ids are of the site, so an assignment
+// or a file is the same thing in every course and for every person; what
+// differs by person (dates, the title a student gave a course) is metadata,
+// which lies on each one's own link.
 
-const at = (base: string, path: string) => new URL(path, base).href;
+export class Keys {
+  private readonly host: string;
 
-export const courseRecord = (base: string, course: Course): CourseRecord => ({
-  externalId: String(course.id),
+  constructor(site: Site) {
+    this.host = hostOf(site);
+  }
+
+  course = (id: number | string) => `${this.host}/course:${id}`;
+  tab = (course: number | string, name: string) =>
+    `${this.course(course)}/tab:${name}`;
+  module = (id: number | string) => `${this.host}/module:${id}`;
+  // announcements and discussions share their ids
+  topic = (id: number | string) => `${this.host}/topic:${id}`;
+  page = (id: number | string) => `${this.host}/page:${id}`;
+  assignment = (id: number | string) => `${this.host}/assignment:${id}`;
+  file = (id: number | string) => `${this.host}/file:${id}`;
+}
+
+// the tabs the connector reads, and what they are called to a person
+export const TAB_TITLES = {
+  modules: 'Modules',
+  announcements: 'Announcements',
+  pages: 'Pages',
+  assignments: 'Assignments',
+  files: 'Files',
+} as const;
+export type TabName = keyof typeof TAB_TITLES;
+
+const at = (site: string, path: string) => new URL(path, site).href;
+
+export const courseItem = (
+  keys: Keys,
+  site: Site,
+  course: Course,
+): RunItem => ({
+  key: keys.course(course.id),
+  type: 'course',
   // name is the token user's nickname for it when they gave one
-  name: course.original_name ?? course.name,
-  url: at(base, `/courses/${course.id}`),
+  title: course.original_name ?? course.name,
+  url: at(site, `/courses/${course.id}`),
   // an admin picks the year a course is for by these
   meta: {
     course_code: course.course_code,
@@ -35,51 +72,68 @@ export const courseRecord = (base: string, course: Course): CourseRecord => ({
   },
 });
 
-export const moduleRecord = (
-  base: string,
-  course: string,
-  module: Module,
-): ItemRecord => ({
-  externalId: `module:${module.id}`,
-  course,
-  kind: 'module',
-  title: module.name,
-  url: at(base, `/courses/${course}/modules/${module.id}`),
-  raw: raw(module),
+export const tabItem = (
+  keys: Keys,
+  course: number,
+  name: TabName,
+): RunItem => ({
+  key: keys.tab(course, name),
+  parent: keys.course(course),
+  type: 'tab',
+  title: TAB_TITLES[name],
 });
 
-export const announcementRecord = (
-  course: string,
+export const moduleItem = (
+  keys: Keys,
+  site: Site,
+  course: number,
+  module: Module,
+): RunItem => ({
+  key: keys.module(module.id),
+  parent: keys.tab(course, 'modules'),
+  type: 'module',
+  title: module.name,
+  url: at(site, `/courses/${course}/modules/${module.id}`),
+  meta: raw(module),
+});
+
+export const announcementItem = (
+  keys: Keys,
+  course: number,
   topic: Topic,
-): ItemRecord => ({
-  externalId: `topic:${topic.id}`,
-  course,
-  kind: 'announcement',
+): RunItem => ({
+  key: keys.topic(topic.id),
+  parent: keys.tab(course, 'announcements'),
+  type: 'announcement',
   title: topic.title,
   url: topic.html_url,
   publishedAt: topic.posted_at ? new Date(topic.posted_at) : undefined,
-  raw: raw(topic),
+  meta: raw(topic),
 });
 
-export const pageRecord = (course: string, page: Page): ItemRecord => ({
-  externalId: `page:${page.page_id}`,
-  course,
-  kind: 'page',
+// where a page hangs: its tab's listing, or the modules that link to it
+export const pageItem = (keys: Keys, parent: string, page: Page): RunItem => ({
+  key: keys.page(page.page_id),
+  parent,
+  type: 'page',
   title: page.title,
   url: page.html_url,
-  raw: raw(page),
+  updatedAt: page.updated_at ? new Date(page.updated_at) : undefined,
+  meta: raw(page),
 });
 
-export const assignmentRecord = (
-  course: string,
+export const assignmentItem = (
+  keys: Keys,
+  course: number,
   assignment: Assignment,
-): ItemRecord => ({
-  externalId: `assignment:${assignment.id}`,
-  course,
-  kind: 'assignment',
+): RunItem => ({
+  key: keys.assignment(assignment.id),
+  parent: keys.tab(course, 'assignments'),
+  type: 'assignment',
   title: assignment.name,
   url: assignment.html_url,
-  raw: raw(assignment),
+  // the dates are the user's own, section and overrides taken in
+  meta: raw(assignment),
 });
 
 // Canvas's own top-level folders: the course card's picture, and where
@@ -97,22 +151,30 @@ export const folderPath = (fullName: string): string | null => {
   return path.join('/');
 };
 
-export const fileRecord = (
-  base: string,
-  course: string,
+// The bytes a file names: Canvas's id of it and when it last changed,
+// which a new upload moves; the same for every person who may download it
+export const fileContentId = (keys: Keys, file: CanvasFile) =>
+  `${keys.file(file.id)}@${file.updated_at}`;
+
+// A file under what it hangs from (its tab, the announcement it is
+// attached to, the modules that link it), and its folder's path when the
+// folders could be listed. Named by its bytes only when Canvas gave them to
+// this token: one locked for the user (no download url) is shown without.
+export const fileItem = (
+  keys: Keys,
+  site: Site,
+  course: number,
   file: CanvasFile,
-  // the announcement it is attached to, and its folder's path when the
-  // folders could be listed
-  { item, path }: { item?: string; path?: string } = {},
-): FileRecord => ({
-  externalId: String(file.id),
-  course,
-  item,
-  name: file.display_name,
-  path,
-  // its page in the course: the url Canvas gives is a key to the file
-  url: at(base, `/courses/${course}/files/${file.id}`),
+  { parent, path }: { parent: string; path?: string },
+): RunItem => ({
+  key: keys.file(file.id),
+  parent,
+  type: 'file',
+  title: file.display_name,
+  url: at(site, `/courses/${course}/files/${file.id}`),
   size: file.size,
   mime: file['content-type'],
   updatedAt: new Date(file.modified_at ?? file.updated_at),
+  ...(path !== undefined && { meta: { path } }),
+  ...(file.url && { contentId: fileContentId(keys, file) }),
 });

@@ -6,4 +6,4 @@ export const resultKey = (
 ) =>
   result.type === 'post'
     ? `post:${result.itemId}`
-    : `${result.type}:${result.fileId}:${result.member ?? ''}`;
+    : `${result.type}:${result.itemId}:${result.member ?? ''}`;

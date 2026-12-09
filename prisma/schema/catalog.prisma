@@ -1,4 +1,129 @@
-// a subject as we know it, portal courses get linked to it
+// What connectors report (connectors-v3.md, §2-§4), and the hub's own layer
+// of courses over it. The hub reads no meaning into a space or a key: a
+// connector makes its keys unique across its sources, and the hub prefixes
+// its space.
+
+// An item of a source, one row per (space, key): its identity alone.
+// Everything that may depend on who looks (title, parent, dates, content)
+// is on its links
+model Item {
+  id        String   @id @default(uuid())
+  space     String
+  key       String
+  createdAt DateTime @default(now())
+  links     Link[]   @relation("LinkItem")
+  children  Link[]   @relation("LinkParent")
+  rooted    Link[]   @relation("LinkRoot")
+
+  @@unique([space, key])
+}
+
+// An item as one connection (or one set) sees it: whoever owns the
+// connection reads it (connectors-v3.md, §3). Exactly one of connectionId
+// and setId (a check in the migration): a set's members are links of the
+// set, which connections reach through ConnectionSet. contentRefId names
+// its bytes; a link without one is an item seen but not to be downloaded.
+// confirmedAt is when a complete listing (Complete, a set in use) last
+// confirmed it, for the 30 days' safeguard (§7)
+model Link {
+  id              String      @id @default(uuid())
+  itemId          String
+  item            Item        @relation("LinkItem", fields: [itemId], references: [id], onDelete: Cascade)
+  connectionId    String?
+  connection      Connection? @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  setId           String?
+  set             ItemSet?    @relation(fields: [setId], references: [id], onDelete: Cascade)
+  parentId        String?
+  parent          Item?       @relation("LinkParent", fields: [parentId], references: [id], onDelete: SetNull)
+  // the item of the manifest's top type it is under (a course)
+  rootId          String?
+  root            Item?       @relation("LinkRoot", fields: [rootId], references: [id], onDelete: SetNull)
+  type            String
+  title           String
+  url             String?
+  mime            String?
+  size            BigInt?
+  publishedAt     DateTime?
+  // when the source says it last changed
+  sourceUpdatedAt DateTime?
+  meta            Json?
+  // structured facts of an item with no bytes (an event's time, a message's
+  // sender)
+  attrs           Json?
+  // its text, a Text by sha256
+  textHash        String?
+  contentRefId    String?
+  contentRef      ContentRef? @relation(fields: [contentRefId], references: [id], onDelete: SetNull)
+  // the run that last confirmed it; runs are history, not a foreign key
+  confirmedRunId  String?
+  confirmedAt     DateTime
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@unique([connectionId, itemId])
+  @@unique([setId, itemId])
+  @@index([connectionId, parentId])
+  @@index([rootId])
+  @@index([contentRefId])
+  @@index([itemId])
+  @@index([textHash])
+}
+
+// Texts of items, once per sha256: what links name by textHash
+model Text {
+  hash      String   @id
+  body      String
+  createdAt DateTime @default(now())
+}
+
+// A connector's content id in a space, and the bytes it names once the hub
+// has them (hash, sha256). leaseUntil holds a download in progress
+// (Have answers "downloading"), renewed while it goes on (§4)
+model ContentRef {
+  id         String    @id @default(uuid())
+  space      String
+  contentId  String
+  hash       String?
+  size       BigInt?
+  leaseUntil DateTime?
+  leaseRunId String?
+  lastSeenAt DateTime  @default(now())
+  links      Link[]
+
+  @@unique([space, contentId])
+  @@index([hash])
+}
+
+// A set of items by a connector's set id (a commit), registered after a
+// complete run; its members are its links (§4). Not `Set`: the generated
+// client would shadow JavaScript's
+model ItemSet {
+  id          String          @id @default(uuid())
+  space       String
+  key         String
+  createdAt   DateTime        @default(now())
+  members     Link[]
+  connections ConnectionSet[]
+
+  @@unique([space, key])
+}
+
+// The set a connection uses for a scope (UseSet): a new one replaces the
+// scope's last. scope is the key of the item it is under, in the
+// connection's space, '' for the whole connection
+model ConnectionSet {
+  connectionId String
+  connection   Connection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  scope        String     @default("")
+  setId        String
+  set          ItemSet    @relation(fields: [setId], references: [id], onDelete: Cascade)
+  confirmedAt  DateTime
+
+  @@id([connectionId, scope])
+  @@index([setId])
+}
+
+// a subject as we know it, the top items of sources get linked to it
 model Course {
   id    String       @id @default(uuid())
   slug  String       @unique
@@ -6,230 +131,43 @@ model Course {
   links CourseLink[]
 }
 
-// which portal courses a course is made of; a portal course belongs to at
-// most one course. Canvas makes a new course every year, so the year is here
+// which top items (a source's courses) a course is made of, each by its
+// (space, key); one belongs to at most one course. Canvas makes a new
+// course every year, so the year is here
 model CourseLink {
-  portalCourseId String       @id
-  portalCourse   PortalCourse @relation(fields: [portalCourseId], references: [id], onDelete: Cascade)
-  courseId       String
-  course         Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  // academic year the portal course is for; null when it spans years
-  year           Int?
+  space    String
+  key      String
+  courseId String
+  course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  // academic year it is for; null when it spans years
+  year     Int?
 
+  @@id([space, key])
   @@index([courseId])
 }
 
-// Records a portal sends: a course, a post, a file, each the hub's by the
-// portal's id (PortalCourse, Item, File: what links and the other records
-// name), and what the portal says of it in versions, as the accounts that
-// see it saw it (CourseVersion, ItemVersion, FileVersion). An account sees
-// one version of a record, through a sight of its own, kept once the record
-// is gone from its view (hiddenFrom). Account ids are ingest's, opaque here:
-// catalog knows no users. The shared account's version of a record is its
-// own, under the record's id, and changed in place, as records were before
-// versions (README, Portal accounts).
-//
-// Columns marked "from before versions" are what the records held then,
-// copied into versions and sights by 20261106120000_catalog_versions;
-// nothing reads or writes them since, and a trigger refuses what an app
-// from before writes to them still (that migration, CLAUDE.md: Put off).
+// A top item its user hides (README, Hidden courses): read as before by
+// every route, left out of the user's list of courses. userId is
+// identity's, not a foreign key
+model HiddenCourse {
+  userId String
+  space  String
+  key    String
 
-// a course as it exists in one portal (canvas course, moodle course, teams team...).
-// portal is a plugin id, not an enum, so a new plugin doesn't need a migration.
-// instance is the portal's site the record comes from, for a portal each
-// school runs on a site of its own (Canvas): its https origin, '' for a
-// portal of one site. The same on PortalCourse, Item and File.
-model PortalCourse {
-  id         String          @id @default(uuid())
-  portal     String
-  instance   String          @default("")
-  externalId String
-  // from before versions
-  name       String?         @ignore
-  url        String?         @ignore
-  meta       Json?           @ignore
-  updatedAt  DateTime?       @ignore
-  versions   CourseVersion[]
-  items      ItemVersion[]
-  files      FileVersion[]
-  link       CourseLink?
-
-  @@unique([portal, instance, externalId])
+  @@id([userId, space, key])
 }
 
-// anything a portal publishes that isn't a file: posts, announcements, pages...
-model Item {
-  id             String        @id @default(uuid())
-  portal         String
-  instance       String        @default("")
-  externalId     String
-  // from before versions
-  portalCourseId String?       @ignore
-  kind           String?       @ignore
-  title          String?       @ignore
-  url            String?       @ignore
-  publishedAt    DateTime?     @ignore
-  raw            Json?         @ignore
-  removedAt      DateTime?     @ignore
-  updatedAt      DateTime?     @ignore
-  versions       ItemVersion[]
-  // the files attached to it, in their versions
-  files          FileVersion[]
+// What a run leaves for its Finish (connectors-v3.md, §4, §7): a Complete
+// of a scope, and the registering of a set the space didn't have (key).
+// Applied only if the run isn't partial, then gone with the run's end.
+// runId is runs', not a foreign key: runs are history
+model RunDeferred {
+  runId     String
+  // complete | set
+  kind      String
+  scope     String
+  key       String?
+  createdAt DateTime @default(now())
 
-  @@unique([portal, instance, externalId])
-}
-
-model File {
-  id              String        @id @default(uuid())
-  portal          String
-  instance        String        @default("")
-  externalId      String
-  // from before versions
-  portalCourseId  String?       @ignore
-  itemId          String?       @ignore
-  name            String?       @ignore
-  path            String        @default("") @ignore
-  url             String?       @ignore
-  size            BigInt?       @ignore
-  mime            String?       @ignore
-  sourceUpdatedAt DateTime?     @ignore
-  contentHash     String?       @ignore
-  contentStale    Boolean       @default(false) @ignore
-  removedAt       DateTime?     @ignore
-  updatedAt       DateTime?     @ignore
-  versions        FileVersion[]
-
-  @@unique([portal, instance, externalId])
-}
-
-model CourseVersion {
-  id             String        @id
-  portalCourseId String
-  portalCourse   PortalCourse  @relation(fields: [portalCourseId], references: [id], onDelete: Cascade)
-  name           String
-  url            String?
-  meta           Json?
-  // a hash of the record as a user's account saw it: the accounts that see
-  // it alike share the version, never changed; null for the shared
-  // account's, changed in place
-  fingerprint    String?
-  updatedAt      DateTime      @updatedAt
-  sights         CourseSight[]
-
-  @@unique([portalCourseId, fingerprint])
-  @@index([portalCourseId])
-}
-
-model ItemVersion {
-  id             String        @id
-  itemId         String
-  item           Item          @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  portalCourseId String?
-  portalCourse   PortalCourse? @relation(fields: [portalCourseId], references: [id], onDelete: Cascade)
-  kind           String
-  title          String?
-  url            String?
-  publishedAt    DateTime?
-  raw            Json
-  // a hash of the record as a user's account saw it (CourseVersion)
-  fingerprint    String?
-  // when the hub last changed it: its record, or its removal
-  updatedAt      DateTime      @updatedAt
-  sights         ItemSight[]
-
-  @@index([itemId])
-  // postgres doesn't index foreign keys: cascades, and course listings in
-  // their order (newest first, the undated last: NULLS LAST in the migration)
-  @@index([portalCourseId, publishedAt(sort: Desc)])
-  @@unique([itemId, fingerprint])
-}
-
-model FileVersion {
-  id              String        @id
-  fileId          String
-  file            File          @relation(fields: [fileId], references: [id], onDelete: Cascade)
-  portalCourseId  String?
-  portalCourse    PortalCourse? @relation(fields: [portalCourseId], references: [id], onDelete: Cascade)
-  // the post it came with
-  itemId          String?
-  item            Item?         @relation(fields: [itemId], references: [id], onDelete: SetNull)
-  name            String
-  // folder inside the portal, e.g. "Lectures/2026"
-  path            String        @default("")
-  url             String?
-  // as reported by the portal, may be rounded
-  size            BigInt?
-  mime            String?
-  sourceUpdatedAt DateTime?
-  // sha256 of the content once storage has it
-  contentHash     String?
-  // the portal changed the file since its content was stored
-  contentStale    Boolean       @default(false)
-  // a hash of the record as a user's account saw it (CourseVersion)
-  fingerprint     String?
-  updatedAt       DateTime      @updatedAt
-  sights          FileSight[]
-
-  @@index([fileId])
-  // cascades and course listings in their order; a post's attachments and
-  // SetNull
-  @@index([portalCourseId, path, name])
-  @@index([itemId])
-  // processing asks which files hold some content
-  @@index([contentHash])
-  @@unique([fileId, fingerprint])
-}
-
-// An account's sight of a version: since when its view shows it, whether
-// it may be opened (not locked for it) and since when, and since when it's
-// gone from its view. The shared account's are shown and open from the
-// first time it sent the record.
-model CourseSight {
-  account    String
-  versionId  String
-  version    CourseVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
-  open       Boolean       @default(true)
-  shownFrom  DateTime
-  openFrom   DateTime?
-  hiddenFrom DateTime?
-
-  @@id([account, versionId])
-  // who sees a version
-  @@index([versionId])
-}
-
-model ItemSight {
-  account    String
-  versionId  String
-  version    ItemVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
-  open       Boolean     @default(true)
-  shownFrom  DateTime
-  openFrom   DateTime?
-  hiddenFrom DateTime?
-
-  @@id([account, versionId])
-  @@index([versionId])
-}
-
-model FileSight {
-  account    String
-  versionId  String
-  version    FileVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
-  open       Boolean     @default(true)
-  shownFrom  DateTime
-  openFrom   DateTime?
-  hiddenFrom DateTime?
-
-  @@id([account, versionId])
-  @@index([versionId])
-}
-
-// Since when a user's account's view shows: the earliest a listing of its
-// courses showed from. An account with none shown yet has had no pass
-// shown since it was linked (or replaced by another portal user's, a new
-// account), so its next run is its first, each pass shown as it ends
-// (README, Portal accounts). Kept until the account is forgotten
-model AccountView {
-  account   String   @id
-  shownFrom DateTime
+  @@id([runId, kind, scope])
 }

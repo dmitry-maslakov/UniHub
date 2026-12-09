@@ -9,7 +9,7 @@ import { LIMITS } from '../domain/tree-budget.js';
 import type { Unpacking } from '../domain/unpacking.js';
 import { Dispatch } from './dispatch.js';
 import {
-  FakeFiles,
+  FakeContents,
   FakeQueue,
   InMemoryRepresentations,
   InMemoryUnpackings,
@@ -17,17 +17,15 @@ import {
 import { Reconcile } from './reconcile.js';
 
 describe('Reconcile', () => {
-  it('queues the processing missing for files with content', async () => {
+  it('queues the processing missing for bytes links hold', async () => {
     const plugins = catalogOf({
       processors: [processor('pdf', ['.pdf']), processor('slides', ['.pptx'])],
     });
-    const files = new FakeFiles(
-      new Map([
-        ['a', { name: 'a.pdf', mime: null, hash: sha256('a') }],
-        ['b', { name: 'b.pptx', mime: null, hash: sha256('b') }],
-        ['c', { name: 'c.txt', mime: null, hash: sha256('c') }],
-      ]),
-    );
+    const files = FakeContents.of([
+      { name: 'a.pdf', mime: null, hash: sha256('a') },
+      { name: 'b.pptx', mime: null, hash: sha256('b') },
+      { name: 'c.txt', mime: null, hash: sha256('c') },
+    ]);
     const representations = new InMemoryRepresentations();
     await representations.save({
       hash: sha256('b'),
@@ -60,13 +58,12 @@ describe('Reconcile', () => {
       processors: [processor('text', ['.c'])],
       unpackers: [unpacker('bundle', ['.bundle'])],
     });
-    const files = new FakeFiles(
-      new Map(
-        ['new', 'old', 'current'].map((name) => [
-          name,
-          { name: `${name}.bundle`, mime: null, hash: sha256(name) },
-        ]),
-      ),
+    const files = FakeContents.of(
+      ['new', 'old', 'current'].map((name) => ({
+        name: `${name}.bundle`,
+        mime: null,
+        hash: sha256(name),
+      })),
     );
     const tree = (name: string, policy = LIMITS.policy): Unpacking => ({
       hash: sha256(name),

@@ -31,9 +31,9 @@ export function LinksSection({ course }: { course: Course }) {
   const { t: common } = useTranslation('common');
   const queryClient = useQueryClient();
   const unlink = useMutation({
-    mutationFn: ({ portal, externalId }: Link) =>
-      fetchClient.DELETE('/api/portal-courses/{portal}/{externalId}/course', {
-        params: { path: { portal, externalId } },
+    mutationFn: ({ space, key }: Link) =>
+      fetchClient.DELETE('/api/course-links', {
+        params: { query: { space, key } },
       }),
     onSuccess: async () => {
       notifications.show({ message: t('course.notify.unlinked') });
@@ -46,7 +46,7 @@ export function LinksSection({ course }: { course: Course }) {
   const confirmUnlink = (link: Link) =>
     modals.openConfirmModal({
       title: t('course.links.unlink.confirm.title', {
-        name: link.name ?? link.externalId,
+        name: link.title ?? link.key,
       }),
       children: <Text size="sm">{t('course.links.unlink.confirm.body')}</Text>,
       labels: {
@@ -65,34 +65,30 @@ export function LinksSection({ course }: { course: Course }) {
       {course.links.length ? (
         <RowList label={t('course.links.aria')}>
           {course.links.map((link) => (
-            <Row key={`${link.portal}/${link.instance}/${link.externalId}`}>
+            <Row key={`${link.space}/${link.key}`}>
               <RowText
-                title={link.name ?? link.externalId}
+                title={link.title ?? link.key}
                 meta={[
-                  link.label,
-                  link.instance && new URL(link.instance).host,
+                  link.connectorId ?? link.space,
+                  link.key,
                   link.year
                     ? t('course.links.year', span(link.year))
                     : t('course.links.anyYear'),
-                  link.mode === 'token' && t('course.links.ownAccounts'),
-                  link.mode === 'public' && t('course.links.picked'),
                 ]}
               />
-              {link.unlinkable && (
-                <RowAction>
-                  <Button
-                    variant="subtle"
-                    color="red"
-                    size="sm"
-                    aria-label={t('course.links.unlink.aria', {
-                      name: link.name ?? link.externalId,
-                    })}
-                    onClick={() => confirmUnlink(link)}
-                  >
-                    {t('course.links.unlink.action')}
-                  </Button>
-                </RowAction>
-              )}
+              <RowAction>
+                <Button
+                  variant="subtle"
+                  color="red"
+                  size="sm"
+                  aria-label={t('course.links.unlink.aria', {
+                    name: link.title ?? link.key,
+                  })}
+                  onClick={() => confirmUnlink(link)}
+                >
+                  {t('course.links.unlink.action')}
+                </Button>
+              </RowAction>
             </Row>
           ))}
         </RowList>

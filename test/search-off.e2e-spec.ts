@@ -1,24 +1,19 @@
-import { Readable } from 'node:stream';
 import type { INestApplication } from '@nestjs/common';
 import { getQueueToken } from '@nestjs/bullmq';
-import { CommandBus, QueryBus } from '@nestjs/cqrs';
-import { NO_INSTANCE, PortalId } from '@app/kernel';
-import {
-  CourseName,
-  CreateCourseCommand,
-  LinkPortalCourseCommand,
-  Slug,
-} from '../src/catalog/contracts.js';
+import { QueryBus } from '@nestjs/cqrs';
 import type { Mail } from '../src/identity/domain/mailer.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
 import { TextIndexQueue } from '../src/processing/application/ports.js';
-import { SearchTextsQuery } from '../src/processing/contracts.js';
+import {
+  GetPostTextQuery,
+  SearchTextsQuery,
+} from '../src/processing/contracts.js';
 import { SEARCH_INDEX_QUEUE } from '../src/processing/infrastructure/search/search-index.queue.js';
 import { accounts } from './accounts.js';
 import { testEnv } from './env.js';
 import { FakePluginsModule } from './fake-plugins.js';
-import { portalIngest } from './ingest.js';
 import { sha256 } from './sha256.js';
+import { sourceOf } from './sources.js';
 
 // ConditionalModule reads the environment as the app's modules are
 // imported, so search is turned off before they are (and dotenv doesn't set
@@ -46,10 +41,15 @@ describe('search off', { timeout: 20_000 }, () => {
     expect(() => app.get(TextIndexQueue)).toThrow();
     expect(() => app.get(getQueueToken(SEARCH_INDEX_QUEUE))).toThrow();
     const content = 'search off: processed all the same';
-    const hub = portalIngest(app, 'search-off-test');
+    const source = await sourceOf(app, {
+      connector: 'search-off-test',
+      owner: { type: 'group', id: 'all' },
+    });
 
-    await hub.file({ externalId: 'a', name: 'a.txt' });
-    await hub.content('a', Readable.from([content]));
+    await source.send([
+      { key: 'a', type: 'file', title: 'a.txt', contentId: 'a@1' },
+    ]);
+    await source.upload('a@1', content);
 
     await vi.waitFor(
       async () =>
@@ -74,54 +74,25 @@ describe('search off', { timeout: 20_000 }, () => {
   // its handler is processing's, there with search off too
   it('tells a search that search is off', async () => {
     await expect(
-      app.get(QueryBus).execute(
-        new SearchTextsQuery(
-          'semafor',
-          {
-            contents: [sha256('a')],
-            posts: [],
-            files: [],
-            archives: [],
-          },
-          10,
+      app
+        .get(QueryBus)
+        .execute(
+          new SearchTextsQuery(
+            'semafor',
+            { hashes: [sha256('a')], contents: true, texts: true },
+            10,
+          ),
         ),
-      ),
     ).rejects.toMatchObject({ kind: 'unavailable', reason: 'SEARCH_OFF' });
   });
 
   // HTML is read to plain text by the processing module, not by search's
-  it("answers a post's text", async () => {
-    const hub = portalIngest(app, 'search-off-post');
-    await hub.course({ externalId: 'c1', name: 'Course' });
-    await hub.item({
-      externalId: 'p1',
-      course: 'c1',
-      kind: 'announcement',
-      title: 'Exam',
-      raw: { message: '<p>On <b>Monday</b></p>' },
-    });
-    const commands = app.get(CommandBus);
-    await commands.execute(
-      new CreateCourseCommand(Slug.parse('off'), CourseName.parse('Off')),
-    );
-    await commands.execute(
-      new LinkPortalCourseCommand(
-        Slug.parse('off'),
-        {
-          portal: PortalId.parse('search-off-post'),
-          instance: NO_INSTANCE,
-          externalId: 'c1',
-        },
-        null,
-      ),
-    );
-    const admin = await signUp('reader@search.test');
-    await makeAdmin('reader@search.test');
-    const [post] = (await get('/api/courses/off/items', admin).expect(200))
-      .body;
-
-    const text = await get(`/api/items/${post.id}/text`, admin).expect(200);
-    expect(text.body).toEqual({ text: 'On Monday' });
+  it("answers an item's text", async () => {
+    expect(
+      await app
+        .get(QueryBus)
+        .execute(new GetPostTextQuery('<p>On <b>Monday</b></p>')),
+    ).toBe('On Monday');
   });
 
   it('has no search route or tool', async () => {

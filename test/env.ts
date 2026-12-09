@@ -31,12 +31,13 @@ export const testEnv = {
   STORAGE_MAX_FILE_MB: '2',
   // real plugins are tested on their own; e2e use the fakes
   PLUGINS: '',
-  CONNECTOR_TOKENS: 'grpc-test=good-test-token-0001',
   // gRPC starts with the app, as in production, away from a developer's own
   GRPC_URL: '127.0.0.1:50999',
   // none served, whatever .env says; metrics.e2e-spec.ts gives its apps ports
   METRICS_PORT: '',
   BETTER_AUTH_SECRET: 'e2e-secret-e2e-secret-e2e-secret-e2e',
+  // a test key, so connections with secrets can be made
+  CONNECTION_SECRETS: '1:ZTJlLWNvbm5lY3Rpb24tc2VjcmV0cy1rZXktZTJlLWM=',
   // mails are only logged; tests read them from the mailer
   SMTP_URL: '',
 };

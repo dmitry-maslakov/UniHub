@@ -1,9 +1,9 @@
 import { Query } from '@nestjs/cqrs';
-import type { ReadScope } from '../domain/read-scope.js';
+import type { Standing } from '../domain/standing.js';
 
-// what a user may read now (ReadScope); UnknownUserError for an id no
-// user has
-export class ReadScopeQuery extends Query<ReadScope> {
+// where a user stands now (Standing): admin, banned, or a reader with the
+// courses granted them; UnknownUserError for an id no user has
+export class StandingQuery extends Query<Standing> {
   constructor(public readonly userId: string) {
     super();
   }
@@ -39,6 +39,47 @@ export interface CourseReaderDto {
 // without a grant are not among them
 export class ListCourseReadersQuery extends Query<CourseReaderDto[]> {
   constructor(public readonly courseId: string) {
+    super();
+  }
+}
+
+// the groups the user is in now, by id, `all` among them: the manual ones
+// and those whose email rule takes them; none for a banned user;
+// UnknownUserError for an id no user has
+export class GroupsOfUserQuery extends Query<string[]> {
+  constructor(public readonly userId: string) {
+    super();
+  }
+}
+
+// The part of the access cache's key that stands for group membership: it
+// changes with any membership, a ban included (see GroupEpoch)
+export class GroupEpochQuery extends Query<number> {}
+
+export interface GroupDto {
+  id: string;
+  slug: string;
+  name: string;
+  emailDomains: string[];
+}
+
+// the groups made, by name; `all` isn't one of them
+export class ListGroupsQuery extends Query<GroupDto[]> {}
+
+export interface GroupMemberDto {
+  userId: string;
+  name: string;
+  email: string;
+  source: 'manual' | 'rule';
+}
+
+// a page of a group's members by email; GroupNotFoundError for no such group
+export class ListGroupMembersQuery extends Query<GroupMemberDto[]> {
+  constructor(
+    public readonly groupId: string,
+    public readonly limit: number,
+    public readonly offset: number,
+  ) {
     super();
   }
 }

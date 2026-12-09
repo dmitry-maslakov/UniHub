@@ -5,6 +5,11 @@ import { text } from 'node:stream/consumers';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { FakeForge } from './git.fakes.js';
+import {
+  RateLimitedError,
+  SourceDownError,
+  SourceNotFoundError,
+} from '@app/plugin-sdk';
 import { ForgeRefusedError, ForgeRepos } from './git.forges.js';
 
 const server = setupServer();
@@ -74,7 +79,6 @@ describe('ForgeRepos on GitHub', () => {
     github();
     const checkout = await repos.clone(ANA, signal, OID);
     expect(checkout.oid).toBe(OID);
-    expect(checkout.date).toEqual(new Date('2026-11-02T10:00:00Z'));
     expect(checkout.files).toEqual([
       { path: 'labs/a b.c', oid: 'b1', size: 5 },
     ]);
@@ -121,7 +125,35 @@ describe('ForgeRepos on GitHub', () => {
           }),
       ),
     );
-    await expect(repos.clone(ANA, signal, OID)).rejects.toThrow(/limit/);
+    await expect(repos.clone(ANA, signal, OID)).rejects.toThrow(
+      RateLimitedError,
+    );
+  });
+
+  it('says a commit GitHub lists none of is the forge away, not the repository gone', async () => {
+    server.use(
+      http.get(
+        `${GH}/git/commits/${OID}`,
+        () => new HttpResponse('', { status: 404 }),
+      ),
+    );
+    const cloning = repos.clone(ANA, signal, OID);
+    await expect(cloning).rejects.toThrow(SourceDownError);
+    await expect(cloning).rejects.not.toThrow(SourceNotFoundError);
+  });
+
+  it('says a file of the tree it lost is the forge away, not the repository gone', async () => {
+    github();
+    server.use(
+      http.get(
+        `https://raw.githubusercontent.com/ana/os/${OID}/labs/a%20b.c`,
+        () => new HttpResponse('', { status: 404 }),
+      ),
+    );
+    const checkout = await repos.clone(ANA, signal, OID);
+    const reading = text(checkout.open('labs/a b.c'));
+    await expect(reading).rejects.toThrow(SourceDownError);
+    await expect(reading).rejects.not.toThrow(SourceNotFoundError);
   });
   it('stops the request once its reader does', async () => {
     github();
@@ -168,7 +200,9 @@ describe('ForgeRepos on GitHub', () => {
       ),
     );
     const checkout = await repos.clone(ANA, signal, OID);
-    await expect(text(checkout.open('labs/a b.c'))).rejects.toThrow(/limit/);
+    await expect(text(checkout.open('labs/a b.c'))).rejects.toThrow(
+      RateLimitedError,
+    );
   });
 });
 

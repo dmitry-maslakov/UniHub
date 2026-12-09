@@ -1,5 +1,6 @@
 // users and their sign-in data, made by Better Auth: npm run auth:generate
-// adds what new plugins need and keeps the rest. CourseAccess is ours
+// adds what new plugins need and keeps the rest. CourseAccess, Group and
+// GroupMember are ours
 
 model User {
   id            String         @id
@@ -16,6 +17,7 @@ model User {
   sessions      Session[]
   accounts      Account[]
   courseAccess  CourseAccess[]
+  groups        GroupMember[]
 
   oauthclients       OauthClient[]
   oauthrefreshtokens OauthRefreshToken[]
@@ -135,6 +137,36 @@ model CourseAccess {
 
   @@id([userId, courseId])
   @@index([courseId])
+}
+
+// A set of people only the hub knows (connectors-v3.md, §2): a group's
+// connections are read by its members. Members are listed by hand or by a
+// rule on their email's domain (emailDomains). The group of everyone is
+// implicit and has no rows
+model Group {
+  id           String        @id @default(uuid())
+  slug         String        @unique
+  name         String
+  emailDomains String[]      @default([])
+  createdAt    DateTime      @default(now())
+  members      GroupMember[]
+}
+
+enum GroupMemberSource {
+  manual
+  rule
+}
+
+model GroupMember {
+  groupId   String
+  group     Group             @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source    GroupMemberSource
+  createdAt DateTime          @default(now())
+
+  @@id([groupId, userId])
+  @@index([userId])
 }
 
 model Jwks {

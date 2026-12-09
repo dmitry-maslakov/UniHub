@@ -1,0 +1,20 @@
+version: v2
+modules:
+  - path: proto
+lint:
+  use:
+    - STANDARD
+  except:
+    # the contract names its calls Describe, NextRun, ... and the services
+    # Connector and Hub, with the shapes of the contract's section 8
+    - SERVICE_SUFFIX
+    - RPC_REQUEST_STANDARD_NAME
+    - RPC_RESPONSE_STANDARD_NAME
+    - RPC_REQUEST_RESPONSE_UNIQUE
+  ignore:
+    - proto/google
+breaking:
+  use:
+    - FILE
+  ignore:
+    - proto/google

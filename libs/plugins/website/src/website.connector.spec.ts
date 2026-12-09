@@ -1,34 +1,55 @@
 import { Logger } from '@nestjs/common';
 import type { MockInstance } from 'vitest';
 import {
-  InvalidRecordError,
-  PortalId,
-  UnknownReferenceError,
+  describe as describeConnector,
+  HubRefusedError,
+  type Json,
+  type RunItem,
 } from '@app/plugin-sdk';
-import { websiteSettings } from './website.config.js';
+import { FakeHub, type RunRecord } from '@app/plugin-sdk/testing';
+import type { WebsiteConfig } from './website.config.js';
 import { WebsiteConnector } from './website.connector.js';
-import {
-  FakeSite,
-  page,
-  RecordingIngest,
-  sitemap,
-  SITE,
-  TEXT,
-} from './website.fakes.js';
+import { FakeSite, page, sitemap, SITE, TEXT } from './website.fakes.js';
 
 // every page starts a worker thread, seconds each on a busy CI runner
 vi.setConfig({ testTimeout: 30_000 });
 
 const site = new FakeSite().listen();
-const SECTION = { id: 'courses', name: 'Courses', sitemap: '/sitemap.xml' };
 const DAY = 86_400_000;
 const today = () => Math.floor(Date.now() / DAY);
-const portal = PortalId.parse('website');
+// what a page is called to the hub: the site's host and its pathname
+const k = (path: string) => `faculty.example.edu${path}`;
+const SECTION = k('/sitemap.xml#section');
 
-let ingest: RecordingIngest;
+let hub: FakeHub;
+let id: string;
 let warn: MockInstance;
+
+// the section of the site as a connection of a group the person is in
+const open = (
+  settings: Record<string, Json> = {},
+  state: Json | null = null,
+) => {
+  id = hub.connect({
+    connector: 'website',
+    kind: 'section',
+    owner: { group: 'ftn' },
+    settings: {
+      url: SITE,
+      name: 'Courses',
+      sitemap: '/sitemap.xml',
+      ...settings,
+    },
+    state,
+  });
+};
+
 beforeEach(() => {
-  ingest = new RecordingIngest();
+  hub = new FakeHub()
+    .connector('website', { topType: 'course' })
+    .user('a')
+    .group('ftn', ['a']);
+  open();
   warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
   vi.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
 });
@@ -43,55 +64,137 @@ const later = (ms: number) => {
   vi.setSystemTime(Date.now() + ms);
 };
 
-interface Options {
-  sections?: object[];
-  env?: Record<string, string>;
-  signal?: AbortSignal;
-}
-const run = ({ sections = [SECTION], env = {}, signal }: Options = {}) => {
-  signal ??= new AbortController().signal;
-  ingest.signal = signal;
-  return new WebsiteConnector(
-    websiteSettings.parse({
-      WEBSITE_URL: SITE,
-      WEBSITE_SECTIONS: JSON.stringify(sections),
-      WEBSITE_DELAY_MS: '0',
-      ...env,
-    }),
-  ).poll({
-    connection: { portal, account: 'shared' },
-    account: { kind: 'shared' },
-    ingest,
-    signal,
+const connector = (config: Partial<WebsiteConfig> = {}) =>
+  new WebsiteConnector({
+    userAgent: 'course-sync',
+    delayMs: 0,
+    maxRequests: 900,
+    maxMs: 45 * 60_000,
+    ...config,
   });
-};
+const run = (config: Partial<WebsiteConfig> = {}, signal?: AbortSignal) =>
+  hub.sync(connector(config), id, { signal });
 
-const state = () =>
-  ingest.saved as { pages: Record<string, Record<string, unknown>> };
+interface Pages {
+  pages: Record<string, Record<string, unknown>>;
+}
+const state = () => hub.connection(id).state as unknown as Pages;
+const keys = () =>
+  hub
+    .links(id)
+    .map((l) => l.key)
+    .sort();
+const thing = (path: string) => hub.links(id).find((l) => l.key === k(path));
+const sentOf = (record: RunRecord, path: string): RunItem | undefined =>
+  record.items.find((i) => i.key === k(path));
 // a page the site serves, listed or not
 const serve = (path: string, main = TEXT, title?: string) =>
   site.set(path, page(main, title));
+const listed = (...pages: (string | [string, string])[]) =>
+  site.set('/sitemap.xml', sitemap(...pages));
 const pagesAsked = () => site.asked.filter((p) => p.startsWith('/p'));
-const withFiles = { ...SECTION, files: true };
+const files = { files: true };
+const doc = (path: string, text = 'file') => `<a href="${path}">${text}</a>`;
 
 describe('WebsiteConnector', () => {
-  describe('catalog and requests', () => {
-    it('sends every section as a course, every run, and asks as the agent says', async () => {
-      const second = { id: 'news', name: 'News', sitemap: '/news.xml' };
-      await run({
-        sections: [SECTION, second],
-        env: { WEBSITE_USER_AGENT: 'reader' },
-      });
+  describe('configure', () => {
+    const answers = {
+      url: 'faculty.example.edu/news',
+      name: 'Courses',
+      sitemap: '/sitemap.xml',
+      files: true,
+    };
 
-      expect([...ingest.courses_.values()]).toEqual([
-        { externalId: 'courses', name: 'Courses', url: SITE },
-        { externalId: 'news', name: 'News', url: SITE },
+    it('settles the settings of a section, named by its name, once for a site and sitemap', async () => {
+      const answer = await connector().configure({
+        kind: 'section',
+        step: '',
+        answers,
+        owner: 'group',
+      });
+      expect(answer).toEqual({
+        done: {
+          settings: {
+            url: SITE,
+            name: 'Courses',
+            sitemap: '/sitemap.xml',
+            content: 'main',
+            kind: 'page',
+            files: true,
+          },
+          secrets: {},
+          label: 'Courses',
+          identity: `${SITE}/sitemap.xml`,
+        },
+      });
+    });
+
+    it('names two sections of one sitemap that differ in their patterns as two', async () => {
+      const identity = async (rest: Record<string, unknown>) =>
+        (
+          (await connector().configure({
+            kind: 'section',
+            step: '',
+            answers: { ...answers, ...rest },
+            owner: 'group',
+          })) as { done: { identity: string } }
+        ).done.identity;
+      const programs = await identity({ include: '^/[a-z]' });
+      const news = await identity({ exclude: '^/izvestaj-' });
+      expect(new Set([programs, news, await identity({})]).size).toBe(3);
+      expect(programs).toBe(await identity({ include: '^/[a-z]' }));
+    });
+
+    it('refuses what is no section as plain text', async () => {
+      const answer = await connector().configure({
+        kind: 'section',
+        step: '',
+        answers: { ...answers, sitemap: '//elsewhere.example.org/x' },
+        owner: 'group',
+      });
+      expect(answer).toEqual({ error: expect.stringContaining('sitemap') });
+    });
+
+    it('describes one kind of connection, a group’s section', () => {
+      const { kinds, topType } = describeConnector(connector());
+      expect(topType).toBe('course');
+      expect(kinds.map((kind) => [kind.id, kind.multiple])).toEqual([
+        ['section', true],
       ]);
+    });
+  });
+
+  describe('catalog and requests', () => {
+    it('sends the section as a course, every run, its pages under it, and asks as the agent says', async () => {
+      listed('/p/a');
+      serve('/p/a');
+      const first = await run({ userAgent: 'reader' });
+      const second = await run({ userAgent: 'reader' });
+
+      for (const record of [first, second])
+        expect(record.items[0]).toEqual({
+          key: SECTION,
+          type: 'course',
+          title: 'Courses',
+          url: SITE,
+        });
+      expect(thing('/p/a')).toMatchObject({
+        type: 'page',
+        parent: SECTION,
+        title: 'A page',
+      });
       expect([...site.agents]).toEqual(['reader']);
-      expect(site.asked).toEqual(['/robots.txt', '/sitemap.xml', '/news.xml']);
+      expect(site.asked).toEqual([
+        '/robots.txt',
+        '/sitemap.xml',
+        '/p/a',
+        '/robots.txt',
+        '/sitemap.xml',
+      ]);
     });
 
     it('reads the sitemap: entities, duplicates, other origins, include and exclude', async () => {
+      open({ include: '^/p/', exclude: '/old/' });
       site.set(
         '/sitemap.xml',
         sitemap(
@@ -106,12 +209,17 @@ describe('WebsiteConnector', () => {
         ),
       );
       for (const p of ['/p/a', '/p/b%20c', '/p/old/d', '/q/e']) serve(p);
-      await run({
-        sections: [{ ...SECTION, include: '^/p/', exclude: '/old/' }],
-      });
+      await run();
 
       expect(pagesAsked().sort()).toEqual(['/p/a', '/p/b%20c']);
-      expect([...ingest.items.keys()].sort()).toEqual(['/p/a', '/p/b%20c']);
+      expect(keys()).toEqual([
+        k('/p/a'),
+        k('/p/b%20c'),
+        // a section with patterns is its own course
+        expect.stringMatching(
+          /^faculty\.example\.edu\/sitemap\.xml\?\w+#section$/,
+        ),
+      ]);
       expect(site.elsewhere).toEqual([]);
     });
 
@@ -121,16 +229,37 @@ describe('WebsiteConnector', () => {
         '<urlset><url><loc>https://faculty.example.edu/p/a?x=1&amp;y=2</loc><lastmod>2026-01-01&amp;</lastmod></url></urlset>',
       );
       serve('/p/a');
+      const record = await run();
+
+      expect(sentOf(record, '/p/a')?.url).toBe(`${SITE}/p/a?x=1&y=2`);
+      expect(state().pages['/p/a']).toMatchObject({ m: '2026-01-01&' });
+    });
+
+    it('keeps one thing of a page two sections list, each section its own link', async () => {
+      listed('/p/a');
+      serve('/p/a');
+      await run();
+      const first = id;
+      open({ name: 'News', sitemap: '/news.xml' });
+      site.set('/news.xml', sitemap('/p/a', '/p/n'));
+      serve('/p/n');
       await run();
 
-      expect(ingest.items.get('/p/a')?.url).toBe(`${SITE}/p/a?x=1&y=2`);
-      expect(state().pages['/p/a']).toMatchObject({ m: '2026-01-01&' });
+      expect(hub.links(first).map((l) => l.key)).toContain(k('/p/a'));
+      expect(
+        hub
+          .links(id)
+          .map((l) => l.key)
+          .sort(),
+      ).toEqual([k('/news.xml#section'), k('/p/a'), k('/p/n')]);
+      // one view of the page, whichever section shows it
+      expect(hub.view('a').filter((t) => t.key === k('/p/a'))).toHaveLength(1);
     });
   });
 
   describe('robots.txt', () => {
     beforeEach(() => {
-      site.set('/sitemap.xml', sitemap('/p/a', '/p/private/b'));
+      listed('/p/a', '/p/private/b');
       serve('/p/a');
       serve('/p/private/b');
     });
@@ -139,34 +268,42 @@ describe('WebsiteConnector', () => {
       site.set('/robots.txt', 'User-agent: *\nDisallow: /p/private/');
       await run();
 
-      expect([...ingest.items.keys()]).toEqual(['/p/a']);
+      expect(keys()).toEqual([k('/p/a'), SECTION]);
       expect(pagesAsked()).toEqual(['/p/a']);
     });
 
-    it('ends the run on any other failure', async () => {
+    it('ends the run on any other failure, as the source down, access kept', async () => {
+      await run();
       site.set('/robots.txt', 500);
-      await expect(run()).rejects.toThrow('robots.txt');
+      site.asked = [];
+      const record = await run();
+
       expect(site.asked).toEqual(['/robots.txt']);
-      expect(ingest.courses_.size).toBe(0);
+      expect(record.status).toBe('partial');
+      expect(record.fails).toEqual([
+        expect.objectContaining({ scope: '', kind: 'down' }),
+      ]);
+      expect(record.items).toEqual([]);
+      expect(keys()).toHaveLength(3);
     });
   });
 
   describe('which pages are due', () => {
-    const listed = (...pages: (string | [string, string])[]) =>
-      site.set('/sitemap.xml', sitemap(...pages));
-
     it('reads the pages it has not, then the longest since read, then by path', async () => {
       listed('/p/c', '/p/b', '/p/a', '/p/d');
       for (const p of ['/p/a', '/p/b', '/p/c', '/p/d']) serve(p);
       const day = today();
-      ingest.saved = {
-        v: 1,
-        pages: {
-          '/p/a': { s: 'courses', m: null, d: day - 1, f: [] },
-          '/p/b': { s: 'courses', m: null, d: day - 5, f: [] },
+      open(
+        { revisitDays: 1 },
+        {
+          v: 1,
+          pages: {
+            '/p/a': { m: null, d: day - 1 },
+            '/p/b': { m: null, d: day - 5 },
+          },
         },
-      };
-      await run({ sections: [{ ...SECTION, revisitDays: 1 }] });
+      );
+      await run();
 
       expect(pagesAsked()).toEqual(['/p/c', '/p/d', '/p/b', '/p/a']);
     });
@@ -179,59 +316,71 @@ describe('WebsiteConnector', () => {
 
       site.asked = [];
       listed(['/p/a', '2026-02-02'], ['/p/b', '2026-01-01'], '/p/c');
-      await run();
+      const second = await run();
       expect(pagesAsked()).toEqual(['/p/a']);
+      expect(second.items.map((i) => i.key)).toEqual([SECTION, k('/p/a')]);
+      expect(keys()).toHaveLength(4);
     });
 
     it('reads a page again after revisitDays, whatever its lastmod, and ignores a changing one', async () => {
-      const revisit = { ...SECTION, revisitDays: 3 };
+      open({ revisitDays: 3 });
       listed(['/p/a', '2026-01-01'], ['/p/b', '2026-01-01']);
       serve('/p/a');
       serve('/p/b');
-      await run({ sections: [revisit] });
+      await run();
       expect(pagesAsked()).toHaveLength(2);
 
       // a lastmod that changes every day: nothing is due for it
       site.asked = [];
       listed(['/p/a', '2026-03-03'], ['/p/b', '2026-03-03']);
-      await run({ sections: [revisit] });
+      await run();
       expect(pagesAsked()).toEqual([]);
 
-      const days = state().pages as Record<string, { d: number }>;
-      days['/p/a'].d = today() - 3;
-      ingest.saved = { v: 1, pages: days };
-      await run({ sections: [revisit] });
-      expect(pagesAsked()).toEqual(['/p/a']);
+      later(3 * DAY);
+      await run();
+      expect(pagesAsked().sort()).toEqual(['/p/a', '/p/b']);
     });
 
     it('sends no date for a page when revisitDays is set, else its lastmod', async () => {
       listed(['/p/a', '2026-01-01T10:00:00Z']);
       serve('/p/a');
-      await run();
-      expect(ingest.items.get('/p/a')?.publishedAt).toEqual(
+      const dated = await run();
+      expect(sentOf(dated, '/p/a')?.publishedAt).toEqual(
         new Date('2026-01-01T10:00:00Z'),
       );
 
-      ingest = new RecordingIngest();
-      await run({ sections: [{ ...SECTION, revisitDays: 2 }] });
-      expect(ingest.items.get('/p/a')?.publishedAt).toBeUndefined();
+      open({ revisitDays: 2 });
+      const revisited = await run();
+      expect(sentOf(revisited, '/p/a')?.publishedAt).toBeUndefined();
     });
 
     it('sends no date for a lastmod that is none', async () => {
       listed(['/p/a', 'last tuesday']);
       serve('/p/a');
+      const record = await run();
+      expect(sentOf(record, '/p/a')?.publishedAt).toBeUndefined();
+    });
+
+    it('says the rest is unchanged when it walked the sitemap, so what it did not read is confirmed', async () => {
+      listed('/p/a', '/p/b');
+      serve('/p/a');
+      serve('/p/b');
       await run();
-      expect(ingest.items.get('/p/a')?.publishedAt).toBeUndefined();
+      const first = hub.connection(id).epoch;
+      await run();
+      expect(hub.connection(id).epoch).toBe(first + 1);
+      expect(keys()).toHaveLength(3);
     });
   });
 
   describe('request budget and signal', () => {
-    it('stops at the budget, saves, and the next run goes on from the state', async () => {
-      site.set('/sitemap.xml', sitemap('/p/a', '/p/b', '/p/c'));
+    it('stops at the budget as a partial run, state saved, and the next goes on from it', async () => {
+      listed('/p/a', '/p/b', '/p/c');
       for (const p of ['/p/a', '/p/b', '/p/c']) serve(p);
-      const env = { WEBSITE_MAX_REQUESTS: '4' };
-      await run({ env });
+      const config = { maxRequests: 4 };
+      const first = await run(config);
 
+      expect(first.status).toBe('partial');
       expect(site.asked).toEqual([
         '/robots.txt',
         '/sitemap.xml',
@@ -241,56 +390,43 @@ describe('WebsiteConnector', () => {
       expect(Object.keys(state().pages)).toEqual(['/p/a', '/p/b']);
 
       site.asked = [];
-      await run({ env });
+      const second = await run(config);
       expect(site.asked).toEqual(['/robots.txt', '/sitemap.xml', '/p/c']);
-      expect([...ingest.items.keys()].sort()).toEqual(['/p/a', '/p/b', '/p/c']);
+      expect(second.status).toBe('succeeded');
+      expect(keys()).toEqual([k('/p/a'), k('/p/b'), k('/p/c'), SECTION]);
     });
 
-    it('stops on the signal and saves what it read', async () => {
-      site.set('/sitemap.xml', sitemap('/p/a', '/p/b'));
+    it('ends by itself past its time, partial and with its state saved', async () => {
+      listed('/p/a', '/p/b', '/p/c');
+      for (const p of ['/p/a', '/p/b', '/p/c']) serve(p);
+      // each page takes the run's whole time
+      site.onAsk = (path) => {
+        if (path.startsWith('/p/')) later(10_000);
+      };
+      const first = await run({ maxMs: 5_000 });
+
+      expect(first.status).toBe('partial');
+      expect(pagesAsked()).toEqual(['/p/a']);
+      expect(Object.keys(state().pages)).toEqual(['/p/a']);
+      expect(first.completes).toEqual([]);
+    });
+
+    it('stops on the signal', async () => {
+      listed('/p/a', '/p/b');
       serve('/p/a');
       serve('/p/b');
       const control = new AbortController();
-      const original = ingest.item.bind(ingest);
-      ingest.item = async (record) => {
-        control.abort(new Error('the hub lets go'));
-        return original(record);
+      site.onAsk = (path) => {
+        if (path === '/p/a') control.abort(new Error('the hub lets go'));
       };
 
-      await expect(run({ signal: control.signal })).rejects.toThrow(
-        'the hub lets go',
-      );
+      await expect(run({}, control.signal)).rejects.toThrow('the hub lets go');
       expect(pagesAsked()).toEqual(['/p/a']);
-      // the hub refuses a save once it has let go: best effort
-      expect(ingest.saves).toBe(0);
-    });
-
-    it('saves every 100 pages', async () => {
-      const paths = Array.from({ length: 101 }, (_, i) => `/p/${i}`);
-      site.set('/sitemap.xml', sitemap(...paths));
-      for (const p of paths) serve(p);
-      await run();
-      expect(ingest.saves).toBe(2);
-    }, 60_000);
-
-    it('saves every 5 minutes of a run, too', async () => {
-      site.set('/sitemap.xml', sitemap('/p/a', '/p/b', '/p/c'));
-      for (const p of ['/p/a', '/p/b', '/p/c']) serve(p);
-      const original = ingest.item.bind(ingest);
-      ingest.item = async (record) => {
-        if (record.externalId === '/p/a') later(5 * 60_000);
-        return original(record);
-      };
-      await run();
-      // after the first page, and at the end
-      expect(ingest.saves).toBe(2);
     });
   });
 
   describe('the page', () => {
-    beforeEach(() => {
-      site.set('/sitemap.xml', sitemap('/p/a'));
-    });
+    beforeEach(() => listed('/p/a'));
 
     it('has the title up to the first separator, or its pathname', async () => {
       const titles: [string, string][] = [
@@ -304,67 +440,66 @@ describe('WebsiteConnector', () => {
       ];
       for (const [title, expected] of titles) {
         serve('/p/a', TEXT, title);
-        ingest = new RecordingIngest();
-        await run();
-        expect(ingest.items.get('/p/a')?.title).toBe(expected);
+        open();
+        expect(sentOf(await run(), '/p/a')?.title).toBe(expected);
       }
       site.set('/p/a', `<main>${TEXT}</main>`);
-      ingest = new RecordingIngest();
-      await run();
-      expect(ingest.items.get('/p/a')?.title).toBe('/p/a');
+      open();
+      expect(sentOf(await run(), '/p/a')?.title).toBe('/p/a');
     });
 
-    it('sends the item with the section’s kind, course and url', async () => {
+    it('is sent as the section’s kind, under the section, with its url and text', async () => {
+      open({ kind: 'notice' });
       serve('/p/a');
-      await run({ sections: [{ ...SECTION, kind: 'notice' }] });
-      expect(ingest.items.get('/p/a')).toMatchObject({
-        externalId: '/p/a',
-        course: 'courses',
-        kind: 'notice',
+      const record = await run();
+      expect(sentOf(record, '/p/a')).toEqual({
+        key: k('/p/a'),
+        parent: SECTION,
+        type: 'notice',
+        title: 'A page',
         url: `${SITE}/p/a`,
+        text: TEXT,
       });
     });
 
     it('is marked read and nothing sent when the content is not there', async () => {
       site.set('/p/a', '<html><body><div>x</div></body></html>');
-      await run();
+      const record = await run();
 
-      expect(ingest.items.size).toBe(0);
+      expect(record.items.map((i) => i.key)).toEqual([SECTION]);
       expect(warn).toHaveBeenCalled();
-      expect(state().pages['/p/a']).toMatchObject({ d: today(), f: [] });
+      expect(state().pages['/p/a']).toMatchObject({ d: today() });
       site.asked = [];
       await run();
       expect(pagesAsked()).toEqual([]);
     });
 
     it('reads the content where the section says', async () => {
+      open({ content: 'article.body' });
       site.set(
         '/p/a',
         `<main>other</main><article class="body"><p>${TEXT}</p></article>`,
       );
-      await run({ sections: [{ ...SECTION, content: 'article.body' }] });
-      expect(ingest.items.get('/p/a')?.raw).toEqual({ body: `<p>${TEXT}</p>` });
+      expect(sentOf(await run(), '/p/a')?.text).toBe(`<p>${TEXT}</p>`);
     });
 
     it('with too little text and no document is not sent', async () => {
       serve('/p/a', '<p>too short</p>');
-      await run();
+      const record = await run();
 
-      expect(ingest.items.size).toBe(0);
-      expect(state().pages['/p/a']).toMatchObject({ f: [] });
-      expect(ingest.removedItems).toEqual([]);
+      expect(record.items.map((i) => i.key)).toEqual([SECTION]);
+      expect(state().pages['/p/a']).not.toHaveProperty('k');
     });
 
     it('with too little text, but sent before, stays until a later day agrees, then is removed and left out of the next run', async () => {
       serve('/p/a');
       await run();
-      expect(ingest.items.size).toBe(1);
+      expect(thing('/p/a')).toBeDefined();
 
-      site.set('/sitemap.xml', sitemap(['/p/a', '2026-05-05']));
+      listed(['/p/a', '2026-05-05']);
       serve('/p/a', '<p>short</p>');
       await run();
-      expect(ingest.removedItems).toEqual([]);
-      expect(ingest.items.size).toBe(1);
+      expect(thing('/p/a')).toBeDefined();
       expect(state().pages['/p/a']).toMatchObject({
         b: 1,
         a: today(),
@@ -378,9 +513,8 @@ describe('WebsiteConnector', () => {
 
       later(DAY);
       await run();
-      expect(ingest.removedItems).toEqual(['/p/a']);
-      expect(ingest.items.size).toBe(0);
-      expect(state().pages['/p/a']).toMatchObject({ f: [], k: false, b: 0 });
+      expect(thing('/p/a')).toBeUndefined();
+      expect(state().pages['/p/a']).not.toHaveProperty('k');
 
       site.asked = [];
       later(DAY);
@@ -391,33 +525,35 @@ describe('WebsiteConnector', () => {
     it('with its content gone, but sent before, stays until a later day agrees', async () => {
       serve('/p/a');
       await run();
-      site.set('/sitemap.xml', sitemap(['/p/a', '2026-05-05']));
+      listed(['/p/a', '2026-05-05']);
       site.set('/p/a', '<html><body><p>no main</p></body></html>');
       await run();
-      expect(ingest.removedItems).toEqual([]);
+      expect(thing('/p/a')).toBeDefined();
       expect(state().pages['/p/a']).toMatchObject({ b: 1, k: true });
 
       later(DAY);
       await run();
-      expect(ingest.removedItems).toEqual(['/p/a']);
+      expect(thing('/p/a')).toBeUndefined();
     });
 
-    it('five wrong-looking pages in a row stop the run', async () => {
+    it('five wrong-looking pages in a row stop the run, told as the source down', async () => {
       const paths = Array.from({ length: 8 }, (_, i) => `/p/${i}`);
-      site.set('/sitemap.xml', sitemap(...paths));
+      listed(...paths);
       for (const p of paths) serve(p);
       await run();
 
-      site.set(
-        '/sitemap.xml',
-        sitemap(...paths.map((p) => [p, '2'] as [string, string])),
-      );
+      listed(...paths.map((p) => [p, '2'] as [string, string]));
       for (const p of paths)
         site.set(p, '<html><body><p>no main</p></body></html>');
       site.asked = [];
-      await run();
+      const record = await run();
+
       expect(pagesAsked()).toHaveLength(5);
-      expect(ingest.items.size).toBe(8);
+      expect(keys()).toHaveLength(9);
+      expect(record.status).toBe('partial');
+      expect(record.fails).toEqual([
+        expect.objectContaining({ scope: '', kind: 'down' }),
+      ]);
       expect(warn).toHaveBeenCalledWith(
         expect.stringContaining('5 pages looked wrong'),
       );
@@ -426,26 +562,27 @@ describe('WebsiteConnector', () => {
     it('is a failed page when the site answers as another page', async () => {
       serve('/p/a');
       await run();
-      site.set('/sitemap.xml', sitemap(['/p/a', '2']));
+      listed(['/p/a', '2']);
       site.set('/p/a', { status: 302, headers: { location: '/login' } });
       serve('/login', '<p>Please sign in, with a long enough message.</p>');
-      await run();
+      const record = await run();
 
-      expect(ingest.removedItems).toEqual([]);
-      expect(ingest.items.get('/p/a')?.raw).toMatchObject({ body: `${TEXT}` });
+      expect(thing('/p/a')).toBeDefined();
+      expect(sentOf(record, '/p/a')).toBeUndefined();
       expect(state().pages['/p/a']).toMatchObject({ a: today() });
     });
 
     it('is read when the site adds or drops a trailing slash', async () => {
-      site.set('/sitemap.xml', sitemap('/p/a/'));
+      listed('/p/a/');
       site.set('/p/a/', { status: 301, headers: { location: '/p/a' } });
       serve('/p/a');
       await run();
-      expect(ingest.items.has('/p/a/')).toBe(true);
+      expect(thing('/p/a/')).toBeDefined();
     });
 
     it('is a failed page when it can not be parsed in time', async () => {
-      site.set('/sitemap.xml', sitemap('/p/a', '/p/b'));
+      open({ ...files, skipFiles: '^(a+)+$' });
+      listed('/p/a', '/p/b');
       serve('/p/a', `<p>${TEXT}</p><a href="/d/x.pdf">${'a'.repeat(40)}!</a>`);
       serve('/p/b');
       // the section's skipFiles pattern never ends on that link text
@@ -456,164 +593,200 @@ describe('WebsiteConnector', () => {
         cut = true;
         return real(300);
       });
-      await run({ sections: [{ ...withFiles, skipFiles: '^(a+)+$' }] });
+      await run();
 
-      expect([...ingest.items.keys()]).toEqual(['/p/b']);
+      expect(keys()).toEqual([k('/p/b'), SECTION]);
       expect(state().pages['/p/a']).toMatchObject({ a: today(), d: 0 });
+    });
+
+    it('is a failed page when the hub refuses it, and the run goes on', async () => {
+      listed('/p/a', '/p/b');
+      serve('/p/a');
+      serve('/p/b');
+      const port = hub.port.bind(hub);
+      vi.spyOn(hub, 'port').mockImplementation((token) => {
+        const real = port(token);
+        const upsert = real.upsert.bind(real);
+        real.upsert = async (items) => {
+          if (items.some((i) => i.key === k('/p/a')))
+            throw new HubRefusedError('INVALID_ITEM', 'bad');
+          return upsert(items);
+        };
+        return real;
+      });
+      await run();
+
+      expect(keys()).toEqual([k('/p/b'), SECTION]);
+      expect(state().pages['/p/a']).toMatchObject({ a: today() });
     });
   });
 
   describe('documents', () => {
-    const doc = (path: string, text = 'file') =>
-      `<a href="${path}">${text}</a>`;
     beforeEach(() => {
-      site.set('/sitemap.xml', sitemap('/p/a'));
+      open(files);
+      listed('/p/a');
       site.set('/d/one.pdf', 'ONE');
       site.set('/d/two.docx', 'TWO');
     });
+    const bytes = (path: string) => hub.bytes('a', k(path))?.toString();
 
-    it('are the same-origin .pdf and .docx links, with their content, once each', async () => {
+    it('are the same-origin .pdf and .docx links, with their content, once each, under their page', async () => {
       serve(
         '/p/a',
         `<p>${TEXT}</p>${doc('/d/one.pdf')}${doc('/d/one.pdf#again')}${doc('/d/two.DOCX')}
          ${doc('/d/three.zip')}${doc('https://elsewhere.example.org/x.pdf')}${doc('/d/Report%20One.pdf')}`,
       );
-      await run({ sections: [withFiles] });
+      site.set('/d/Report%20One.pdf', 'REPORT');
+      site.set('/d/two.DOCX', 'TWO');
+      const record = await run();
 
-      expect([...ingest.files.keys()].sort()).toEqual([
-        '/d/Report%20One.pdf',
-        '/d/one.pdf',
-        '/d/two.DOCX',
+      expect(keys().filter((key) => key.includes('/d/'))).toEqual([
+        k('/d/Report%20One.pdf'),
+        k('/d/one.pdf'),
+        k('/d/two.DOCX'),
       ]);
-      expect(ingest.files.get('/d/one.pdf')).toMatchObject({
-        course: 'courses',
-        item: '/p/a',
-        name: 'one.pdf',
+      expect(sentOf(record, '/d/one.pdf')).toMatchObject({
+        parent: k('/p/a'),
+        type: 'file',
+        title: 'one.pdf',
         url: `${SITE}/d/one.pdf`,
         mime: 'application/pdf',
       });
-      expect(ingest.files.get('/d/Report%20One.pdf')?.name).toBe(
+      expect(sentOf(record, '/d/Report%20One.pdf')?.title).toBe(
         'Report One.pdf',
       );
-      expect(ingest.files.get('/d/two.DOCX')?.mime).toContain(
-        'wordprocessingml',
-      );
-      expect(ingest.contents.get('/d/one.pdf')).toBe('ONE');
+      expect(sentOf(record, '/d/two.DOCX')?.mime).toContain('wordprocessingml');
+      expect(bytes('/d/one.pdf')).toBe('ONE');
+      expect(record.blobs).toHaveLength(3);
+      expect(site.asked.filter((p) => p === '/d/one.pdf')).toHaveLength(1);
       expect(site.elsewhere).toEqual([]);
-      expect(state().pages['/p/a']).toMatchObject({
-        f: expect.arrayContaining(['/d/one.pdf']),
+    });
+
+    it('are named by the address and the date the site gives them, so they are read once', async () => {
+      serve('/p/a', `<p>${TEXT}</p>${doc('/d/one.pdf')}`);
+      site.set('/d/one.pdf', {
+        body: 'ONE',
+        headers: { 'last-modified': 'Thu, 01 Jan 2026 10:00:00 GMT' },
       });
+      const first = await run();
+      expect(sentOf(first, '/d/one.pdf')).toMatchObject({
+        contentId: `${SITE}/d/one.pdf@2026-01-01T10:00:00.000Z`,
+        updatedAt: new Date('2026-01-01T10:00:00Z'),
+      });
+
+      // the page is read again, the document is not
+      listed(['/p/a', '2']);
+      const second = await run();
+      expect(second.blobs).toEqual([]);
+      expect(site.asked.filter((p) => p === '/d/one.pdf')).toHaveLength(1);
+      expect(bytes('/d/one.pdf')).toBe('ONE');
     });
 
     it('are left alone unless the section reads files', async () => {
+      open();
       serve('/p/a', `<p>${TEXT}</p>${doc('/d/one.pdf')}`);
       await run();
-      expect(ingest.files.size).toBe(0);
+      expect(keys().filter((key) => key.includes('/d/'))).toEqual([]);
     });
 
-    it('are dated as the page is', async () => {
-      site.set('/sitemap.xml', sitemap(['/p/a', '2026-01-01']));
+    it('are dated as the page is, when the site gives no date', async () => {
+      listed(['/p/a', '2026-01-01']);
       serve('/p/a', `<p>${TEXT}</p>${doc('/d/one.pdf')}`);
-      await run({ sections: [withFiles] });
-      expect(ingest.files.get('/d/one.pdf')?.updatedAt).toEqual(
+      const record = await run();
+      expect(sentOf(record, '/d/one.pdf')?.updatedAt).toEqual(
         new Date('2026-01-01'),
       );
     });
 
     it('skip those skipFiles names, by pathname or by link text', async () => {
+      open({ ...files, skipFiles: 'exam|secret' });
       serve(
         '/p/a',
         `<p>${TEXT}</p>${doc('/d/one.pdf', 'Exam')}${doc('/d/SECRET.pdf')}${doc('/d/two.docx', 'Notes')}`,
       );
-      await run({ sections: [{ ...withFiles, skipFiles: 'exam|secret' }] });
-      expect([...ingest.files.keys()]).toEqual(['/d/two.docx']);
+      await run();
+      expect(keys().filter((key) => key.includes('/d/'))).toEqual([
+        k('/d/two.docx'),
+      ]);
     });
 
     it('make a page of their own with no text to read', async () => {
       serve('/p/a', doc('/d/one.pdf'));
-      await run({ sections: [withFiles] });
-      expect(ingest.items.has('/p/a')).toBe(true);
+      await run();
+      expect(thing('/p/a')).toBeDefined();
     });
 
-    it('are not fetched when the hub has them, and still sent', async () => {
-      ingest.wantsContent = false;
+    it('are sent without being fetched when the hub has them', async () => {
       serve('/p/a', `<p>${TEXT}</p>${doc('/d/one.pdf')}`);
-      await run({ sections: [withFiles] });
+      await run();
+      // another section of the site, with the same page
+      open({ ...files, name: 'More', sitemap: '/more.xml' });
+      site.set('/more.xml', sitemap('/p/a'));
+      site.asked = [];
+      const record = await run();
 
-      expect(ingest.files.size).toBe(1);
+      expect(record.blobs).toEqual([]);
       expect(site.asked).not.toContain('/d/one.pdf');
+      expect(thing('/d/one.pdf')?.hash).toBeDefined();
     });
 
-    it('stay with the page that holds them', async () => {
-      site.set('/sitemap.xml', sitemap('/p/a', '/p/b'));
+    it('a document two pages link is one thing, under the first page that read it', async () => {
+      listed('/p/a', '/p/b');
       serve('/p/a', `<p>${TEXT}</p>${doc('/d/one.pdf')}`);
       serve(
         '/p/b',
         `<p>${TEXT} again</p>${doc('/d/one.pdf')}${doc('/d/two.docx')}`,
       );
-      await run({ sections: [withFiles] });
+      const record = await run();
 
-      expect(ingest.files.get('/d/one.pdf')?.item).toBe('/p/a');
-      expect(ingest.files.get('/d/two.docx')?.item).toBe('/p/b');
-      expect(state().pages['/p/b']).toMatchObject({ f: ['/d/two.docx'] });
+      expect(record.items.filter((i) => i.key === k('/d/one.pdf'))).toEqual([
+        expect.objectContaining({ parent: k('/p/a') }),
+      ]);
+      expect(thing('/d/one.pdf')?.parent).toBe(k('/p/a'));
+      expect(thing('/d/two.docx')?.parent).toBe(k('/p/b'));
+      expect(
+        hub.view('a').filter((t) => t.key === k('/d/one.pdf')),
+      ).toHaveLength(1);
+      expect(site.asked.filter((p) => p === '/d/one.pdf')).toHaveLength(1);
     });
 
-    it('are removed when the page no longer links them, unless another holds them', async () => {
-      site.set('/sitemap.xml', sitemap(['/p/a', '1']));
+    it('are closed when the page no longer links them', async () => {
+      listed(['/p/a', '1']);
       serve('/p/a', `<p>${TEXT}</p>${doc('/d/one.pdf')}${doc('/d/two.docx')}`);
-      await run({ sections: [withFiles] });
+      await run();
+      expect(keys().filter((key) => key.includes('/d/'))).toHaveLength(2);
 
-      site.set('/sitemap.xml', sitemap(['/p/a', '2']));
+      listed(['/p/a', '2']);
       serve('/p/a', `<p>${TEXT}</p>${doc('/d/two.docx')}`);
-      await run({ sections: [withFiles] });
-      expect(ingest.removedFiles).toEqual(['/d/one.pdf']);
-      expect([...ingest.files.keys()]).toEqual(['/d/two.docx']);
+      await run();
+      expect(keys().filter((key) => key.includes('/d/'))).toEqual([
+        k('/d/two.docx'),
+      ]);
     });
 
-    it('go with their page when it is gone, unless another page links them', async () => {
-      site.set('/sitemap.xml', sitemap('/p/a', '/p/b', '/p/c'));
+    it('go with their page when it goes, and come back with the page that still links them when it is read', async () => {
+      listed('/p/a', '/p/b', '/p/c');
       serve('/p/a', `<p>${TEXT}</p>${doc('/d/one.pdf')}`);
       serve('/p/b', `<p>${TEXT}</p>${doc('/d/two.docx')}`);
       serve('/p/c', `<p>${TEXT}</p>${doc('/d/two.docx')}${doc('/d/one.pdf')}`);
-      await run({ sections: [withFiles] });
-      expect(state().pages['/p/c']).toMatchObject({
-        f: [],
-        l: ['/d/two.docx', '/d/one.pdf'],
-      });
+      await run();
+      expect(thing('/d/two.docx')?.parent).toBe(k('/p/b'));
 
-      // /p/b goes: /p/c takes two.docx over, and it is not removed
-      site.set('/sitemap.xml', sitemap('/p/a', '/p/c'));
-      await run({ sections: [withFiles] });
-      expect(ingest.removedItems).toEqual(['/p/b']);
-      expect(ingest.removedFiles).toEqual([]);
-      expect(ingest.files.get('/d/two.docx')?.item).toBe('/p/c');
-      expect(state().pages['/p/c']).toMatchObject({ f: ['/d/two.docx'] });
+      // /p/b goes, and its document with it
+      listed('/p/a', '/p/c');
+      await run();
+      expect(thing('/p/b')).toBeUndefined();
+      expect(thing('/d/two.docx')).toBeUndefined();
+      expect(thing('/d/one.pdf')?.parent).toBe(k('/p/a'));
 
-      // with no page linking it, it goes
-      site.set('/sitemap.xml', sitemap('/p/a'));
-      await run({ sections: [withFiles] });
-      expect(ingest.removedFiles).toEqual(['/d/two.docx']);
-    });
-
-    it('go to the page that still links them when their holder stops', async () => {
-      site.set('/sitemap.xml', sitemap(['/p/a', '1'], ['/p/b', '1']));
-      serve('/p/a', `<p>${TEXT}</p>${doc('/d/one.pdf')}`);
-      serve('/p/b', `<p>${TEXT} too</p>${doc('/d/one.pdf')}`);
-      await run({ sections: [withFiles] });
-
-      site.set('/sitemap.xml', sitemap(['/p/a', '2'], ['/p/b', '1']));
-      serve('/p/a', `<p>${TEXT}</p>`);
-      await run({ sections: [withFiles] });
-      expect(ingest.removedFiles).toEqual([]);
-      expect(state().pages['/p/b']).toMatchObject({ m: null, d: 0 });
-
-      await run({ sections: [withFiles] });
-      expect(ingest.files.get('/d/one.pdf')?.item).toBe('/p/b');
-      expect(ingest.removedFiles).toEqual([]);
+      // /p/c is read again, and takes it over
+      listed('/p/a', ['/p/c', 'again']);
+      await run();
+      expect(thing('/d/two.docx')?.parent).toBe(k('/p/c'));
+      expect(bytes('/d/two.docx')).toBe('TWO');
     });
 
     it('are refused when the site answers with a page, and not stored', async () => {
-      site.set('/sitemap.xml', sitemap('/p/a'));
       serve(
         '/p/a',
         `<p>${TEXT}</p>${doc('/d/one.pdf')}${doc('/d/two.docx')}${doc('/d/three.pdf')}`,
@@ -625,80 +798,93 @@ describe('WebsiteConnector', () => {
       site.set('/d/two.docx', { status: 302, headers: { location: '/login' } });
       site.set('/login', 'sign in');
       site.set('/d/three.pdf', 'THREE');
-      await run({ sections: [withFiles] });
+      const record = await run();
 
-      expect([...ingest.contents.keys()]).toEqual(['/d/three.pdf']);
-      expect(warn).toHaveBeenCalledTimes(2);
+      expect(keys().filter((key) => key.includes('/d/'))).toEqual([
+        k('/d/three.pdf'),
+      ]);
+      expect(record.fails.map((f) => [f.scope, f.kind])).toEqual([
+        [k('/d/one.pdf'), 'not_found'],
+        [k('/d/two.docx'), 'not_found'],
+      ]);
       expect(state().pages['/p/a']).toMatchObject({ d: today() });
     });
 
-    it('cut off partway leave the page read, and the run going', async () => {
-      site.set('/sitemap.xml', sitemap('/p/a', '/p/b'));
+    it('cut off partway leave the run going, and the page for another day', async () => {
+      listed('/p/a', '/p/b');
       serve('/p/a', `<p>${TEXT}</p>${doc('/d/one.pdf')}`);
       serve('/p/b');
       site.set('/d/one.pdf', { body: 'ON', end: 'cut' });
-      await run({ sections: [withFiles] });
+      const record = await run();
 
-      expect(warn).toHaveBeenCalledOnce();
-      expect(ingest.contents.size).toBe(0);
-      expect(state().pages['/p/a']).toMatchObject({ d: today() });
-      expect(ingest.items.has('/p/b')).toBe(true);
+      expect(record.fails).toEqual([
+        expect.objectContaining({ scope: k('/p/a'), kind: 'down' }),
+      ]);
+      expect(record.blobs).toEqual([]);
+      expect(state().pages['/p/a']).toMatchObject({ a: today(), k: true });
+      expect(thing('/p/b')).toBeDefined();
     });
 
     it('have their names without control characters', async () => {
-      site.set('/sitemap.xml', sitemap('/p/a'));
       serve(
         '/p/a',
         `<p>${TEXT}</p>${doc('/d/a%00b%0A.pdf')}${doc('/d/x.pdf')}`,
       );
       site.set('/d/a%00b%0A.pdf', 'A');
       site.set('/d/x.pdf', 'X');
-      await run({ sections: [withFiles] });
-      expect(ingest.files.get('/d/a%00b%0A.pdf')?.name).toBe('ab.pdf');
+      const record = await run();
+      expect(sentOf(record, '/d/a%00b%0A.pdf')?.title).toBe('ab.pdf');
     });
 
-    it('that fail to download or are too large leave the page read', async () => {
-      site.set('/d/one.pdf', 500);
-      ingest.tooLarge.add('/d/two.docx');
-      serve('/p/a', `<p>${TEXT}</p>${doc('/d/one.pdf')}${doc('/d/two.docx')}`);
-      await run({ sections: [withFiles] });
+    it('too large for the hub are shown, not given', async () => {
+      hub = new FakeHub({ maxContentBytes: 2 })
+        .connector('website', { topType: 'course' })
+        .user('a')
+        .group('ftn', ['a']);
+      open(files);
+      serve('/p/a', `<p>${TEXT}</p>${doc('/d/one.pdf')}`);
+      const record = await run();
 
+      expect(thing('/d/one.pdf')).toMatchObject({ contentId: undefined });
+      expect(record.blobs).toEqual([]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('too large'));
       expect(state().pages['/p/a']).toMatchObject({ d: today() });
-      expect(ingest.files.size).toBe(2);
-      expect(warn).toHaveBeenCalledTimes(2);
     });
 
     it('that run out of budget leave the page unread for the next run', async () => {
       serve('/p/a', `<p>${TEXT}</p>${doc('/d/one.pdf')}`);
-      // robots, sitemap, the page: none left for the document
-      await run({ sections: [withFiles], env: { WEBSITE_MAX_REQUESTS: '3' } });
+      // robots, sitemap, the page and the document's head: none for its bytes
+      const first = await run({ maxRequests: 4 });
+      expect(first.status).toBe('partial');
       expect(state().pages['/p/a']).toBeUndefined();
 
-      await run({ sections: [withFiles] });
-      expect(ingest.contents.get('/d/one.pdf')).toBe('ONE');
+      // the hub frees the lease of a run that ends; the fake's runs out
+      hub.advance(11 * 60_000);
+      await run();
+      expect(bytes('/d/one.pdf')).toBe('ONE');
       expect(state().pages['/p/a']).toBeDefined();
     });
 
     it('that robots.txt disallows are left alone', async () => {
       site.set('/robots.txt', 'User-agent: *\nDisallow: /d/');
       serve('/p/a', `<p>${TEXT}</p>${doc('/d/one.pdf')}`);
-      await run({ sections: [withFiles] });
-      expect(ingest.files.size).toBe(0);
+      await run();
+      expect(keys().filter((key) => key.includes('/d/'))).toEqual([]);
     });
   });
 
   describe('what the site answers', () => {
     it('removes a page it answers 404 or 410 to, once a later day agrees', async () => {
-      site.set('/sitemap.xml', sitemap('/p/a', '/p/b'));
+      listed('/p/a', '/p/b');
       serve('/p/a');
       serve('/p/b');
       await run();
 
-      site.set('/sitemap.xml', sitemap(['/p/a', '2'], ['/p/b', '2']));
+      listed(['/p/a', '2'], ['/p/b', '2']);
       site.set('/p/a', 404);
       site.set('/p/b', 410);
       await run();
-      expect(ingest.removedItems).toEqual([]);
+      expect(keys()).toHaveLength(3);
       expect(state().pages['/p/a']).toMatchObject({ b: 1, k: true });
 
       // not asked again the same day
@@ -708,7 +894,7 @@ describe('WebsiteConnector', () => {
 
       later(DAY);
       await run();
-      expect(ingest.removedItems.sort()).toEqual(['/p/a', '/p/b']);
+      expect(keys()).toEqual([SECTION]);
       expect(state().pages).toEqual({});
     });
 
@@ -717,37 +903,41 @@ describe('WebsiteConnector', () => {
         { length: 12 },
         (_, i) => `/p/${String(i).padStart(2, '0')}`,
       );
-      site.set('/sitemap.xml', sitemap(...paths));
+      listed(...paths);
       for (const p of paths) serve(p);
       await run();
 
-      site.set(
-        '/sitemap.xml',
-        sitemap(...paths.map((p) => [p, '2'] as [string, string])),
-      );
+      listed(...paths.map((p) => [p, '2'] as [string, string]));
       for (const p of paths) site.set(p, 404);
       later(DAY);
       await run();
       site.asked = [];
       later(DAY);
-      await run();
+      const record = await run();
+
       expect(pagesAsked()).toHaveLength(10);
-      expect(ingest.removedItems).toEqual([]);
-      expect(ingest.items.size).toBe(12);
+      expect(keys()).toHaveLength(13);
+      expect(record.status).toBe('partial');
     });
 
-    it('stops the run on 429 or 503, state saved', async () => {
+    it('stops the run on 429 or 503, state saved, access kept', async () => {
       for (const status of [429, 503]) {
-        ingest = new RecordingIngest();
+        open();
         site.asked = [];
-        site.set('/sitemap.xml', sitemap('/p/a', '/p/b', '/p/c'));
+        listed('/p/a', '/p/b', '/p/c');
         serve('/p/a');
         site.set('/p/b', status);
         serve('/p/c');
-        await run();
+        const record = await run();
 
         expect(pagesAsked()).toEqual(['/p/a', '/p/b']);
         expect(Object.keys(state().pages)).toEqual(['/p/a']);
+        expect(record.status).toBe('partial');
+        expect(record.fails[0]).toMatchObject({
+          scope: '',
+          kind: status === 429 ? 'rate_limited' : 'down',
+        });
+        expect(thing('/p/a')).toBeDefined();
       }
     });
 
@@ -756,7 +946,7 @@ describe('WebsiteConnector', () => {
         { length: 25 },
         (_, i) => `/p/${String(i).padStart(2, '0')}`,
       );
-      site.set('/sitemap.xml', sitemap(...paths));
+      listed(...paths);
       for (const p of paths) site.set(p, 500);
       serve('/p/00');
       await run();
@@ -771,7 +961,7 @@ describe('WebsiteConnector', () => {
     });
 
     it('asks a failed page again another day, after every other page', async () => {
-      site.set('/sitemap.xml', sitemap('/p/a', '/p/b', '/p/c'));
+      listed('/p/a', '/p/b', '/p/c');
       site.set('/p/a', 500);
       serve('/p/b');
       serve('/p/c');
@@ -779,24 +969,24 @@ describe('WebsiteConnector', () => {
       expect(pagesAsked()).toEqual(['/p/a', '/p/b', '/p/c']);
 
       // all due again by revisit; the one that failed comes last
-      ingest.saved = {
+      open({ revisitDays: 1 }, {
         v: 1,
         pages: {
           ...state().pages,
           '/p/b': { ...state().pages['/p/b'], d: 1 },
           '/p/c': { ...state().pages['/p/c'], d: 2 },
         },
-      };
+      } as unknown as Json);
       site.asked = [];
       later(DAY);
       serve('/p/a');
-      await run({ sections: [{ ...SECTION, revisitDays: 1 }] });
+      await run();
       expect(pagesAsked()).toEqual(['/p/b', '/p/c', '/p/a']);
       expect(state().pages['/p/a']).not.toHaveProperty('a');
     });
 
     it('treats a redirect to another origin, or to another page, as a failure, and follows one on the site', async () => {
-      site.set('/sitemap.xml', sitemap('/p/a', '/p/b', '/p/c'));
+      listed('/p/a', '/p/b', '/p/c');
       site.set('/p/a', {
         status: 302,
         headers: { location: 'https://elsewhere.example.org/p/x' },
@@ -808,32 +998,42 @@ describe('WebsiteConnector', () => {
       await run();
 
       expect(site.elsewhere).toEqual([]);
-      expect([...ingest.items.keys()]).toEqual(['/p/b']);
+      expect(keys()).toEqual([k('/p/b'), SECTION]);
       expect(state().pages['/p/a']).toMatchObject({ d: 0, a: today() });
       expect(state().pages['/p/c']).toMatchObject({ d: 0, a: today() });
     });
 
     it('counts a redirect’s hop against the budget', async () => {
-      site.set('/sitemap.xml', sitemap('/p/b'));
+      listed('/p/b');
       site.set('/p/b', { status: 301, headers: { location: '/p/c' } });
       serve('/p/c');
-      await run({ env: { WEBSITE_MAX_REQUESTS: '3' } });
-      expect(ingest.items.size).toBe(0);
+      await run({ maxRequests: 3 });
+      expect(keys()).toEqual([SECTION]);
+    });
+
+    it('does not take a sitemap bigger than 16 MiB, and fails the run as the source down', async () => {
+      site.set('/sitemap.xml', 'x'.repeat(16 * 1024 * 1024 + 10));
+      const record = await run();
+      expect(keys()).toEqual([SECTION]);
+      expect(record.fails).toEqual([
+        expect.objectContaining({ scope: '', kind: 'down' }),
+      ]);
+      expect(warn).toHaveBeenCalled();
     });
   });
 
   describe('removals', () => {
     const paths = ['/p/a', '/p/b', '/p/c', '/p/d'];
     beforeEach(async () => {
-      site.set('/sitemap.xml', sitemap(...paths));
+      listed(...paths);
       for (const p of paths) serve(p);
       await run();
     });
 
     it('take a page the sitemap no longer lists', async () => {
-      site.set('/sitemap.xml', sitemap('/p/a', '/p/b', '/p/c'));
+      listed('/p/a', '/p/b', '/p/c');
       await run();
-      expect(ingest.removedItems).toEqual(['/p/d']);
+      expect(thing('/p/d')).toBeUndefined();
       expect(Object.keys(state().pages).sort()).toEqual([
         '/p/a',
         '/p/b',
@@ -841,119 +1041,85 @@ describe('WebsiteConnector', () => {
       ]);
     });
 
-    it('take the pages a changed include no longer takes', async () => {
-      await run({ sections: [{ ...SECTION, exclude: '/[cd]$' }] });
-      expect(ingest.removedItems.sort()).toEqual(['/p/c', '/p/d']);
+    it('forget the pages a changed exclude no longer takes', async () => {
+      open({ exclude: '/[cd]$' }, hub.connection(id).state);
+      await run();
+      expect(Object.keys(state().pages).sort()).toEqual(['/p/a', '/p/b']);
     });
 
     it('are held back when the sitemap lists fewer than half of what is kept', async () => {
-      site.set('/sitemap.xml', sitemap('/p/a'));
+      listed('/p/a');
       await run();
-      expect(ingest.removedItems).toEqual([]);
+      expect(keys()).toHaveLength(5);
       expect(Object.keys(state().pages)).toHaveLength(4);
       expect(warn).toHaveBeenCalled();
 
-      site.set('/sitemap.xml', sitemap('/p/a', '/p/b'));
+      listed('/p/a', '/p/b');
       await run();
-      expect(ingest.removedItems.sort()).toEqual(['/p/c', '/p/d']);
+      expect(keys()).toEqual([k('/p/a'), k('/p/b'), SECTION]);
     });
 
     it('are none for a sitemap that fails, and the section waits', async () => {
       site.set('/sitemap.xml', 500);
-      await run();
-      expect(ingest.removedItems).toEqual([]);
-      expect(warn).toHaveBeenCalled();
+      const record = await run();
+      expect(keys()).toHaveLength(5);
+      expect(record.fails).toEqual([
+        expect.objectContaining({ scope: '', kind: 'down' }),
+      ]);
       expect(Object.keys(state().pages)).toHaveLength(4);
     });
-
-    it('leave the other sections going when one sitemap fails', async () => {
-      site.set('/sitemap.xml', 500);
-      site.set('/news.xml', sitemap('/p/n'));
-      serve('/p/n');
-      await run({
-        sections: [SECTION, { id: 'news', name: 'News', sitemap: '/news.xml' }],
-      });
-      expect(ingest.items.get('/p/n')?.course).toBe('news');
-    });
-
-    it('count only the pages of their own section', async () => {
-      site.set('/news.xml', sitemap('/p/n'));
-      serve('/p/n');
-      const news = { id: 'news', name: 'News', sitemap: '/news.xml' };
-      await run({ sections: [SECTION, news] });
-      expect(ingest.removedItems).toEqual([]);
-      expect(Object.keys(state().pages)).toHaveLength(5);
-    });
   });
 
-  describe('one bad page', () => {
-    it.each([
-      ['an invalid record', new InvalidRecordError(['bad'])],
-      ['an unknown reference', new UnknownReferenceError('/x')],
-      ['a range error', new RangeError('too big')],
-    ])('never ends the run: %s is a failed page', async (_, error) => {
-      site.set('/sitemap.xml', sitemap('/p/a', '/p/b'));
+  describe('completing the section', () => {
+    it('says the list is whole once a run sent every page the sitemap lists, and not before', async () => {
+      listed('/p/a', '/p/b');
       serve('/p/a');
       serve('/p/b');
-      const original = ingest.item.bind(ingest);
-      ingest.item = async (record) => {
-        if (record.externalId === '/p/a') throw error;
-        return original(record);
-      };
-      await run();
+      const partly = await run({ maxRequests: 3 });
+      expect(partly.completes).toEqual([]);
 
-      expect([...ingest.items.keys()]).toEqual(['/p/b']);
-      expect(state().pages['/p/a']).toMatchObject({ a: today(), k: false });
+      open();
+      const whole = await run();
+      expect(whole.completes).toEqual([SECTION]);
+
+      // nothing was due: the pages are not sent, the rest is as it was
+      const none = await run();
+      expect(none.completes).toEqual([]);
+      expect(keys()).toHaveLength(3);
     });
 
-    it('is no failure for the hub to refuse a NUL: a page with none sent is read, one with the six characters is kept', async () => {
-      site.set('/sitemap.xml', sitemap('/p/a', '/p/b'));
-      serve('/p/a', `<p>${TEXT} \\u0000 written out</p>`);
-      serve('/p/b', `<p>${TEXT} &#0; and a real one</p>`);
-      await run();
-      expect(ingest.items.has('/p/a')).toBe(true);
-      expect(ingest.items.has('/p/b')).toBe(true);
+    it('is not held back by a page robots.txt disallows or one with nothing to keep', async () => {
+      site.set('/robots.txt', 'User-agent: *\nDisallow: /p/private/');
+      listed('/p/a', '/p/private/b', '/p/short');
+      serve('/p/a');
+      serve('/p/private/b');
+      serve('/p/short', 'x');
+      const first = await run();
+      expect(first.completes).toEqual([SECTION]);
+      expect(keys()).toEqual([k('/p/a'), SECTION]);
+
+      // the page never kept is known not to be: a later run that sends the
+      // one that changed is still whole
+      listed(['/p/a', '2027-01-01'], '/p/private/b', '/p/short');
+      site.asked = [];
+      const again = await run();
+      expect(pagesAsked()).toEqual(['/p/a']);
+      expect(again.completes).toEqual([SECTION]);
     });
 
-    it('has a title without control characters, and a lastmod with some is none', async () => {
-      site.set(
-        '/sitemap.xml',
-        '<urlset><url><loc>https://faculty.example.edu/p/a</loc><lastmod>2026-01-01&#1;</lastmod></url></urlset>',
-      );
-      serve('/p/a', TEXT, 'A\u0001title');
+    it('closes a page that was forgotten and then dropped by the sitemap', async () => {
+      listed('/p/a', '/p/b');
+      serve('/p/a');
+      serve('/p/b');
       await run();
-      expect(ingest.items.get('/p/a')).toMatchObject({ title: 'A title' });
-      expect(ingest.items.get('/p/a')?.publishedAt).toBeUndefined();
-      expect(state().pages['/p/a']).toMatchObject({ m: null });
+      expect(keys()).toContain(k('/p/b'));
+
+      // its state is gone with the page: nothing says it was ever sent
+      state().pages = {};
+      listed('/p/a');
+      const second = await run();
+      expect(second.completes).toEqual([SECTION]);
+      expect(keys()).toEqual([k('/p/a'), SECTION]);
     });
-  });
-
-  it('gives a path two sections match to the first configured', async () => {
-    site.set('/news.xml', sitemap('/p/a', '/p/n'));
-    site.set('/sitemap.xml', sitemap('/p/a'));
-    serve('/p/a');
-    serve('/p/n');
-    const news = { id: 'news', name: 'News', sitemap: '/news.xml' };
-    await run({ sections: [SECTION, news] });
-
-    expect(ingest.items.get('/p/a')?.course).toBe('courses');
-    expect(ingest.items.get('/p/n')?.course).toBe('news');
-    expect(site.asked.filter((p) => p === '/p/a')).toHaveLength(1);
-  });
-
-  it('counts a state of a shape it does not know as none', async () => {
-    site.set('/sitemap.xml', sitemap('/p/a'));
-    serve('/p/a');
-    ingest.saved = { v: 2, pages: 'nope' };
-    await run();
-    expect(ingest.items.has('/p/a')).toBe(true);
-    expect(state()).toMatchObject({ v: 1 });
-  });
-
-  it('does not take a sitemap bigger than 16 MiB', async () => {
-    site.set('/sitemap.xml', 'x'.repeat(16 * 1024 * 1024 + 10));
-    await run();
-    expect(ingest.items.size).toBe(0);
-    expect(warn).toHaveBeenCalled();
   });
 });

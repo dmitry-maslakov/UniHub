@@ -1,18 +1,14 @@
-import { PluginName, PortalId, type ContentHash } from '@app/kernel';
+import { PluginName, type ContentHash } from '@app/kernel';
 import { FakeBus } from '../../../test/fake-bus.js';
 import { sha256 } from '../../../test/sha256.js';
-import { ViewingAccountsQuery } from '../../accounts/contracts.js';
 import {
-  ListCoursesQuery,
-  ListVisibleContentQuery,
-  ListVisibleItemsQuery,
-  type Viewers,
-  type VisibleContentDto,
-  type VisibleItemDto,
+  ListFindingsQuery,
+  VisibleHashesQuery,
+  type FindingDto,
 } from '../../catalog/contracts.js';
-import { ReadScopeQuery } from '../../identity/contracts.js';
 import {
   ListContainedQuery,
+  ListContainersQuery,
   SearchTextsQuery,
   type ContainedMember,
   type RecordMatch,
@@ -20,198 +16,185 @@ import {
 } from '../../processing/contracts.js';
 import { CourseSearch } from './course-search.js';
 import { NotReadableError } from './errors.js';
+import type { Readable } from './readable.js';
+import { AccessScope, type AccessScopes } from './scope.js';
 import { searchRequest } from './search-request.js';
+import { VisibleHashCache, VisibleHashes } from './visible-hashes.js';
 
 const processor = PluginName.parse('office-text');
 const slides = sha256('%PDF slides');
 const notes = sha256('notes');
-const secret = sha256('%PDF exam answers');
 const labs = sha256('labs.zip');
 const code = sha256('int main;');
-// empty shows no file with content; each is one portal course, <slug>-pc
-const portal = PortalId.parse('canvas');
-const courses = ['os', 'net', 'exam', 'empty'].map((slug) => ({
-  id: `${slug}-id`,
-  slug,
-  name: slug,
-  portalCourses: [
-    { id: `${slug}-pc`, portal, externalId: slug, name: slug, year: null },
-  ],
-}));
-// what the viewers of a user who reads these courses are
-const viewersReading = (reads: string[]): Viewers => ({
-  accounts: [],
-  shared: { courses: reads, except: [] },
-  open: [],
-});
-// catalog's cut, as the fakes make it: the courses the viewers read, and
-// of those the portal courses asked for
-const cut =
-  ({ shared }: Viewers, portalCourseIds: readonly string[] | null) =>
-  ({ courseId }: { courseId: string }) =>
-    (shared.courses?.includes(courseId) ?? true) &&
-    (!portalCourseIds ||
-      portalCourseIds.includes(courseId.replace(/-id$/, '-pc')));
+const exam = sha256('<p>Exam on Monday</p>');
+const at = new Date('2026-12-01T09:00:00Z');
+const os = { slug: 'os', name: 'Operativni sistemi' };
 
-// catalog's order: by folder and name; the slides are in os and net both
-const files: VisibleContentDto[] = [
-  {
-    fileId: 'f1',
-    courseId: 'os-id',
-    portalCourseId: 'os-pc',
-    hash: slides,
-    name: 'l1.pdf',
-    path: 'a',
-  },
-  {
-    fileId: 'f2',
-    courseId: 'os-id',
-    portalCourseId: 'os-pc',
-    hash: notes,
-    name: 'n.txt',
-    path: 'b',
-  },
-  {
-    fileId: 'f3',
-    courseId: 'net-id',
-    portalCourseId: 'net-pc',
-    hash: slides,
-    name: 'l1.pdf',
-    path: 'c',
-  },
-  {
-    fileId: 'f4',
-    courseId: 'exam-id',
-    portalCourseId: 'exam-pc',
-    hash: secret,
-    name: 'x.pdf',
-    path: '',
-  },
-];
-// an archive in os holds code, and the notes again; one in exam the answers
-const archives: VisibleContentDto[] = [
-  {
-    fileId: 'f5',
-    courseId: 'os-id',
-    portalCourseId: 'os-pc',
-    hash: labs,
-    name: 'labs.zip',
-    path: 'b',
-  },
-  {
-    fileId: 'f6',
-    courseId: 'exam-id',
-    portalCourseId: 'exam-pc',
-    hash: sha256('x.zip'),
-    name: 'x.zip',
-    path: '',
-  },
+// ana's own connection, and the group's wiki she subscribed to
+const scopeOf = ({
+  admin = false,
+  banned = false,
+}: { admin?: boolean; banned?: boolean } = {}) =>
+  banned
+    ? AccessScope.banned('ana', at)
+    : AccessScope.of({
+        userId: 'ana',
+        admin,
+        connections: [
+          {
+            id: 'mine',
+            ownerType: 'user',
+            status: 'active',
+            expiresAt: null,
+            epoch: 1,
+          },
+          {
+            id: 'wiki',
+            ownerType: 'group',
+            status: 'active',
+            expiresAt: null,
+            epoch: 1,
+          },
+          {
+            id: 'site',
+            ownerType: 'group',
+            status: 'active',
+            expiresAt: null,
+            epoch: 1,
+          },
+        ],
+        subscribed: ['wiki'],
+        sets: [],
+        grantRoots: [],
+        at,
+      });
+
+const finding = (
+  itemId: string,
+  fields: Partial<FindingDto> = {},
+): FindingDto => ({
+  linkId: `link-${itemId}`,
+  itemId,
+  type: 'file',
+  title: `${itemId}.pdf`,
+  url: null,
+  publishedAt: null,
+  contentHash: null,
+  textHash: null,
+  course: os,
+  ...fields,
+});
+// ana's links, in catalog's order: her own first; the slides in two items
+const findings: FindingDto[] = [
+  finding('s1', { contentHash: slides, title: 'l1.pdf' }),
+  finding('n1', { contentHash: notes, title: 'notes.txt' }),
+  finding('z1', { contentHash: labs, title: 'labs.zip' }),
+  finding('s2', { contentHash: slides, title: 'Lecture 1.pdf', course: null }),
+  finding('p1', {
+    type: 'announcement',
+    title: 'Exam',
+    url: 'https://portal.example/p1',
+    textHash: exam,
+  }),
 ];
 const contained: ContainedMember[] = [
   { container: labs, path: 'lab/main.c', hash: code },
-  { container: labs, path: 'lab/notes.txt', hash: notes },
-  { container: sha256('x.zip'), path: 'answers.pdf', hash: secret },
 ];
 
-// posts: one in os, one in exam
-const posts: VisibleItemDto[] = [
-  {
-    itemId: 'p1',
-    courseId: 'os-id',
-    kind: 'announcement',
-    title: 'Exam',
-    url: 'https://portal.example/p1',
-    publishedAt: new Date('2026-10-01T09:00:00Z'),
-  },
-  {
-    itemId: 'p2',
-    courseId: 'exam-id',
-    kind: 'page',
-    title: 'Answers',
-    url: null,
-    publishedAt: null,
-  },
-];
-// a post's chunks go by a hash of its own
-const postHash = sha256('post:p1');
-
-const hit = (hash: ContentHash, page: number): TextHit => ({
-  hash,
-  pages: [
-    {
-      processor,
-      version: 2,
-      page,
-      snippet: { text: `page ${page}`, highlights: [[0, 4]] },
-    },
-  ],
-  records: [],
-});
 const snippet = (text: string) => ({ text, highlights: [] });
-const match = (
-  kind: RecordMatch['kind'],
-  record: string,
-  member: string | null = null,
-): RecordMatch => ({ kind, record, member, snippet: snippet(record) });
-// a content found by records alone, no page of it
+const page = (n: number) => ({
+  processor,
+  version: 2,
+  page: n,
+  snippet: { text: `page ${n}`, highlights: [[0, 4]] as [number, number][] },
+});
+const hit = (hash: ContentHash, ...records: RecordMatch[]): TextHit => ({
+  hash,
+  pages: [page(1)],
+  records,
+});
 const byRecords = (hash: ContentHash, ...records: RecordMatch[]): TextHit => ({
   hash,
   pages: [],
   records,
 });
+const match = (
+  kind: RecordMatch['kind'],
+  record: string,
+  member: string | null = null,
+): RecordMatch => ({
+  kind,
+  record,
+  member,
+  snippet: snippet(member ?? record),
+});
 
-// ana reads os and net; the index finds the notes first, then the slides,
-// then the code, of whatever contents it's asked to look through, unless a
-// spec says what it finds
+class InMemoryCache extends VisibleHashCache {
+  async get() {
+    return null;
+  }
+  async put() {}
+}
+
+// the index finds what a spec says, catalog holds ana's links above
 function searching(
-  reads = ['os-id', 'net-id'],
-  withArchives: VisibleContentDto[] = [],
-  members = contained,
-  found?: TextHit[],
-  hidden: string[] = [],
+  found: TextHit[] = [hit(notes)],
+  {
+    scope = scopeOf(),
+    named = { ...os, rootIds: ['os-root'] } as {
+      slug: string;
+      name: string;
+      rootIds: string[];
+    } | null,
+  } = {},
 ) {
-  const visible = [...files, ...withArchives];
   const queries = new FakeBus([
-    [ReadScopeQuery, () => ({ granted: reads, ownAccounts: true })],
     [
-      ViewingAccountsQuery,
-      () => ({
-        portals: [],
-        accounts: [],
-        picks: { portals: [], courses: [], into: new Map() },
-        hidden,
-      }),
-    ],
-    [
-      ListCoursesQuery,
-      ({ viewers }: ListCoursesQuery) =>
-        courses.filter(({ id }) => cut(viewers, null)({ courseId: id })),
-    ],
-    [
-      ListVisibleContentQuery,
-      ({ viewers, portalCourseIds }: ListVisibleContentQuery) =>
-        visible.filter(cut(viewers, portalCourseIds)),
-    ],
-    [
-      ListVisibleItemsQuery,
-      ({ viewers, portalCourseIds }: ListVisibleItemsQuery) =>
-        posts.filter(cut(viewers, portalCourseIds)),
+      VisibleHashesQuery,
+      ({ options }: VisibleHashesQuery) =>
+        options.rootIds ? [notes, labs] : [slides, notes, labs, exam],
     ],
     [
       ListContainedQuery,
       ({ hashes }: ListContainedQuery) =>
-        members.filter((m) => hashes.includes(m.container)),
+        contained.filter(({ container }) => hashes.includes(container)),
+    ],
+    [SearchTextsQuery, () => found],
+    [
+      ListContainersQuery,
+      ({ hashes }: ListContainersQuery) =>
+        contained.filter(({ hash }) => hashes.includes(hash)),
     ],
     [
-      SearchTextsQuery,
-      ({ among }: SearchTextsQuery) =>
-        found ??
-        [hit(notes, 4), hit(slides, 2), hit(code, 1), hit(secret, 1)].filter(
-          (h) => among.contents.includes(h.hash),
+      ListFindingsQuery,
+      ({ hashes }: ListFindingsQuery) =>
+        findings.filter(
+          ({ contentHash, textHash }) =>
+            hashes.includes(contentHash!) || hashes.includes(textHash!),
         ),
     ],
   ]);
-  return { queries, search: new CourseSearch(queries.queries) };
+  const scopes = { of: async () => scope } as unknown as AccessScopes;
+  // the courses she reads, as she sees them: the one named, if any
+  const named_: { scope: AccessScope; slug: string }[] = [];
+  const readable = {
+    courseIn: async (of: AccessScope, slug: string) => {
+      named_.push({ scope: of, slug });
+      if (of.readsNothing || !named || named.slug !== slug)
+        throw new NotReadableError('course');
+      return { rootIds: named.rootIds };
+    },
+  } as unknown as Readable;
+  return {
+    queries,
+    named: named_,
+    search: new CourseSearch(
+      queries.queries,
+      scopes,
+      new VisibleHashes(queries.queries, new InMemoryCache()),
+      readable,
+    ),
+  };
 }
 
 const request = (fields: object) => searchRequest.parse(fields);
@@ -221,253 +204,161 @@ const sentOf = <T extends object>(
 ) => queries.sent.filter((q): q is T => q instanceof kind);
 
 describe('CourseSearch', () => {
-  it("looks through the contents of the user's courses' files, each once, their names, and their posts", async () => {
+  it("asks the index among the hashes ana reads alone: her links' bytes and texts, and their archives' members with a text", async () => {
     const { queries, search } = searching();
 
     await search.search('ana', request({ q: 'semafor', limit: 5 }));
 
-    // the user's viewers, in every course they read
-    const viewers = viewersReading(['os-id', 'net-id']);
-    expect(sentOf(queries, ListVisibleContentQuery)).toEqual([
-      new ListVisibleContentQuery(viewers, null),
-    ]);
-    expect(sentOf(queries, ListVisibleItemsQuery)).toEqual([
-      new ListVisibleItemsQuery(viewers, null),
+    const scope = scopeOf();
+    expect(sentOf(queries, VisibleHashesQuery)).toEqual([
+      new VisibleHashesQuery(scope.links(), { texts: true }),
     ]);
     expect(sentOf(queries, SearchTextsQuery)).toEqual([
       new SearchTextsQuery(
         'semafor',
         {
-          contents: [slides, notes],
-          posts: ['p1'],
-          files: ['f1', 'f2', 'f3'],
-          archives: [slides, notes],
+          hashes: [slides, notes, labs, exam, code],
+          contents: true,
+          texts: true,
         },
         5,
       ),
     ]);
+    expect(sentOf(queries, ListFindingsQuery)[0].scope).toEqual(scope.links());
   });
 
-  it('looks through the courses the user hides too, and with `shown` through the others alone', async () => {
-    const { queries, search } = searching(undefined, [], contained, undefined, [
-      'net-pc',
-    ]);
-    const viewers = viewersReading(['os-id', 'net-id']);
+  it('asks for the files or the posts alone, by type', async () => {
+    const { queries, search } = searching([]);
 
-    await search.search('ana', request({ q: 'semafor' }));
-    expect(sentOf(queries, ListVisibleContentQuery)).toEqual([
-      new ListVisibleContentQuery(viewers, null),
-    ]);
-
-    const { results } = await search.search('ana', {
-      ...request({ q: 'semafor' }),
-      shown: true,
-    });
-    expect(sentOf(queries, ListVisibleContentQuery)[1]).toEqual(
-      new ListVisibleContentQuery(viewers, ['os-pc']),
-    );
-    expect(sentOf(queries, ListVisibleItemsQuery)[1]).toEqual(
-      new ListVisibleItemsQuery(viewers, ['os-pc']),
-    );
-    expect(results.map((r) => r.course)).toEqual(['os', 'os']);
-    // the course named is searched, hidden or not
-    const inNet = await search.search('ana', {
-      ...request({ q: 'semafor', course: 'net' }),
-      shown: true,
-    });
-    expect(inNet.results).toEqual([
-      expect.objectContaining({ fileId: 'f3', course: 'net' }),
-    ]);
-  });
-
-  it('gives the index only the kind asked for', async () => {
-    const { queries, search } = searching();
-
-    await search.search('ana', request({ q: 'semafor', type: 'posts' }));
     await search.search('ana', request({ q: 'semafor', type: 'files' }));
+    await search.search('ana', request({ q: 'semafor', type: 'posts' }));
 
-    const [byPosts, byFiles] = sentOf(queries, SearchTextsQuery).map(
-      ({ among }) => among,
-    );
-    expect(byPosts).toEqual({
-      contents: [],
-      posts: ['p1'],
-      files: [],
-      archives: [],
-    });
-    expect(byFiles).toEqual({
-      contents: [slides, notes],
-      posts: [],
-      files: ['f1', 'f2', 'f3'],
-      archives: [slides, notes],
-    });
+    expect(
+      sentOf(queries, SearchTextsQuery).map(({ among }) => [
+        among.contents,
+        among.texts,
+      ]),
+    ).toEqual([
+      [true, false],
+      [false, true],
+    ]);
   });
 
-  it('answers a content as its first file, in the order found, naming the other files that hold it', async () => {
-    const { search } = searching();
+  it('asks the index among every hash for an admin, and nothing for a ban', async () => {
+    const admin = searching([], { scope: scopeOf({ admin: true }) });
+    await admin.search.search('ana', request({ q: 'semafor' }));
+    expect(sentOf(admin.queries, SearchTextsQuery)[0].among.hashes).toBeNull();
+    expect(sentOf(admin.queries, VisibleHashesQuery)).toEqual([]);
+
+    const banned = searching([hit(notes)], {
+      scope: scopeOf({ banned: true }),
+    });
+    expect(
+      await banned.search.search('ana', request({ q: 'semafor' })),
+    ).toEqual({ results: [] });
+    expect(sentOf(banned.queries, SearchTextsQuery)).toEqual([]);
+  });
+
+  it('shows bytes found by their text as her first link holding them, with the other items that hold them', async () => {
+    const { search } = searching([hit(slides)]);
 
     expect(await search.search('ana', request({ q: 'semafor' }))).toEqual({
       results: [
         {
           type: 'file',
-          fileId: 'f2',
-          name: 'n.txt',
-          path: 'b',
+          itemId: 's1',
+          name: 'l1.pdf',
           member: null,
           course: 'os',
-          courseName: 'os',
-          pages: [
-            {
-              page: 4,
-              processor,
-              snippet: { text: 'page 4', highlights: [[0, 4]] },
-            },
-          ],
+          courseName: 'Operativni sistemi',
+          pages: [{ page: 1, processor, snippet: page(1).snippet }],
           matchedName: null,
-          sameContentIn: [],
+          sameContentIn: ['s2'],
         },
-        expect.objectContaining({
-          fileId: 'f1',
-          course: 'os',
-          sameContentIn: ['f3'],
-        }),
       ],
     });
   });
 
-  it('searches only the course named, found as the course routes find it, which the user must read', async () => {
-    const { queries, search } = searching();
+  // the names are everyone's who holds the bytes: one of another reader's
+  // is never shown, nor finds the bytes by itself
+  it('shows the link whose name matched, and no name a link of hers does not give', async () => {
+    const { search } = searching([
+      byRecords(slides, match('title', slides, 'Lecture 1.pdf')),
+      byRecords(notes, match('title', notes, "someone else's notes.txt")),
+      hit(labs, match('title', labs, 'secret name.zip')),
+    ]);
 
-    const { results } = await search.search(
+    const { results } = await search.search('ana', request({ q: 'lecture' }));
+
+    expect(results).toEqual([
+      expect.objectContaining({
+        itemId: 's2',
+        name: 'Lecture 1.pdf',
+        course: null,
+        courseName: null,
+        matchedName: snippet('Lecture 1.pdf'),
+        sameContentIn: ['s1'],
+      }),
+      expect.objectContaining({ itemId: 'z1', matchedName: null }),
+    ]);
+  });
+
+  it('shows a member found by its path or by its text in the archive of hers that holds it', async () => {
+    const { search } = searching([
+      byRecords(code, match('tree', labs, 'lab/main.c')),
+    ]);
+    const byPath = await search.search('ana', request({ q: 'main' }));
+    const byText = await searching([hit(code)]).search.search(
       'ana',
-      request({ q: 'semafor', course: 'net' }),
+      request({ q: 'main' }),
     );
 
-    expect(sentOf(queries, ListVisibleContentQuery)).toEqual([
-      new ListVisibleContentQuery(viewersReading(['os-id', 'net-id']), [
-        'net-pc',
-      ]),
-    ]);
-    expect(results).toEqual([
-      expect.objectContaining({ fileId: 'f3', course: 'net' }),
-    ]);
-    for (const course of ['exam', 'nope'])
-      await expect(
-        search.search('ana', request({ q: 'semafor', course })),
-      ).rejects.toThrowError(new NotReadableError('course'));
-  });
-
-  it('asks nothing of catalog or the index for a user who reads no course', async () => {
-    const { queries, search } = searching([]);
-
-    expect(await search.search('ana', request({ q: 'semafor' }))).toEqual({
-      results: [],
-    });
-    expect(sentOf(queries, ListVisibleContentQuery)).toEqual([]);
-    expect(sentOf(queries, ListVisibleItemsQuery)).toEqual([]);
-    expect(sentOf(queries, SearchTextsQuery)).toEqual([]);
-  });
-
-  it('asks nothing of processing in courses with neither files nor posts', async () => {
-    const { queries, search } = searching(['empty-id']);
-
-    expect(await search.search('ana', request({ q: 'semafor' }))).toEqual({
-      results: [],
-    });
-    expect(sentOf(queries, ListContainedQuery)).toEqual([]);
-    expect(sentOf(queries, SearchTextsQuery)).toEqual([]);
-  });
-
-  it('looks through the members with a text of the archives among them too', async () => {
-    const { queries, search } = searching(['os-id', 'net-id'], archives);
-
-    await search.search('ana', request({ q: 'semafor', limit: 5 }));
-
-    expect(sentOf(queries, ListContainedQuery)).toEqual([
-      new ListContainedQuery([slides, notes, labs]),
-    ]);
-    expect(sentOf(queries, SearchTextsQuery)[0].among).toMatchObject({
-      contents: [slides, notes, labs, code],
-      files: ['f1', 'f2', 'f3', 'f5'],
-      archives: [slides, notes, labs],
-    });
-  });
-
-  it('answers a member as its archive and its path, after the files that hold the same', async () => {
-    const { search } = searching(['os-id', 'net-id'], archives);
-
-    const { results } = await search.search('ana', request({ q: 'semafor' }));
-
-    expect(results).toEqual([
-      // labs.zip holds the notes too, but as a member: no copy of them
-      expect.objectContaining({
-        fileId: 'f2',
-        member: null,
-        sameContentIn: [],
-      }),
-      expect.objectContaining({ fileId: 'f1', member: null }),
+    expect(byPath.results).toEqual([
       expect.objectContaining({
         type: 'member',
-        fileId: 'f5',
+        itemId: 'z1',
         name: 'labs.zip',
         member: 'lab/main.c',
-        course: 'os',
-        sameContentIn: [],
+        matchedName: snippet('lab/main.c'),
+      }),
+    ]);
+    expect(byText.results).toEqual([
+      expect.objectContaining({
+        type: 'member',
+        itemId: 'z1',
+        member: 'lab/main.c',
+        matchedName: null,
+        pages: [expect.objectContaining({ page: 1 })],
       }),
     ]);
   });
 
-  it("finds no member of an archive in a course the user doesn't read", async () => {
-    const { queries, search } = searching(['os-id', 'net-id'], archives);
+  it("shows an item's text found as her first link naming it", async () => {
+    const { search } = searching([byRecords(exam, match('text', exam))]);
 
-    const { results } = await search.search('ana', request({ q: 'answers' }));
-
-    expect(results).not.toContainEqual(
-      expect.objectContaining({ fileId: 'f6' }),
-    );
-    expect(sentOf(queries, SearchTextsQuery)[0].among).toMatchObject({
-      contents: expect.not.arrayContaining([secret]),
-      files: expect.not.arrayContaining(['f6']),
-      archives: expect.not.arrayContaining([sha256('x.zip')]),
+    expect(await search.search('ana', request({ q: 'exam' }))).toEqual({
+      results: [
+        {
+          type: 'post',
+          itemId: 'p1',
+          kind: 'announcement',
+          title: 'Exam',
+          url: 'https://portal.example/p1',
+          publishedAt: null,
+          course: 'os',
+          courseName: 'Operativni sistemi',
+          snippet: snippet(exam),
+        },
+      ],
     });
   });
 
-  it('answers a member found in several archives, or twice in one, as its first place', async () => {
-    const copy = sha256('copy.zip');
-    const { search } = searching(
-      ['os-id', 'net-id'],
-      [
-        ...archives,
-        {
-          fileId: 'f7',
-          courseId: 'net-id',
-          portalCourseId: 'net-pc',
-          hash: copy,
-          name: 'c.zip',
-          path: '',
-        },
-      ],
-      [
-        ...contained,
-        { container: labs, path: 'old/main.c', hash: code },
-        { container: copy, path: 'main.c', hash: code },
-      ],
-    );
-
-    const { results } = await search.search('ana', request({ q: 'main' }));
-
-    expect(results.at(-1)).toEqual(
-      expect.objectContaining({
-        fileId: 'f5',
-        member: 'lab/main.c',
-        sameContentIn: [],
-      }),
-    );
-  });
-
-  it('answers a post found by its text as the post, in its course', async () => {
-    const { search } = searching(['os-id', 'net-id'], [], contained, [
-      byRecords(postHash, match('post', 'p1')),
+  // an announcement with no bytes is found by its title, keyed by its
+  // text's hash; found by its words too, it is shown once
+  it('shows an item found by its title as her link naming it under that title, once, and no title a link of hers does not give', async () => {
+    const { search } = searching([
+      byRecords(exam, match('title', exam, 'Exam'), match('text', exam)),
+      byRecords(exam, match('title', exam, 'Ispit')),
     ]);
 
     expect(await search.search('ana', request({ q: 'exam' }))).toEqual({
@@ -478,100 +369,109 @@ describe('CourseSearch', () => {
           kind: 'announcement',
           title: 'Exam',
           url: 'https://portal.example/p1',
-          publishedAt: new Date('2026-10-01T09:00:00Z'),
+          publishedAt: null,
           course: 'os',
-          courseName: 'os',
-          snippet: snippet('p1'),
+          courseName: 'Operativni sistemi',
+          snippet: snippet('Exam'),
         },
       ],
     });
   });
 
-  // found by f3's name, a copy of the slides in net: f3 is the result, its
-  // pages the slides', with f1 the other file holding them
-  it('answers a file found by its name as that file, with its pages and the other files holding the same', async () => {
-    const { search } = searching(['os-id', 'net-id'], [], contained, [
-      { ...hit(slides, 2), records: [match('file', 'f3')] },
-    ]);
+  // the index looks through titles for either: one of what she didn't ask
+  // for goes
+  it('shows the files or the posts alone, by type, whatever title matched', async () => {
+    const found = [
+      byRecords(notes, match('title', notes, 'notes.txt')),
+      byRecords(exam, match('title', exam, 'Exam')),
+    ];
+    const { search } = searching(found);
 
-    const { results } = await search.search('ana', request({ q: 'l1' }));
+    const shown = async (type: 'files' | 'posts') =>
+      (await search.search('ana', request({ q: 'xy', type }))).results.map(
+        (r) => r.itemId,
+      );
 
-    expect(results).toEqual([
-      expect.objectContaining({
-        type: 'file',
-        fileId: 'f3',
-        course: 'net',
-        pages: [expect.objectContaining({ page: 2 })],
-        matchedName: snippet('f3'),
-        sameContentIn: ['f1'],
-      }),
-    ]);
+    expect(await shown('files')).toEqual(['n1']);
+    expect(await shown('posts')).toEqual(['p1']);
   });
 
-  // an image, a zip: nothing but its name
-  it('answers a file found by its name alone, without pages', async () => {
-    const { search } = searching(['os-id', 'net-id'], archives, contained, [
-      byRecords(labs, match('file', 'f5')),
-    ]);
+  // a link gone since the hashes were kept: what's found is shown by the
+  // links she reads now
+  it('leaves out what no link of hers holds', async () => {
+    const { search } = searching([hit(sha256('gone')), hit(notes)]);
 
-    const { results } = await search.search('ana', request({ q: 'labs' }));
+    const { results } = await search.search('ana', request({ q: 'xy' }));
 
-    expect(results).toEqual([
-      expect.objectContaining({ fileId: 'f5', member: null, pages: [] }),
-    ]);
+    expect(results.map((r) => r.itemId)).toEqual(['n1']);
   });
 
-  // with no text, so in no place of its own: by its archive alone
-  it('answers a member found by its path as its archive and that path', async () => {
-    const image = sha256('PNG');
-    const { search } = searching(['os-id', 'net-id'], archives, contained, [
-      byRecords(image, match('tree', labs, 'lab/diagram.png')),
-    ]);
-
-    const { results } = await search.search('ana', request({ q: 'diagram' }));
-
-    expect(results).toEqual([
-      expect.objectContaining({
-        type: 'member',
-        fileId: 'f5',
-        name: 'labs.zip',
-        member: 'lab/diagram.png',
-        matchedName: snippet(labs),
-        pages: [],
-      }),
-    ]);
-  });
-
-  // the index a step behind catalog: a name of a file given other content
-  // since, a post or an archive no course of the user's shows
-  it("answers nothing for a record that isn't where the user reads it, nor a content with nothing else found", async () => {
-    const { search } = searching(['os-id', 'net-id'], [], contained, [
-      byRecords(notes, match('file', 'f1')),
-      byRecords(
-        sha256('x'),
-        match('post', 'p2'),
-        match('tree', sha256('x.zip'), 'a'),
-      ),
-      { ...hit(notes, 4), records: [match('file', 'f1')] },
-    ]);
-
-    const { results } = await search.search('ana', request({ q: 'notes' }));
-
-    expect(results).toEqual([
-      expect.objectContaining({ fileId: 'f2', matchedName: null }),
-    ]);
-  });
-
-  it('answers at most the limit, however many results a hit makes', async () => {
-    const { search } = searching(['os-id', 'net-id'], [], contained, [
-      { ...hit(slides, 2), records: [match('post', 'p1')] },
+  it('cuts the results to the limit', async () => {
+    const { search } = searching([
+      hit(slides),
+      hit(notes),
+      byRecords(exam, match('text', exam)),
     ]);
 
     const { results } = await search.search(
       'ana',
-      request({ q: 'exam', limit: 1 }),
+      request({ q: 'xy', limit: 2 }),
     );
 
-    expect(results).toEqual([expect.objectContaining({ fileId: 'f1' })]);
+    expect(results.map((r) => r.itemId)).toEqual(['s1', 'n1']);
+  });
+
+  it('searches a course by its top items alone, shown by her links under them', async () => {
+    const { queries, search, named } = searching([hit(notes)]);
+
+    await search.search('ana', request({ q: 'semafor', course: 'os' }));
+
+    const links = scopeOf().links();
+    expect(named.map(({ slug }) => slug)).toEqual(['os']);
+    expect(sentOf(queries, VisibleHashesQuery)).toEqual([
+      new VisibleHashesQuery(links, { texts: true, rootIds: ['os-root'] }),
+    ]);
+    expect(sentOf(queries, SearchTextsQuery)[0].among.hashes).toEqual([
+      notes,
+      labs,
+      code,
+    ]);
+    expect(sentOf(queries, ListFindingsQuery)[0].options).toEqual({
+      rootIds: ['os-root'],
+      hiddenBy: undefined,
+    });
+  });
+
+  it('answers a course she reads nothing of as one not there', async () => {
+    const { queries, search } = searching([hit(notes)], { named: null });
+
+    await expect(
+      search.search('ana', request({ q: 'semafor', course: 'nope' })),
+    ).rejects.toEqual(new NotReadableError('course'));
+    await expect(
+      searching([], { scope: scopeOf({ banned: true }) }).search.search(
+        'ana',
+        request({ q: 'semafor', course: 'os' }),
+      ),
+    ).rejects.toBeInstanceOf(NotReadableError);
+    expect(sentOf(queries, SearchTextsQuery)).toEqual([]);
+  });
+
+  // the web app's: her own connections and those she subscribed to, none
+  // she hides
+  it('searches what she searches by default, leaving out what she hides, when told to show only those', async () => {
+    const { queries, search } = searching([hit(notes)]);
+
+    await search.search('ana', { ...request({ q: 'semafor' }), shown: true });
+
+    const byDefault = scopeOf().searchedByDefault();
+    expect(byDefault).toMatchObject({ connectionIds: ['mine', 'wiki'] });
+    expect(sentOf(queries, VisibleHashesQuery)).toEqual([
+      new VisibleHashesQuery(byDefault, { texts: true }),
+    ]);
+    expect(sentOf(queries, ListFindingsQuery)[0]).toMatchObject({
+      scope: byDefault,
+      options: { hiddenBy: 'ana' },
+    });
   });
 });

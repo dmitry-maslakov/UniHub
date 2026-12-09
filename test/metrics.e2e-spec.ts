@@ -64,9 +64,9 @@ describe('metrics', () => {
         expect([...ofApi.names]).not.toContain('unihub_queue_jobs');
         expect([...ofWorker.names]).toContain('unihub_queue_counts_read');
         expect(ofWorker.series('unihub_queue_rate_limited')).toEqual([
-          'unihub_queue_rate_limited{queue="connectors"}',
           'unihub_queue_rate_limited{queue="models"}',
           'unihub_queue_rate_limited{queue="plugins"}',
+          'unihub_queue_rate_limited{queue="run-schedules"}',
           'unihub_queue_rate_limited{queue="search-index"}',
         ]);
         expect(ofWorker.series('unihub_queue_jobs')).toEqual(

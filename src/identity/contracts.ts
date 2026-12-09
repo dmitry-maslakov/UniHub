@@ -1,18 +1,27 @@
 // the only file other modules import from identity
 export { IdentityModule } from './identity.module.js';
 export {
+  CreateGroupCommand,
   GrantCourseAccessCommand,
   RevokeCourseAccessCommand,
+  UpdateGroupCommand,
 } from './application/commands.js';
 export {
+  GroupEpochQuery,
+  GroupsOfUserQuery,
   CountCourseReadersQuery,
   IsAdminQuery,
   ListCourseReadersQuery,
-  ReadScopeQuery,
+  ListGroupsQuery,
+  StandingQuery,
   type CourseReaderDto,
 } from './application/queries.js';
-export { UserDeletedEvent } from './domain/events.js';
-export type { ReadScope } from './domain/read-scope.js';
+export { ALL_GROUP } from './domain/groups.js';
+export {
+  GroupMembershipChangedEvent,
+  UserDeletedEvent,
+} from './domain/events.js';
+export type { Standing } from './domain/standing.js';
 export { UnknownUserError } from './domain/errors.js';
 export { ADMIN_ROLE } from './domain/reader.js';
 export { McpAuth } from './infrastructure/http/agent.guard.js';

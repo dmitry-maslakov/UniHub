@@ -1,5 +1,5 @@
 import type { Ban } from './ban.js';
-import { ReadScope } from './read-scope.js';
+import type { Standing } from './standing.js';
 
 // the role Better Auth's admin plugin treats as admin, and @Roles asks for
 export const ADMIN_ROLE = 'admin';
@@ -22,13 +22,13 @@ export class Reader {
     return !this.bannedAt(now) && this.roles.includes(ADMIN_ROLE);
   }
 
-  // Admins read every course through the shared account, everyone else the
-  // ones granted to them, and each their own accounts' views. A ban ends
-  // sessions, but anything that found the user earlier (an API key) must
-  // not read either.
-  scope(granted: Iterable<string>, now = new Date()) {
-    if (this.bannedAt(now)) return ReadScope.none();
-    return this.adminAt(now) ? ReadScope.all() : ReadScope.of(granted);
+  // Admins read everything, everyone else what access gives them and the
+  // courses granted to them. A ban ends sessions, but anything that found
+  // the user earlier (an API key) must not read either.
+  standing(granted: Iterable<string>, now = new Date()): Standing {
+    if (this.bannedAt(now)) return { kind: 'banned' };
+    if (this.adminAt(now)) return { kind: 'admin' };
+    return { kind: 'reader', courses: [...granted] };
   }
 }
 

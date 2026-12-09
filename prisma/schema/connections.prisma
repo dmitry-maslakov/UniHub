@@ -1,0 +1,127 @@
+// Connectors and their connections (connectors-v3.md, §2, §5, §8). The hub
+// knows no source: a connector is a name, how it is reached and how far it
+// is trusted; what it reads is in its manifest, opaque here.
+
+// builtin: in the hub's process; grpc: an operator's service; http: someone
+// else's, or a user's own
+enum ConnectorTransport {
+  builtin
+  grpc
+  http
+}
+
+// trusted: builtin or the operator's, one space for the whole connector;
+// personal: someone else's code, a space of its own per connection
+enum ConnectorTrust {
+  trusted
+  personal
+}
+
+// A connector, by its name, the space its trusted connections share.
+// ownerUserId is the user a personal connector belongs to (and only one
+// has it, a check in the migration); identity's, not a foreign key:
+// modules keep their own tables
+model Connector {
+  id          String             @id
+  transport   ConnectorTransport
+  trust       ConnectorTrust
+  // where the hub reaches it, for a push connector over grpc or http
+  url         String?
+  ownerUserId String?
+  // what it last described or announced (Describe, Announce): kinds of
+  // connections, their fields, who starts runs, the top item type
+  manifest    Json               @default("{}")
+  announcedAt DateTime?
+  createdAt   DateTime           @default(now())
+  keys        ConnectorKey[]
+  connections Connection[]
+
+  @@index([ownerUserId])
+}
+
+// An operator's key for an external connector, by its sha256: the
+// connector calls the hub with it (NextRun, Connections, OpenRun)
+model ConnectorKey {
+  id          String    @id @default(uuid())
+  connectorId String
+  connector   Connector @relation(fields: [connectorId], references: [id], onDelete: Cascade)
+  hash        String    @unique
+  createdAt   DateTime  @default(now())
+  revokedAt   DateTime?
+
+  @@index([connectorId])
+}
+
+// who a connection belongs to: a user who connected it, or a group an
+// operator connected it for
+enum ConnectionOwner {
+  user
+  group
+}
+
+// active: runs; rejected: the source refused its credential (or it
+// expired), its access closed till it's set up again; disabled: turned off
+enum ConnectionStatus {
+  active
+  rejected
+  disabled
+}
+
+// A connection: settings, sealed secrets (ConnectionSecret) and a small
+// opaque state the connector gets back on its next run (64 KiB at most, a
+// check in the migration). ownerId is identity's user or group, by
+// ownerType, not a foreign key. identity is the source's own id of the
+// account, when the connector names one: the same account twice for one
+// owner is one connection. space is the connector's name for a trusted
+// connector, 'p:' and the connection's id for a personal one. epoch goes up
+// whenever who reads through it may have changed, for caches of access
+model Connection {
+  id          String            @id @default(uuid())
+  connectorId String
+  connector   Connector         @relation(fields: [connectorId], references: [id])
+  // the kind of connection, one of the manifest's
+  kind        String
+  ownerType   ConnectionOwner
+  ownerId     String
+  label       String
+  settings    Json              @default("{}")
+  state       Json              @default("{}")
+  status      ConnectionStatus  @default(active)
+  // when the source said its credential expires
+  expiresAt   DateTime?
+  identity    String?
+  space       String
+  epoch       Int               @default(0)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  secret      ConnectionSecret?
+  subscribers Subscription[]
+  links       Link[]
+  sets        ConnectionSet[]
+  runs        Run[]
+
+  @@unique([connectorId, ownerType, ownerId, identity])
+  @@index([ownerType, ownerId])
+}
+
+// a connection's secrets, sealed (CredentialVault), in a table of their own
+// so nothing that reads connections reads them
+model ConnectionSecret {
+  connectionId String     @id
+  connection   Connection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  sealed       String
+  updatedAt    DateTime   @updatedAt
+}
+
+// A user's subscription to a group's connection: what a search covers by
+// default besides the user's own. It gives no access (connectors-v3.md,
+// §3). userId is identity's, not a foreign key
+model Subscription {
+  userId       String
+  connectionId String
+  connection   Connection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+
+  @@id([userId, connectionId])
+  @@index([connectionId])
+}

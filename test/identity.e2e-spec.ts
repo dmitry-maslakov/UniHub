@@ -3,8 +3,8 @@ import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { AuthService } from '@thallesp/nestjs-better-auth';
 import {
   GrantCourseAccessCommand,
-  ReadScopeQuery,
   RevokeCourseAccessCommand,
+  StandingQuery,
 } from '../src/identity/contracts.js';
 import type { Mail } from '../src/identity/domain/mailer.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
@@ -13,7 +13,7 @@ import { accounts, ORIGIN } from './accounts.js';
 
 // Better Auth as the hub sets it up (its own cases, like a device code's
 // expiry, are its tests' to check), and the course grants as postgres keeps
-// them. Who reads what is checked on fakes (Reader, ReadScope, the handlers).
+// them. Who reads what is checked on fakes (Reader, the handlers).
 
 describe('identity', { timeout: 20_000 }, () => {
   let app: INestApplication;
@@ -365,8 +365,10 @@ describe('identity', { timeout: 20_000 }, () => {
     await signUp('ed@uni.test');
     const ed = await userId('ed@uni.test');
     const course = 'a-course-id';
-    const reads = async () =>
-      (await app.get(QueryBus).execute(new ReadScopeQuery(ed))).allows(course);
+    const reads = async () => {
+      const standing = await app.get(QueryBus).execute(new StandingQuery(ed));
+      return standing.kind === 'reader' && standing.courses.includes(course);
+    };
 
     for (const changed of [true, false])
       expect(

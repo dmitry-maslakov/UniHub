@@ -1,17 +1,5 @@
-import { createHash } from 'node:crypto';
-import { text } from 'node:stream/consumers';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import {
-  ContentHash,
-  InvalidRecordError,
-  type CoursePass,
-  type CourseRecord,
-  type FileRecord,
-  type ItemRecord,
-  type Json,
-  type PortalIngest,
-} from '@app/plugin-sdk';
 
 // A made-up farm of PmWiki sites for the specs, on faculty.example.edu:
 // /ana/, a teacher's, and /dept/, a department's.
@@ -36,6 +24,8 @@ export class FakeSite {
   asked: string[] = [];
   times: number[] = [];
   agents = new Set<string | null>();
+  // the site is away: it answers every request with a 500
+  down = false;
   readonly server = setupServer(
     http.all(`${SITE}/*`, ({ request }) => {
       const url = new URL(request.url);
@@ -43,7 +33,7 @@ export class FakeSite {
       this.asked.push(`${request.method} ${at}`);
       this.times.push(Date.now());
       this.agents.add(request.headers.get('user-agent'));
-      const reply = this.routes.get(at) ?? 404;
+      const reply = this.down ? 500 : (this.routes.get(at) ?? 404);
       const head = request.method === 'HEAD';
       if (typeof reply === 'number')
         return new HttpResponse(null, { status: reply });
@@ -90,6 +80,7 @@ export class FakeSite {
       this.asked = [];
       this.times = [];
       this.agents = new Set();
+      this.down = false;
     });
     afterAll(() => this.server.close());
     return this;
@@ -154,130 +145,124 @@ export const changesAt = (wiki: string) => `${wiki}?n=Site.AllRecentChanges`;
 export const pagesAt = (wiki: string) =>
   `${wiki}?n=Site.Search&action=search&q=%2F`;
 
-// a NUL in a string or a key, not a backslash and u0000 written out
-const hasNul = (value: unknown): boolean =>
-  typeof value === 'string'
-    ? value.includes('\u0000')
-    : value !== null && typeof value === 'object'
-      ? Object.entries(value).some(([k, v]) => hasNul(k) || hasNul(v))
-      : false;
+// the made-up farm's course pages, by their own addresses
+export const ALGEBRA = `${ANA}Algebra/Html`;
+export const CALCULUS = `${ANA}Calculus`;
+export const TEACHING = `${ANA}Teaching`;
+export const STATISTICS = `${DEPT}Courses/Statistics`;
+export const COURSES = `${DEPT}Courses`;
+// a course's key: its address without the scheme
+export const keyOf = (url: string) => url.replace('https://', '');
+// a file's key: its course's, and its path
+export const fileKey = (course: string, path: string) =>
+  `${keyOf(course)}|${path}`;
 
-// What the hub would keep of a public portal's one account, as it answers
-// courses() and pass(): the catalog the last listing named, each course's
-// view as its passes left it, and the files' contents by the version
-// (size and date) they came for. Content comes once every pass of the run
-// has ended. Like the hub's, it refuses a NUL and rejects everything once
-// the run's signal is aborted.
-export class RecordingIngest implements PortalIngest {
-  catalog: CourseRecord[] = [];
-  readonly items = new Map<string, ItemRecord>();
-  readonly files = new Map<string, FileRecord>();
-  // each course's view: the files its passes left in it
-  readonly views = new Map<string, Set<string>>();
-  readonly contents = new Map<string, { version: string; body: string }>();
-  // "pass c", "end c", "content f": what came, in order
-  readonly log: string[] = [];
-  readonly gone: string[] = [];
-  tooLarge = new Set<string>();
-  saved: Json | null = null;
-  saves = 0;
-  signal?: AbortSignal;
-  private open = 0;
+// each page's last change, as its wiki's recent changes say it
+export type Stamps = Record<string, string>;
 
-  private accept(record: object) {
-    this.signal?.throwIfAborted();
-    if (hasNul(JSON.parse(JSON.stringify(record))))
-      throw new InvalidRecordError(['contains a NUL character']);
-  }
+// the recent changes again, as the stamps now say
+export function setChanges(site: FakeSite, stamps: Stamps) {
+  const list = (wiki: string, title: string) =>
+    changes(
+      title,
+      wiki,
+      ...Object.entries(stamps)
+        .filter(([at]) => at.startsWith(wiki))
+        .map(([at, time]) => [at.replace(wiki, ''), at, time] as const),
+    );
+  site.set(changesAt(ANA), list(ANA, 'Ana Anić'));
+  site.set(changesAt(DEPT), list(DEPT, 'Department'));
+}
 
-  private version = (record: FileRecord) =>
-    `${record.size ?? ''}@${record.updatedAt?.toISOString() ?? ''}`;
-
-  async courses(records: CourseRecord[]) {
-    this.signal?.throwIfAborted();
-    this.catalog = records;
-    return { refused: [] };
-  }
-
-  async pass(course: string): Promise<CoursePass> {
-    this.signal?.throwIfAborted();
-    if (!this.catalog.some((c) => c.externalId === course))
-      throw new Error(`course ${course} was never listed`);
-    this.log.push(`pass ${course}`);
-    this.open++;
-    const sent = new Set<string>();
-    return {
-      item: async (record) => {
-        this.accept(record);
-        this.items.set(record.externalId, record);
-      },
-      file: async (record) => {
-        this.accept(record);
-        this.files.set(record.externalId, record);
-        sent.add(record.externalId);
-        const had = this.contents.get(record.externalId);
-        return { fetch: had?.version !== this.version(record) };
-      },
-      end: async (gone) => {
-        this.signal?.throwIfAborted();
-        const view = this.views.get(course) ?? new Set<string>();
-        for (const id of sent) view.add(id);
-        for (const id of gone?.files ?? []) {
-          view.delete(id);
-          this.gone.push(id);
-        }
-        this.views.set(course, view);
-        this.log.push(`end ${course}`);
-        this.open--;
-      },
-      content: async (id, content) => {
-        this.signal?.throwIfAborted();
-        if (this.open) throw new Error('content before every pass ended');
-        const body = await text(content);
-        if (this.tooLarge.has(id))
-          throw new InvalidRecordError(['too large'], 'CONTENT_TOO_LARGE');
-        this.contents.set(id, {
-          version: this.version(this.files.get(id)!),
-          body,
-        });
-        this.log.push(`content ${id}`);
-        const hash = createHash('sha256').update(body).digest('hex');
-        return { hash: ContentHash.parse(hash) };
-      },
-    };
-  }
-
-  async state() {
-    return this.saved;
-  }
-
-  async saveState(state: Json) {
-    this.signal?.throwIfAborted();
-    this.saves++;
-    this.saved = structuredClone(state);
-  }
-
-  async course(): Promise<never> {
-    throw new Error('the pmwiki connector sends what it sees as a whole');
-  }
-
-  async item(): Promise<never> {
-    throw new Error('the pmwiki connector sends what it sees as a whole');
-  }
-
-  async file(): Promise<never> {
-    throw new Error('the pmwiki connector sends what it sees as a whole');
-  }
-
-  async content(): Promise<never> {
-    throw new Error('the pmwiki connector sends what it sees as a whole');
-  }
-
-  async removeItem(): Promise<never> {
-    throw new Error('the pmwiki connector sends what it sees as a whole');
-  }
-
-  async removeFile(): Promise<never> {
-    throw new Error('the pmwiki connector sends what it sees as a whole');
-  }
+// Ana's wiki lists, on its Teaching page: Algebra by another address of its
+// page, Calculus, the department's Statistics (a page of another wiki), a
+// plain page, a page on another site, her slides and her home page. The
+// department's wiki has no Teaching page: its Courses group lists
+// Statistics, and Ana's Algebra.
+export function farm(site: FakeSite): Stamps {
+  const stamps: Stamps = {
+    [TEACHING]: '2026-11-20 10:00 UTC+1',
+    [ALGEBRA]: '2026-11-18 12:01 UTC+1',
+    [CALCULUS]: '2026-10-01 08:30 UTC+2',
+    [COURSES]: '2026-09-01 09:00 UTC+1',
+    [STATISTICS]: '2026-11-23 10:01 UTC+1',
+  };
+  setChanges(site, stamps);
+  site.set(
+    pagesAt(ANA),
+    pages(
+      'Ana Anić',
+      ANA,
+      ['Main', ['HomePage', 'Teaching', 'Calculus']],
+      ['Algebra', ['Html']],
+    ),
+  );
+  site.set(
+    pagesAt(DEPT),
+    pages('Department', DEPT, ['Courses', ['Courses', 'Statistics']]),
+  );
+  site.set(
+    TEACHING,
+    wikiPage(
+      'Ana Anić',
+      TEACHING,
+      `<p>Current courses:</p><ul>
+      <li><a class='urllink' href='${SITE}/~Ana/Algebra_X.html'>Algebra</a>, Software engineering, I year</li>
+      <li><a class='wikilink' href='/ana/Calculus'>Calculus</a>, Mechanics, I year</li>
+      <li><a class='urllink' href='/dept/Courses/Statistics'>Statistics</a>, Traffic, II year</li>
+      <li><a class='urllink' href='/plain/notes.html'>Notes</a>, from before</li>
+      <li><a class='urllink' href='https://elsewhere.example.org/x'>Other</a></li>
+      </ul><p>Extra: <a href='http://faculty.example.edu/ana/uploads/Main/slides.pdf'>slides</a></p>
+      <a class='wikilink' href='/ana/Main/HomePage'>Ana Home</a>`,
+    ),
+  );
+  const algebra = wikiPage(
+    'Ana Anić',
+    ALGEBRA,
+    `<p>FIRST TEST on Saturday, 28.11.2026.</p>
+    <a href='/ana/uploads/Algebra/tasks.pdf'>Tasks</a>
+    <a href='http://faculty.example.edu/ana/uploads/Algebra/results.htm'>Results</a>
+    <a href='/books/theory.pdf'>Theory</a>
+    <a href='/ana/Algebra/Html?action=upload&amp;upname=new.pdf'>new.pdf</a>
+    <a href='/ana/uploads/Algebra/'>all</a>`,
+  );
+  site.set('/~Ana/Algebra_X.html', algebra);
+  site.set(ALGEBRA, algebra);
+  site.file('/ana/uploads/Algebra/tasks.pdf', 'TASKS');
+  site.file('/ana/uploads/Algebra/results.htm', '<p>results</p>');
+  site.file('/books/theory.pdf', 'THEORY');
+  site.set(
+    CALCULUS,
+    wikiPage(
+      'Ana Anić',
+      CALCULUS,
+      `<p>Limits.</p><a href='/ana/uploads/Main/limits.pdf'>Limits</a>`,
+    ),
+  );
+  site.file('/ana/uploads/Main/limits.pdf', 'LIMITS');
+  site.file('/ana/uploads/Main/slides.pdf', 'SLIDES');
+  site.set('/plain/notes.html', '<html><body><p>Notes</p></body></html>');
+  site.set(
+    `${ANA}Main/HomePage`,
+    wikiPage('Ana Anić', `${ANA}Main/HomePage`, '<p>Welcome</p>'),
+  );
+  site.set(
+    COURSES,
+    wikiPage(
+      'Department',
+      COURSES,
+      `<ul><li><a class='wikilink' href='/dept/Courses/Statistics'>Statistics</a>, Traffic, II year</li>
+      <li><a class='wikilink' href='/ana/Algebra/Html'>Algebra</a> for everyone</li></ul>`,
+    ),
+  );
+  site.set(
+    STATISTICS,
+    wikiPage(
+      'Department',
+      STATISTICS,
+      `<p>Exam in room A1.</p><a href='/dept/uploads/Courses/exam.pdf'>Exam</a>`,
+    ),
+  );
+  site.file('/dept/uploads/Courses/exam.pdf', 'EXAM');
+  return stamps;
 }

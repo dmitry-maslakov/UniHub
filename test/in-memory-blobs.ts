@@ -46,4 +46,8 @@ export class InMemoryBlobs extends BlobStore {
     this.opened.push(stream);
     return stream;
   }
+
+  async delete(hash: ContentHash) {
+    this.stored.delete(ContentHash.parse(hash));
+  }
 }

@@ -7,46 +7,77 @@ import { server, signedIn } from './server';
 
 const api = (path: string) => `http://localhost:3000/api${path}`;
 
-const portals = [
+const connectors = [
   {
-    portal: 'canvas',
-    label: 'Canvas',
-    mode: 'token',
-    linked: true,
-    instance: 'https://canvas.example.edu',
-    status: 'linked',
-    expiresAt: null,
-    picked: null,
-    firstSync: false,
+    id: 'canvas',
+    title: 'Canvas',
+    description: null,
+    personal: false,
+    kinds: [],
   },
-  {
-    portal: 'catalog',
-    label: 'Course catalog',
-    mode: 'public',
-    linked: false,
-    instance: null,
-    status: null,
-    expiresAt: null,
-    picked: 0,
-    firstSync: false,
-  },
+  { id: 'git', title: 'Git', description: null, personal: false, kinds: [] },
 ];
-const part = (portal: string, year: number | null, via: string) => ({
-  portal,
-  externalId: `${portal}-os`,
-  name: 'Operativni sistemi',
+const connection = {
+  id: '11111111-1111-4111-8111-111111111111',
+  connector: 'canvas',
+  kind: 'token',
+  label: 'Canvas',
+  owner: { type: 'user', id: 'u1' },
+  settings: {},
+  status: 'active',
+  expiresAt: null,
+  createdAt: '2026-12-01T10:00:00.000Z',
+};
+const run = (status: string, over = {}) => ({
+  id: 'r1',
+  connectionId: connection.id,
+  trigger: 'schedule',
+  status,
+  attempt: 1,
+  createdAt: '2026-12-09T10:00:00.000Z',
+  startedAt: null,
+  finishedAt: null,
+  upserts: 0,
+  blobs: 0,
+  bytes: 0,
+  expected: null,
+  failCode: null,
+  failScope: null,
+  failMessage: null,
+  retryAfter: null,
+  ...over,
+});
+// the connections of the user and the runs of each, by status
+const connections = (runs: object[] = [run('succeeded')]) => [
+  http.get(api('/connectors'), () => HttpResponse.json(connectors)),
+  http.get(api('/me/connections'), () => HttpResponse.json([connection])),
+  http.get(api('/me/connections/:id/runs'), () => HttpResponse.json(runs)),
+];
+const part = (
+  connector: string,
+  year: number | null,
+  via: 'own' | 'subscribed' | 'group' | 'other',
+) => ({
+  space: connector,
+  key: `${connector}-os`,
+  title: 'Operativni sistemi',
   url: null,
   year,
+  connector,
   via,
 });
 const os = {
   slug: 'canvas~297',
   name: 'Operativni sistemi',
-  sources: ['canvas', 'catalog'],
-  portalCourses: [
-    part('canvas', 2026, 'account'),
-    part('catalog', null, 'public'),
-  ],
+  sources: ['canvas', 'git'],
+  sourceCourses: [part('canvas', 2026, 'own'), part('git', null, 'subscribed')],
+  hidden: false,
+};
+const algo = {
+  slug: 'algo',
+  name: 'Algoritmi',
+  sources: ['canvas'],
+  sourceCourses: [part('canvas', 2025, 'group')],
   hidden: false,
 };
 
@@ -55,7 +86,7 @@ describe('My courses', () => {
     signedIn();
     server.use(
       http.get(api('/courses'), () => HttpResponse.json([os])),
-      http.get(api('/me/portals'), () => HttpResponse.json(portals)),
+      ...connections(),
     );
     renderApp('/');
 
@@ -66,9 +97,8 @@ describe('My courses', () => {
     const row = within(list).getByRole('link', { name: /Operativni sistemi/ });
     expect(row).toHaveAttribute('href', '/courses/canvas~297');
     expect(await within(row).findByText('Canvas')).toBeVisible();
-    expect(within(row).getByText('Course catalog')).toBeVisible();
+    expect(within(row).getByText('Git')).toBeVisible();
     expect(within(row).getByText('2026')).toBeVisible();
-    expect(screen.queryByRole('heading', { name: 'Add a source' })).toBeNull();
   });
 
   it('hides a course into a list of its own, and shows it again from there', async () => {
@@ -82,7 +112,7 @@ describe('My courses', () => {
           [os, net].map((c) => ({ ...c, hidden: hidden.has(c.slug) })),
         ),
       ),
-      http.get(api('/me/portals'), () => HttpResponse.json(portals)),
+      ...connections(),
       http.put(api('/courses/:slug/hidden'), ({ params }) => {
         hidden.add(String(params.slug));
         changed.push(`hide ${String(params.slug)}`);
@@ -136,7 +166,7 @@ describe('My courses', () => {
       http.get(api('/courses'), () =>
         HttpResponse.json([{ ...os, hidden: true }]),
       ),
-      http.get(api('/me/portals'), () => HttpResponse.json(portals)),
+      ...connections(),
       http.delete(api('/courses/:slug/hidden'), () =>
         HttpResponse.json({ statusCode: 500 }, { status: 500 }),
       ),
@@ -156,73 +186,79 @@ describe('My courses', () => {
     ).toBeVisible();
   });
 
-  it('shows the sources inline on a first visit with no course, and keeps them as the first one comes', async () => {
+  it('says what is available, not that all is hidden, when the user has only group courses', async () => {
     signedIn();
-    const picked = new Set<string>();
     server.use(
-      http.get(api('/courses'), () =>
-        HttpResponse.json(
-          picked.size
-            ? [{ ...os, slug: 'catalog~os', sources: ['catalog'] }]
-            : [],
-        ),
-      ),
-      http.get(api('/me/portals'), () =>
-        HttpResponse.json([{ ...portals[1], picked: picked.size }]),
-      ),
-      http.get(api('/portals/catalog/catalog'), () =>
-        HttpResponse.json({
-          total: 1,
-          courses: [
-            {
-              externalId: 'os',
-              name: 'Operativni sistemi',
-              url: null,
-              picked: picked.has('os'),
-              isNew: false,
-              into: null,
-              suggestedInto: null,
-            },
-          ],
-        }),
-      ),
-      http.put(api('/me/picks/catalog/os'), () => {
-        picked.add('os');
-        return new HttpResponse(null, { status: 204 });
-      }),
+      http.get(api('/courses'), () => HttpResponse.json([algo])),
+      ...connections(),
     );
     renderApp('/');
 
     expect(
-      await screen.findByRole('heading', { name: 'Add a source' }),
+      await screen.findByText(
+        /None of your own yet: 1 course from your groups/,
+      ),
     ).toBeVisible();
-    expect(screen.getByText(/Nothing to read yet/)).toBeVisible();
+    expect(screen.queryByText(/You hide all of your courses/)).toBeNull();
     await userEvent.click(
-      await screen.findByRole('checkbox', { name: 'Operativni sistemi' }),
+      screen.getByRole('switch', { name: /Show everything available/ }),
     );
+    expect(
+      await screen.findByRole('link', { name: /Algoritmi/ }),
+    ).toBeVisible();
+  });
+
+  it('shows a first visit with no course where to connect a source', async () => {
+    signedIn();
+    server.use(
+      http.get(api('/courses'), () => HttpResponse.json([])),
+      http.get(api('/connectors'), () => HttpResponse.json(connectors)),
+      http.get(api('/me/connections'), () => HttpResponse.json([])),
+    );
+    renderApp('/');
+
+    expect(await screen.findByText('No courses yet')).toBeVisible();
+    expect(
+      screen.getByRole('link', { name: 'Connect a source' }),
+    ).toHaveAttribute('href', '/sources');
+    expect(screen.getByText(/Nothing to read yet/)).toBeVisible();
+    expect(screen.queryByText(/for the first time/)).toBeNull();
+  });
+
+  it('shows the own courses, and everything available when asked', async () => {
+    signedIn();
+    server.use(
+      http.get(api('/courses'), () => HttpResponse.json([os, algo])),
+      ...connections(),
+    );
+    renderApp('/');
 
     const list = await screen.findByRole('list', { name: 'Your courses' });
     expect(
       within(list).getByRole('link', { name: /Operativni sistemi/ }),
     ).toBeVisible();
-    expect(screen.getByRole('heading', { name: 'Add a source' })).toBeVisible();
-    expect(screen.getByRole('list', { name: 'Sources' })).toBeVisible();
-    // a level under Add a source
+    expect(within(list).queryByRole('link', { name: /Algoritmi/ })).toBeNull();
+    expect(screen.getByText('1 more course from your groups')).toBeVisible();
+
+    await userEvent.click(
+      screen.getByRole('switch', { name: /Show everything available/ }),
+    );
     expect(
-      screen.getByRole('heading', { name: 'Course catalog', level: 3 }),
+      await within(list).findByRole('link', { name: /Algoritmi/ }),
     ).toBeVisible();
-    expect(screen.queryByText(/Nothing to read yet/)).toBeNull();
   });
 
-  it('says an account just linked is read for the first time, in place of the sources, and asks again every 30 s', async () => {
+  it('says a connection is read for the first time, in place of the courses, and asks again every 30 s', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       signedIn();
       let read = false;
       server.use(
         http.get(api('/courses'), () => HttpResponse.json(read ? [os] : [])),
-        http.get(api('/me/portals'), () =>
-          HttpResponse.json([{ ...portals[0], firstSync: !read }, portals[1]]),
+        http.get(api('/connectors'), () => HttpResponse.json(connectors)),
+        http.get(api('/me/connections'), () => HttpResponse.json([connection])),
+        http.get(api('/me/connections/:id/runs'), () =>
+          HttpResponse.json([run(read ? 'succeeded' : 'running')]),
         ),
       );
       renderApp('/');
@@ -233,10 +269,6 @@ describe('My courses', () => {
       expect(status).toHaveTextContent(
         'Your courses show up here in a few minutes. You can leave this page open.',
       );
-      // the sources stay, so the focus of a form that linked one stays
-      expect(
-        screen.getByRole('heading', { name: 'Add a source' }),
-      ).toBeVisible();
       expect(screen.queryByText(/Nothing to read yet/)).toBeNull();
 
       read = true;
@@ -253,13 +285,15 @@ describe('My courses', () => {
     }
   });
 
-  it('asks for the courses once more as the first read ends, whichever answer comes first', async () => {
+  it('asks for the courses once more as the first run ends, whichever answer comes first', async () => {
     signedIn();
     let read = false;
     server.use(
       http.get(api('/courses'), () => HttpResponse.json(read ? [os] : [])),
-      http.get(api('/me/portals'), () =>
-        HttpResponse.json([{ ...portals[0], firstSync: !read }, portals[1]]),
+      http.get(api('/connectors'), () => HttpResponse.json(connectors)),
+      http.get(api('/me/connections'), () => HttpResponse.json([connection])),
+      http.get(api('/me/connections/:id/runs'), () =>
+        HttpResponse.json([run(read ? 'succeeded' : 'queued')]),
       ),
     );
     const { queryClient } = renderApp('/');
@@ -267,9 +301,11 @@ describe('My courses', () => {
       await screen.findByText('Reading your Canvas for the first time'),
     ).toBeVisible();
 
-    // the sources say it ended before the courses were asked again
+    // the run says it ended before the courses were asked again
     read = true;
-    await queryClient.refetchQueries({ queryKey: ['get', '/api/me/portals'] });
+    await queryClient.refetchQueries({
+      queryKey: ['get', '/api/me/connections/{id}/runs'],
+    });
 
     const list = await screen.findByRole('list', { name: 'Your courses' });
     expect(
@@ -277,13 +313,11 @@ describe('My courses', () => {
     ).toBeVisible();
   });
 
-  it('notes a first read above the courses already there', async () => {
+  it('notes a first run above the courses already there', async () => {
     signedIn();
     server.use(
       http.get(api('/courses'), () => HttpResponse.json([os])),
-      http.get(api('/me/portals'), () =>
-        HttpResponse.json([{ ...portals[0], firstSync: true }, portals[1]]),
-      ),
+      ...connections([run('running')]),
     );
     renderApp('/');
 
@@ -294,47 +328,56 @@ describe('My courses', () => {
     expect(screen.getByRole('list', { name: 'Your courses' })).toBeVisible();
   });
 
-  it('shows no empty state before the sources have answered', async () => {
+  it('shows what a source says when its last run failed, with a way to connect again', async () => {
+    signedIn();
+    server.use(
+      http.get(api('/courses'), () => HttpResponse.json([os])),
+      ...connections([run('failed', { failCode: 'auth' })]),
+    );
+    renderApp('/');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Your sources' }),
+    ).toBeVisible();
+    expect(screen.getByText(/The source refused your sign-in/)).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Connect again' })).toHaveAttribute(
+      'href',
+      '/sources',
+    );
+  });
+
+  it('shows no status for sources that are up to date', async () => {
+    signedIn();
+    server.use(
+      http.get(api('/courses'), () => HttpResponse.json([os])),
+      ...connections([run('succeeded')]),
+    );
+    renderApp('/');
+
+    await screen.findByRole('list', { name: 'Your courses' });
+    expect(screen.queryByRole('heading', { name: 'Your sources' })).toBeNull();
+  });
+
+  it('shows no empty state before the connections have answered', async () => {
     signedIn();
     server.use(
       http.get(api('/courses'), () => HttpResponse.json([])),
-      http.get(api('/me/portals'), async () => {
+      http.get(api('/connectors'), () => HttpResponse.json(connectors)),
+      http.get(api('/me/connections'), async () => {
         await delay(100);
-        return HttpResponse.json([
-          { ...portals[0], firstSync: true },
-          portals[1],
-        ]);
+        return HttpResponse.json([connection]);
       }),
+      http.get(api('/me/connections/:id/runs'), () =>
+        HttpResponse.json([run('running')]),
+      ),
     );
     renderApp('/');
 
     expect(await screen.findByText('Loading your courses')).toBeVisible();
-    expect(screen.queryByRole('heading', { name: 'Add a source' })).toBeNull();
+    expect(screen.queryByText('No courses yet')).toBeNull();
     expect(
       await screen.findByText('Reading your Canvas for the first time'),
     ).toBeVisible();
-  });
-
-  it('keeps the sources for a user with nothing linked or picked', async () => {
-    signedIn();
-    server.use(
-      http.get(api('/courses'), () => HttpResponse.json([])),
-      http.get(api('/me/portals'), () =>
-        HttpResponse.json([
-          { ...portals[0], linked: false, status: null, instance: null },
-          portals[1],
-        ]),
-      ),
-      http.get(api('/portals/catalog/catalog'), () =>
-        HttpResponse.json({ total: 0, courses: [] }),
-      ),
-    );
-    renderApp('/');
-
-    expect(
-      await screen.findByRole('heading', { name: 'Add a source' }),
-    ).toBeVisible();
-    expect(screen.queryByText(/for the first time/)).toBeNull();
   });
 
   it('takes the old courses address home, and keeps the account at its own', async () => {

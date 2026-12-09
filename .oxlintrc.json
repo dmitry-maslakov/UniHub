@@ -4,6 +4,7 @@
     "typescript/no-explicit-any": "off",
     "typescript/no-floating-promises": "error"
   },
+  "ignorePatterns": ["libs/connector-kit/src/gen/**"],
   "env": {
     "node": true
   },
@@ -29,8 +30,8 @@
                   "!**/identity/contracts.js",
                   "**/access/**",
                   "!**/access/contracts.js",
-                  "**/accounts/**",
-                  "!**/accounts/contracts.js",
+                  "**/connections/**",
+                  "!**/connections/contracts.js",
                   "**/web/**",
                   "!**/web/contracts.js"
                 ],
@@ -62,8 +63,8 @@
                   "!**/identity/contracts.js",
                   "**/access/**",
                   "!**/access/contracts.js",
-                  "**/accounts/**",
-                  "!**/accounts/contracts.js",
+                  "**/connections/**",
+                  "!**/connections/contracts.js",
                   "**/web/**",
                   "!**/web/contracts.js"
                 ],
@@ -103,8 +104,8 @@
                   "!**/identity/contracts.js",
                   "**/access/**",
                   "!**/access/contracts.js",
-                  "**/accounts/**",
-                  "!**/accounts/contracts.js",
+                  "**/connections/**",
+                  "!**/connections/contracts.js",
                   "**/web/**",
                   "!**/web/contracts.js"
                 ],
@@ -136,8 +137,8 @@
                   "!**/identity/contracts.js",
                   "**/access/**",
                   "!**/access/contracts.js",
-                  "**/accounts/**",
-                  "!**/accounts/contracts.js",
+                  "**/connections/**",
+                  "!**/connections/contracts.js",
                   "**/web/**",
                   "!**/web/contracts.js"
                 ],
@@ -177,8 +178,8 @@
                   "!**/identity/contracts.js",
                   "**/access/**",
                   "!**/access/contracts.js",
-                  "**/accounts/**",
-                  "!**/accounts/contracts.js",
+                  "**/connections/**",
+                  "!**/connections/contracts.js",
                   "**/web/**",
                   "!**/web/contracts.js"
                 ],
@@ -210,8 +211,8 @@
                   "!**/identity/contracts.js",
                   "**/access/**",
                   "!**/access/contracts.js",
-                  "**/accounts/**",
-                  "!**/accounts/contracts.js",
+                  "**/connections/**",
+                  "!**/connections/contracts.js",
                   "**/web/**",
                   "!**/web/contracts.js"
                 ],
@@ -251,8 +252,8 @@
                   "!**/identity/contracts.js",
                   "**/access/**",
                   "!**/access/contracts.js",
-                  "**/accounts/**",
-                  "!**/accounts/contracts.js",
+                  "**/connections/**",
+                  "!**/connections/contracts.js",
                   "**/web/**",
                   "!**/web/contracts.js"
                 ],
@@ -284,8 +285,8 @@
                   "!**/identity/contracts.js",
                   "**/access/**",
                   "!**/access/contracts.js",
-                  "**/accounts/**",
-                  "!**/accounts/contracts.js",
+                  "**/connections/**",
+                  "!**/connections/contracts.js",
                   "**/web/**",
                   "!**/web/contracts.js"
                 ],
@@ -325,8 +326,8 @@
                   "!**/identity/contracts.js",
                   "**/access/**",
                   "!**/access/contracts.js",
-                  "**/accounts/**",
-                  "!**/accounts/contracts.js",
+                  "**/connections/**",
+                  "!**/connections/contracts.js",
                   "**/web/**",
                   "!**/web/contracts.js"
                 ],
@@ -358,8 +359,8 @@
                   "!**/identity/contracts.js",
                   "**/access/**",
                   "!**/access/contracts.js",
-                  "**/accounts/**",
-                  "!**/accounts/contracts.js",
+                  "**/connections/**",
+                  "!**/connections/contracts.js",
                   "**/web/**",
                   "!**/web/contracts.js"
                 ],
@@ -393,7 +394,7 @@
                   "**/processing/**",
                   "**/plugins/**",
                   "**/access/**",
-                  "**/accounts/**"
+                  "**/connections/**"
                 ],
                 "message": "identity uses no other module: the others use it"
               }
@@ -417,7 +418,7 @@
                   "**/processing/**",
                   "**/plugins/**",
                   "**/access/**",
-                  "**/accounts/**"
+                  "**/connections/**"
                 ],
                 "message": "identity uses no other module: the others use it"
               },
@@ -455,8 +456,8 @@
                   "!**/plugins/contracts.js",
                   "**/identity/**",
                   "!**/identity/contracts.js",
-                  "**/accounts/**",
-                  "!**/accounts/contracts.js",
+                  "**/connections/**",
+                  "!**/connections/contracts.js",
                   "**/web/**",
                   "!**/web/contracts.js"
                 ],
@@ -488,8 +489,8 @@
                   "!**/plugins/contracts.js",
                   "**/identity/**",
                   "!**/identity/contracts.js",
-                  "**/accounts/**",
-                  "!**/accounts/contracts.js",
+                  "**/connections/**",
+                  "!**/connections/contracts.js",
                   "**/web/**",
                   "!**/web/contracts.js"
                 ],
@@ -509,7 +510,7 @@
       }
     },
     {
-      "files": ["src/accounts/**"],
+      "files": ["src/connections/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -542,7 +543,7 @@
       }
     },
     {
-      "files": ["src/accounts/application/**"],
+      "files": ["src/connections/application/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -598,7 +599,7 @@
                   "**/plugins/**",
                   "**/identity/**",
                   "**/access/**",
-                  "**/accounts/**"
+                  "**/connections/**"
                 ],
                 "message": "web only serves the app's files: the browser talks to the other modules over HTTP"
               }
@@ -623,7 +624,7 @@
                   "**/plugins/**",
                   "**/identity/**",
                   "**/access/**",
-                  "**/accounts/**"
+                  "**/connections/**"
                 ],
                 "message": "platform knows no module: AppModule wires modules into it"
               }
@@ -656,7 +657,7 @@
                   "**/plugins/**",
                   "**/identity/**",
                   "**/access/**",
-                  "**/accounts/**",
+                  "**/connections/**",
                   "**/web/**",
                   "**/platform/**"
                 ],
@@ -702,8 +703,8 @@
                 "message": "the sdk and plugins never import the hub"
               },
               {
-                "group": ["@app/plugin-sdk/*"],
-                "message": "plugins use the sdk's index; host.ts is the hub's side of it"
+                "group": ["@app/plugin-sdk/*", "!@app/plugin-sdk/testing"],
+                "message": "plugins use the sdk's index (and its test kit, @app/plugin-sdk/testing, in specs); host.ts is the hub's side of it"
               },
               {
                 "group": ["@app/kernel", "@app/kernel/*"],

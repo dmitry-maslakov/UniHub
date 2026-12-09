@@ -1,8 +1,7 @@
 import {
-  FILE_CONTENT_STORED,
-  FILE_REMOVED,
-  ITEM_INGESTED,
-  ITEM_REMOVED,
+  CONTENT_REFERENCED,
+  CONTENT_UNREFERENCED,
+  TEXT_REFERENCED,
   type Message,
 } from '@app/plugin-sdk';
 import * as catalog from '../../catalog/contracts.js';
@@ -13,22 +12,18 @@ import * as catalog from '../../catalog/contracts.js';
 export function toSdkMessage(topic: string, payload: unknown): Message | null {
   const event = { topic, payload } as catalog.CatalogEvent;
   switch (event.topic) {
-    case catalog.ITEM_CHANGED: {
-      const { portal, itemId } = event.payload;
-      return { topic: ITEM_INGESTED, payload: { portal, itemId } };
-    }
-    case catalog.ITEM_REMOVED: {
-      const { portal, itemId } = event.payload;
-      return { topic: ITEM_REMOVED, payload: { portal, itemId } };
-    }
-    case catalog.FILE_CONTENT_CHANGED: {
-      const { portal, fileId, hash } = event.payload;
-      return { topic: FILE_CONTENT_STORED, payload: { portal, fileId, hash } };
-    }
-    case catalog.FILE_REMOVED: {
-      const { portal, fileId } = event.payload;
-      return { topic: FILE_REMOVED, payload: { portal, fileId } };
-    }
+    case catalog.CONTENT_REFERENCED:
+      return {
+        topic: CONTENT_REFERENCED,
+        payload: { hash: event.payload.hash },
+      };
+    case catalog.CONTENT_UNREFERENCED:
+      return {
+        topic: CONTENT_UNREFERENCED,
+        payload: { hash: event.payload.hash },
+      };
+    case catalog.TEXT_REFERENCED:
+      return { topic: TEXT_REFERENCED, payload: { hash: event.payload.hash } };
     default:
       event satisfies never;
       return null;

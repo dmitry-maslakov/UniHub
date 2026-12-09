@@ -1,29 +1,36 @@
 import { Injectable, Optional } from '@nestjs/common';
 import {
-  FILE_CONTENT_STORED,
-  FILE_REMOVED,
-  ITEM_INGESTED,
-  ITEM_REMOVED,
+  CONTENT_REFERENCED,
+  CONTENT_UNREFERENCED,
+  TEXT_REFERENCED,
   type Message,
 } from '@app/plugin-sdk';
 import type { RecordRef } from '../domain/records.js';
 import { TextIndexQueue } from './ports.js';
 
-// the record a message changed: a post's text, a file's name (one stored
-// content is a file's first, or new, or back from removed)
-export function recordOf(message: Message): RecordRef | null {
+// the records a message changed: bytes named, their title; bytes no link
+// names, their title and tree, which go; a text named, its record and its
+// title (the links' titles naming it: an announcement found by its title)
+export function recordsOf(message: Message): RecordRef[] {
+  const { hash } = message.payload;
   switch (message.topic) {
-    case ITEM_INGESTED:
-    case ITEM_REMOVED:
-      return { kind: 'post', id: message.payload.itemId };
-    case FILE_CONTENT_STORED:
-    case FILE_REMOVED:
-      return { kind: 'file', id: message.payload.fileId };
+    case CONTENT_REFERENCED:
+      return [{ kind: 'title', id: hash }];
+    case CONTENT_UNREFERENCED:
+      return [
+        { kind: 'title', id: hash },
+        { kind: 'tree', id: hash },
+      ];
+    case TEXT_REFERENCED:
+      return [
+        { kind: 'text', id: hash },
+        { kind: 'title', id: hash },
+      ];
   }
 }
 
 // What the search index makes of a message the plugins get too: a job for
-// the record it changed, under the message's id, so one the relay
+// each record it changed, under the message's id, so one the relay
 // publishes again is queued once. None with search off.
 @Injectable()
 export class IndexMessages {
@@ -33,7 +40,7 @@ export class IndexMessages {
   ) {}
 
   async publish(messageId: string, message: Message) {
-    const record = recordOf(message);
-    if (record) await this.queue?.enqueueRecord(record, messageId);
+    for (const record of recordsOf(message))
+      await this.queue?.enqueueRecord(record, messageId);
   }
 }

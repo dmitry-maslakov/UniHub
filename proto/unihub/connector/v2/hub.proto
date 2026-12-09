@@ -1,0 +1,131 @@
+// What the hub implements, and a connector calls (connectors-v3.md, section 8).
+// Announce, NextRun, Connections and OpenRun carry the connector's key
+// (`authorization: Bearer <key>`); every other call carries the token of its
+// run. What a run writes touches only the links of its connection.
+
+syntax = "proto3";
+
+package unihub.connector.v2;
+
+import "google/protobuf/empty.proto";
+import "unihub/connector/v2/types.proto";
+
+service Hub {
+  // A pull connector tells the hub what it is; the hub takes the manifest in
+  // place of the one it would get by calling Describe
+  rpc Announce(Manifest) returns (google.protobuf.Empty);
+  // A long poll: the run the hub assigned, or none once `wait_seconds` pass
+  rpc NextRun(NextRunRequest) returns (NextRunResponse);
+  // The connector's connections, for one that decides whom to visit
+  rpc Connections(google.protobuf.Empty) returns (ConnectionsResponse);
+  // A run the connector decides on, in the same queue as the hub's
+  rpc OpenRun(OpenRunRequest) returns (RunGrant);
+
+  // Things in the run's view, a batch each call
+  rpc Upsert(UpsertRequest) returns (UpsertResponse);
+  rpc Remove(RemoveRequest) returns (google.protobuf.Empty);
+  // The list under `scope` is whole: links under it this run did not
+  // confirm are closed. Ignored once the run says partial
+  rpc Complete(CompleteRequest) returns (google.protobuf.Empty);
+  rpc Have(HaveRequest) returns (HaveResponse);
+  // The bytes of a content: the header, the data, the sha256 at the end. Over
+  // http1, an HTTP PUT does the same (the kit's client)
+  rpc PutBlob(stream PutBlobRequest) returns (PutBlobResponse);
+  rpc HaveSet(HaveSetRequest) returns (HaveSetResponse);
+  // Ties the run's connection to a set in place of the one it had for the scope
+  rpc UseSet(UseSetRequest) returns (google.protobuf.Empty);
+  rpc Fail(FailRequest) returns (google.protobuf.Empty);
+  rpc Finish(FinishRequest) returns (google.protobuf.Empty);
+}
+
+message NextRunRequest {
+  int32 wait_seconds = 1;
+}
+
+message NextRunResponse {
+  // unset when no run came in time
+  optional RunGrant grant = 1;
+}
+
+message ConnectionSummary {
+  string id = 1;
+  string kind = 2;
+  string settings_json = 3;
+}
+
+message ConnectionsResponse {
+  repeated ConnectionSummary connections = 1;
+}
+
+message OpenRunRequest {
+  string connection_id = 1;
+}
+
+message UpsertRequest {
+  repeated Item items = 1;
+}
+
+message UpsertResponse {
+  int32 accepted = 1;
+}
+
+message RemoveRequest {
+  repeated string keys = 1;
+}
+
+message CompleteRequest {
+  // the key of a parent (a course, a tab, a repository); empty is the whole
+  // connection
+  string scope = 1;
+}
+
+message HaveRequest {
+  repeated string content_ids = 1;
+}
+
+message HaveResponse {
+  repeated ContentAnswer answers = 1;
+}
+
+message PutBlobRequest {
+  oneof part {
+    string content_id = 1;
+    bytes data = 2;
+    // the sha256 of all the data, hex, last
+    string sha256 = 3;
+  }
+}
+
+message PutBlobResponse {
+  string sha256 = 1;
+}
+
+message HaveSetRequest {
+  string set_id = 1;
+}
+
+message HaveSetResponse {
+  bool known = 1;
+}
+
+message UseSetRequest {
+  string scope = 1;
+  string set_id = 2;
+}
+
+message FailRequest {
+  string scope = 1;
+  FailCode code = 2;
+  optional int32 retry_after_seconds = 3;
+  optional string message = 4;
+}
+
+message FinishRequest {
+  string state_json = 1;
+  // the state the run began with, as its hash: a run whose state moved on
+  // since is refused with RUN_LOST
+  optional string expected = 2;
+  // the run did not see it all: no Complete counts
+  bool partial = 3;
+  SourceFacts source_facts = 4;
+}

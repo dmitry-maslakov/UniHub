@@ -8,19 +8,22 @@ const api = (path: string) => `http://localhost:3000/api${path}`;
 
 const item = (over: object = {}) => ({
   id: 'i1',
-  portal: 'canvas',
-  kind: 'announcement',
+  parentId: null,
+  type: 'announcement',
   title: 'Exam dates',
   url: 'https://canvas.example.edu/courses/1/discussion_topics/1',
   publishedAt: '2026-11-01T10:00:00.000Z',
-  raw: { message: 'x' },
+  changedAt: null,
+  meta: null,
+  attrs: null,
+  hasText: true,
   ...over,
 });
 
 const attachment = (over: object = {}) => ({
   id: 'f1',
-  portal: 'canvas',
-  itemId: 'i1',
+  parentId: 'i1',
+  type: 'file',
   name: 'rules.pdf',
   path: '',
   url: null,
@@ -47,21 +50,7 @@ const setup = ({
           slug: 'os',
           name: 'Operating systems',
           sources: ['canvas'],
-          portalCourses: [],
-        },
-      ]),
-    ),
-    http.get(api('/me/portals'), () =>
-      HttpResponse.json([
-        {
-          portal: 'canvas',
-          label: 'Canvas',
-          mode: 'token',
-          linked: true,
-          instance: null,
-          status: 'linked',
-          expiresAt: null,
-          picked: null,
+          sourceCourses: [],
         },
       ]),
     ),
@@ -79,7 +68,7 @@ const setup = ({
 };
 
 describe('a post', () => {
-  it('shows its text, date and attachments, and links to the portal in a new tab', async () => {
+  it('shows its text, date and attachments, and links to the source in a new tab', async () => {
     setup({
       files: [
         attachment(),
@@ -111,7 +100,7 @@ describe('a post', () => {
     expect(zip).toHaveTextContent('Archive');
     expect(zip).toHaveTextContent('Not available yet');
 
-    const portal = screen.getByRole('link', { name: /Open on Canvas/ });
+    const portal = screen.getByRole('link', { name: /Open at the source/ });
     expect(portal).toHaveAttribute(
       'href',
       'https://canvas.example.edu/courses/1/discussion_topics/1',
@@ -129,24 +118,15 @@ describe('a post', () => {
     });
     expect(back).toHaveAttribute('href', '/courses/os');
     expect(back.parentElement).toHaveTextContent(
-      /Operating systems · Announcement · Nov 1, 2026.* · Canvas/,
+      /Operating systems · Announcement · Nov 1, 2026.*/,
     );
   });
 
-  it('names the portal it opens on by its label', async () => {
-    setup();
+  it('says a post without text has none, and asks for no text', async () => {
+    setup({ post: item({ hasText: false }) });
     renderApp('/courses/os/posts/i1');
 
-    expect(
-      await screen.findByRole('link', { name: 'Open on Canvas' }),
-    ).toBeVisible();
-  });
-
-  it("says a locked post isn't open yet, and asks for no text", async () => {
-    setup({ post: item({ raw: null }) });
-    renderApp('/courses/os/posts/i1');
-
-    expect(await screen.findByText('Not open to you yet')).toBeVisible();
+    expect(await screen.findByText('No text here')).toBeVisible();
     expect(screen.queryByText(/The exam/)).toBeNull();
     expect(textAsked).toBe(0);
   });
@@ -156,11 +136,11 @@ describe('a post', () => {
     renderApp('/courses/os/posts/i1');
 
     expect(await screen.findByText('No text here')).toBeVisible();
-    expect(screen.queryByRole('link', { name: /Open on/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Open at/ })).toBeNull();
   });
 
   it('names an untitled post by its kind', async () => {
-    setup({ post: item({ title: null }) });
+    setup({ post: item({ title: '' }) });
     renderApp('/courses/os/posts/i1');
 
     expect(
