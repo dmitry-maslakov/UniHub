@@ -160,3 +160,16 @@ export class AccountConnectedError extends ConflictError {
     super('this account of the source is connected already, as another kind');
   }
 }
+
+// A connection the seed (connections:seed) can't declare: its connector
+// asks for more than one step, or settles secrets, which are never declared
+export class SeedNotSettledError extends UnprocessableError {
+  readonly reason = 'SEED_NOT_SETTLED';
+
+  constructor(
+    readonly connectorId: string,
+    readonly issue: string,
+  ) {
+    super(`connector "${connectorId}" can't be seeded: ${issue}`);
+  }
+}

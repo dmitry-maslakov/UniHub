@@ -482,6 +482,30 @@ A refused call's status says what to do: `INVALID_ARGUMENT` fix the item or the 
 
 File content is kept once per sha256 under `STORAGE_PATH`. One file may take up to `STORAGE_MAX_FILE_MB` (1024 MiB by default): past that the upload is refused (`CONTENT_TOO_LARGE`) and nothing of it is kept.
 
+### Seeding connections
+
+`npm run connections:seed -- <file.yaml>` (after `npm run build`; `-` reads stdin) makes the hub match a YAML document of the groups, the external connectors and the groups' connections it should have, through the same use cases as the admin's routes. It runs with `APP_ROLE=api`, so nothing else starts meanwhile, and is idempotent: a second run changes nothing, an edited document changes what it names. Nothing it doesn't name is removed. Secrets are never in it. It prints a line for each thing (`created`, `updated`, `unchanged`, `skipped`, `failed`) and exits 1 when anything failed, after doing the rest.
+
+```yaml
+groups: # created, or their name and domains set
+  - id: ftn # the group's slug; `all`, everyone, is there already
+    name: FTN
+    emailDomains: [uns.ac.rs, ftn.uns.ac.rs] # matched exactly: a subdomain is a domain of its own
+connectors: # external ones, registered as POST /api/admin/connectors does
+  - id: acs
+    transport: grpc # the default; or http
+    url: null # none for one that only pulls
+connections: # groups' connections
+  - connector: website
+    kind: section # optional when the connector has one kind a group may own
+    owner: { group: all } # a group's slug, or all
+    name: News # optional: its label, which also matches it to the one there is
+    settings:
+      { url: https://faculty.example.edu, name: News, sitemap: /sitemap.xml }
+```
+
+A connection's `settings` are the answers to its kind's form, given in one step: the connector checks them and settles the connection, as when an admin connects it (Website and PmWiki, above, list theirs). A connector that only pulls (registered with no `url`, like acs) can't be asked, so its manifest's fields check them: each answer is its field's type (a select one of its options), required ones given, no others; the connector checks them again at each run. A connection is the group's one for the same account of the source (a wiki's address, a section's site and list of pages), else the one of its kind with the same label (`name`, or the connector's own label), and is left alone when what's settled is what it has; a changed one is configured again and a run asked for. A connection of an external connector that hasn't announced its manifest yet is skipped, and made by a run after it has. One whose connector asks for a second step, or settles secrets, fails. A registered connector is never changed; a different `transport` or `url` is only told.
+
 ## Deploy
 
 `deploy/compose.yml` runs the hub on one server: caddy (TLS from Let's Encrypt) in front of the app, postgres and redis, and with its `search` profile OpenSearch and the models (Deploying search, below).

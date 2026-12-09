@@ -1,8 +1,10 @@
 // the only file other modules import from identity
 export { IdentityModule } from './identity.module.js';
 export {
+  CreateGroupCommand,
   GrantCourseAccessCommand,
   RevokeCourseAccessCommand,
+  UpdateGroupCommand,
 } from './application/commands.js';
 export {
   GroupEpochQuery,
@@ -10,6 +12,7 @@ export {
   CountCourseReadersQuery,
   IsAdminQuery,
   ListCourseReadersQuery,
+  ListGroupsQuery,
   StandingQuery,
   type CourseReaderDto,
 } from './application/queries.js';

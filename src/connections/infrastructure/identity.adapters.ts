@@ -1,7 +1,17 @@
 import { Injectable } from '@nestjs/common';
-import { QueryBus } from '@nestjs/cqrs';
-import { IsAdminQuery } from '../../identity/contracts.js';
-import { AdminsPort, GroupsPort } from '../application/ports.js';
+import { CommandBus, QueryBus } from '@nestjs/cqrs';
+import {
+  CreateGroupCommand,
+  IsAdminQuery,
+  ListGroupsQuery,
+  UpdateGroupCommand,
+} from '../../identity/contracts.js';
+import {
+  AdminsPort,
+  GroupDirectory,
+  GroupsPort,
+  type DeclaredGroup,
+} from '../application/ports.js';
 
 // the group everyone is in, with no rows (connectors-v3-plan.md, step 2)
 export const ALL_GROUP = 'all';
@@ -29,5 +39,28 @@ export class StubGroups extends GroupsPort {
 
   async exists(groupId: string) {
     return groupId === ALL_GROUP;
+  }
+}
+
+// identity's groups, set through its commands as an admin's are
+@Injectable()
+export class IdentityGroupDirectory extends GroupDirectory {
+  constructor(
+    private readonly queries: QueryBus,
+    private readonly commands: CommandBus,
+  ) {
+    super();
+  }
+
+  list() {
+    return this.queries.execute(new ListGroupsQuery());
+  }
+
+  async create(group: DeclaredGroup) {
+    return (await this.commands.execute(new CreateGroupCommand(group))).id;
+  }
+
+  update(id: string, group: Omit<DeclaredGroup, 'slug'>) {
+    return this.commands.execute(new UpdateGroupCommand(id, group));
   }
 }

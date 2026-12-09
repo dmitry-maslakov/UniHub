@@ -9,6 +9,7 @@ import { appOptions, configureApp } from './app.setup.js';
 import { redisConfig } from './platform/redis/redis.config.js';
 import { roleConfig } from './platform/role/role.config.js';
 import { issueConnectorKey } from './connections/cli/connector-key.js';
+import { seedConnections } from './connections/cli/connections-seed.js';
 import {
   exitCodeFor,
   MODELS_QUEUE,
@@ -19,6 +20,10 @@ import {
 // npm run connector:key -- <connector>: a key for an external connector,
 // printed once; with APP_ROLE=api, so nothing else runs meanwhile
 const CONNECTOR_KEY = 'connector-key';
+
+// npm run connections:seed -- <file|->: groups, external connectors and
+// groups' connections as a YAML document declares them; with APP_ROLE=api
+const CONNECTIONS_SEED = 'connections-seed';
 
 // npm run models:pending: prints how many jobs the heavy processors' queue
 // has to do and exits 0 when there are some, 3 when there are none, so a
@@ -51,6 +56,12 @@ async function bootstrap() {
   if (process.argv[2] === CONNECTOR_KEY) {
     const app = await NestFactory.createApplicationContext(AppModule);
     await issueConnectorKey(app, process.argv[3]);
+    await app.close();
+    return;
+  }
+  if (process.argv[2] === CONNECTIONS_SEED) {
+    const app = await NestFactory.createApplicationContext(AppModule);
+    await seedConnections(app, process.argv[3]);
     await app.close();
     return;
   }

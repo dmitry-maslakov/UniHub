@@ -1,8 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { EventBus } from '@nestjs/cqrs';
+import { isDeepStrictEqual } from 'node:util';
 import { create, type JsonObject } from '@bufbuild/protobuf';
 import {
+  ConfigureDoneSchema,
   ConfigureRequestSchema,
+  ConfigureResponseSchema,
   OwnerKind,
   type ConfigureResponse,
   type ConnectionKind,
@@ -25,8 +28,10 @@ import {
   ConnectorUnavailableError,
   NoSuchGroupError,
   OnePerOwnerError,
+  SeedNotSettledError,
 } from '../domain/errors.js';
 import { RunRequestedEvent } from '../domain/events.js';
+import { answerByFields } from '../domain/fields.js';
 import { groupOwner, userOwner, type Owner } from '../domain/owner.js';
 import { plainText } from '../domain/plain-text.js';
 import { SecretsVault } from '../domain/secrets-vault.js';
@@ -48,6 +53,15 @@ export type ConfigureOutcome =
   | { connection: Connection; form?: undefined };
 
 const OWNER_KINDS = { user: OwnerKind.USER, group: OwnerKind.GROUP };
+
+// what a seed did to a connection: made it, changed it, or found it as it is
+export type SeedOutcome = 'created' | 'updated' | 'unchanged';
+
+// the one Configure settled as the seed has it, and what became of it
+export interface Seeded {
+  connection: Connection;
+  outcome: SeedOutcome;
+}
 
 // Configure (connectors-v3.md, §8): the hub hands the person's answers to
 // the connector, step by step, till it settles a connection, or refuses
@@ -104,6 +118,65 @@ export class Configure {
     return this.configure(connector, kind, connection.owner, input, connection);
   }
 
+  // A group's connection the operator declares (connections:seed): the
+  // answers of one step, as an admin would give them. It's the connection
+  // there is when the connector settles the same account of the source
+  // (Configure's own rule) or, failing that, one of the kind with the same
+  // label; `label` names it in place of the connector's. Left as it is when
+  // what's settled is what it has, so a second seed changes nothing. The
+  // group is the seed's to have found: it names no actor, as it runs in the
+  // hub's process. A connector that asks for another step, or settles
+  // secrets, is refused: secrets are never declared.
+  async seed(
+    groupId: string,
+    connectorId: string,
+    kindId: string,
+    answers: JsonObject,
+    label?: string,
+  ): Promise<Seeded> {
+    const connector = await this.connectors.get(connectorId);
+    const owner = groupOwner(groupId);
+    const kind = kindOf(connector, kindId);
+    checkOwner(connector, kind, owner);
+    const response = await this.ask(connector, kind, owner, '', answers);
+    if (response.userError !== undefined)
+      throw new ConfigureRefusedError(
+        plainText(response.userError, connector.trust),
+      );
+    if (response.next.case === 'form')
+      throw new SeedNotSettledError(connectorId, 'it asks for another step');
+    if (response.next.case !== 'done')
+      throw new ConnectorUnavailableError(connector.id, 'no answer');
+    const settled = configuredOf(connector.id, response.next.value);
+    if (Object.keys(settled.secrets).length)
+      throw new SeedNotSettledError(connectorId, 'it settles secrets');
+    const configured = { ...settled, label: label?.trim() || settled.label };
+    const existing =
+      (configured.identity !== null &&
+        (await this.connections.byIdentity(
+          connector.id,
+          owner,
+          configured.identity,
+        ))) ||
+      (await this.connections.ofKind(connector.id, kind.id, owner)).find(
+        (c) => c.snapshot.label === configured.label,
+      ) ||
+      null;
+    if (existing && sameAs(existing, kind.id, configured))
+      return { connection: existing, outcome: 'unchanged' };
+    const connection = await this.settle(
+      connector,
+      kind,
+      owner,
+      configured,
+      existing,
+    );
+    return {
+      connection,
+      outcome: existing?.id === connection.id ? 'updated' : 'created',
+    };
+  }
+
   private async configure(
     connector: ConnectorEntry,
     kindId: string,
@@ -143,6 +216,10 @@ export class Configure {
     step: string,
     answers: JsonObject,
   ): Promise<ConfigureResponse> {
+    // one that only pulls has no address to be asked at: its manifest's
+    // fields are what it takes
+    if (connector.transport !== 'builtin' && connector.url === null)
+      return byFields(kind, answers);
     try {
       return await this.transport.configure(
         connector,
@@ -214,3 +291,37 @@ export class Configure {
     return connection;
   }
 }
+
+// Configure's answer for a connector that only pulls (answerByFields)
+function byFields(kind: ConnectionKind, answers: JsonObject) {
+  const answer = answerByFields(kind, answers);
+  if (answer.error !== undefined)
+    return create(ConfigureResponseSchema, { userError: answer.error });
+  return create(ConfigureResponseSchema, {
+    next: {
+      case: 'done',
+      value: create(ConfigureDoneSchema, {
+        settingsJson: JSON.stringify(answer.settings),
+        secretsJson: JSON.stringify(answer.secrets),
+        label: answer.label,
+      }),
+    },
+  });
+}
+
+// what the seed would settle is what the connection has, and it reads
+const sameAs = (
+  connection: Connection,
+  kind: string,
+  configured: Configured,
+) => {
+  const s = connection.snapshot;
+  return (
+    s.kind === kind &&
+    s.status === 'active' &&
+    s.label === configured.label &&
+    s.identity === configured.identity &&
+    s.expiresAt?.getTime() === configured.expiresAt?.getTime() &&
+    isDeepStrictEqual(s.settings, configured.settings)
+  );
+};

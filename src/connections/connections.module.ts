@@ -27,8 +27,10 @@ import {
   AdminsPort,
   BuiltinConnectors,
   ConnectorTransport,
+  GroupDirectory,
   GroupsPort,
 } from './application/ports.js';
+import { Seed } from './application/seed.js';
 import { Subscriptions } from './application/subscriptions.js';
 import { connectionsConfig } from './connections.config.js';
 import { ConnectionRepository } from './domain/connection.js';
@@ -49,6 +51,7 @@ import {
 import { SubscriptionsController } from './infrastructure/http/subscriptions.controller.js';
 import {
   IdentityAdmins,
+  IdentityGroupDirectory,
   StubGroups,
 } from './infrastructure/identity.adapters.js';
 import { InProcessTransport } from './infrastructure/in-process/in-process.transport.js';
@@ -102,12 +105,14 @@ import { PrismaSubscriptionRepository } from './infrastructure/prisma-subscripti
     { provide: ConnectorTransport, useClass: TransportRouter },
     { provide: GroupsPort, useClass: StubGroups },
     { provide: AdminsPort, useClass: IdentityAdmins },
+    { provide: GroupDirectory, useClass: IdentityGroupDirectory },
     Connectors,
     Connections,
     Configure,
     Subscriptions,
     ConnectorKeys,
     HiddenCourses,
+    Seed,
     AccessibleConnectionsHandler,
     ConnectionsOfUserHandler,
     RunConnectionHandler,

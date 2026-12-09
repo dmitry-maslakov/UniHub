@@ -42,8 +42,11 @@ import {
   AdminsPort,
   BuiltinConnectors,
   ConnectorTransport,
+  GroupDirectory,
   GroupsPort,
+  type DeclaredGroup,
 } from './ports.js';
+import { Seed } from './seed.js';
 import { Subscriptions } from './subscriptions.js';
 
 // In-memory ports for the application's unit tests.
@@ -362,6 +365,31 @@ export class FakeGroups extends GroupsPort {
   }
 }
 
+// identity's groups, as the seed sets them
+export class FakeGroupDirectory extends GroupDirectory {
+  readonly rows: (DeclaredGroup & { id: string })[] = [];
+  readonly calls: string[] = [];
+
+  async list() {
+    return this.rows.map((g) => ({ ...g }));
+  }
+
+  async create(group: DeclaredGroup) {
+    const id = `group-${this.rows.length + 1}`;
+    this.rows.push({ id, ...group });
+    this.calls.push(`create ${group.slug}`);
+    return id;
+  }
+
+  async update(id: string, group: Omit<DeclaredGroup, 'slug'>) {
+    Object.assign(
+      this.rows.find((g) => g.id === id)!,
+      group,
+    );
+    this.calls.push(`update ${id}`);
+  }
+}
+
 export class FakeAdmins extends AdminsPort {
   constructor(public readonly admins: string[] = []) {
     super();
@@ -418,11 +446,22 @@ export function setup(
   const adminsPort = new FakeAdmins(admins);
   const events = new FakeEvents();
   const builtinFound = new FakeBuiltin();
+  const directory = new FakeGroupDirectory();
   const registry = new Connectors(connectorRows, builtinFound, events.bus);
   const owned = new Connections(
     connections,
     connectorRows,
     subscriptions,
+    vault,
+    groups,
+    adminsPort,
+    events.bus,
+  );
+  const configure = new Configure(
+    registry,
+    transport,
+    connections,
+    owned,
     vault,
     groups,
     adminsPort,
@@ -439,16 +478,9 @@ export function setup(
     builtinFound,
     registry,
     owned,
-    configure: new Configure(
-      registry,
-      transport,
-      connections,
-      owned,
-      vault,
-      groups,
-      adminsPort,
-      events.bus,
-    ),
+    configure,
+    directory,
+    seed: new Seed(directory, registry, configure),
     subscribing: new Subscriptions(connections, subscriptions, groups),
     keys: new ConnectorKeys(registry, keys),
   };
