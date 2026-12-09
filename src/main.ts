@@ -9,18 +9,12 @@ import { appOptions, configureApp } from './app.setup.js';
 import { redisConfig } from './platform/redis/redis.config.js';
 import { roleConfig } from './platform/role/role.config.js';
 import { issueConnectorKey } from './connections/cli/connector-key.js';
-import { InstanceAdoption } from './plugins/contracts.js';
 import {
   exitCodeFor,
   MODELS_QUEUE,
   ModelsWorker,
   pendingJobs,
 } from './processing/contracts.js';
-
-// npm run instances:adopt: what a worker does first as it starts, giving
-// rows from before portals' sites were told apart theirs (README, Canvas),
-// and nothing else; with APP_ROLE=api, so nothing else runs meanwhile
-const ADOPT_INSTANCES = 'adopt-instances';
 
 // npm run connector:key -- <connector>: a key for an external connector,
 // printed once; with APP_ROLE=api, so nothing else runs meanwhile
@@ -57,12 +51,6 @@ async function bootstrap() {
   if (process.argv[2] === CONNECTOR_KEY) {
     const app = await NestFactory.createApplicationContext(AppModule);
     await issueConnectorKey(app, process.argv[3]);
-    await app.close();
-    return;
-  }
-  if (process.argv[2] === ADOPT_INSTANCES) {
-    const app = await NestFactory.createApplicationContext(AppModule);
-    await app.get(InstanceAdoption).done();
     await app.close();
     return;
   }

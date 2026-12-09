@@ -1,42 +1,27 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { StorageModule } from '../storage/contracts.js';
+import { catalogConfig } from './catalog.config.js';
+import { RunWriter } from './application/run-writer.js';
+import { ConnectionFacts, RunLog } from './application/run.ports.js';
+import { RunStore } from './domain/run/run.store.js';
+import {
+  PrismaConnectionFacts,
+  PrismaRunLog,
+} from './infrastructure/prisma-run.ports.js';
+import { PrismaRunStore } from './infrastructure/prisma-run.store.js';
 import {
   CreateCourseHandler,
   LinkPortalCourseHandler,
   UnlinkPortalCourseHandler,
 } from './application/course.handlers.js';
-import {
-  RemoveFileHandler,
-  SetFileContentHandler,
-  UpsertFileHandler,
-} from './application/file.handlers.js';
-import {
-  RemoveItemHandler,
-  UpsertItemHandler,
-} from './application/item.handlers.js';
-import { AdoptRecordsHandler } from './application/instance.handlers.js';
-import { UpsertPortalCourseHandler } from './application/portal-course.handlers.js';
-import { References } from './application/references.js';
-import {
-  ForgetAccountHandler,
-  StoreBytesHandler,
-  ViewCourseHandler,
-  ViewCoursesHandler,
-} from './application/view.handlers.js';
 import { CourseLinkRepository } from './domain/course-link/course-link.repository.js';
 import { CourseRepository } from './domain/course/course.repository.js';
-import { Instances } from './domain/instances.js';
-import { ItemRepository } from './domain/item/item.repository.js';
 import { PortalCourseRepository } from './domain/portal-course/portal-course.repository.js';
-import { PortalFileRepository } from './domain/portal-file/portal-file.repository.js';
-import { ViewRepository } from './domain/view/view.repository.js';
 import { CoursesAdminController } from './infrastructure/http/courses-admin.controller.js';
 import { PrismaCourseLinkRepository } from './infrastructure/prisma-course-link.repository.js';
 import { PrismaCourseRepository } from './infrastructure/prisma-course.repository.js';
-import { PrismaInstances } from './infrastructure/prisma-instances.js';
-import { PrismaItemRepository } from './infrastructure/prisma-item.repository.js';
 import { PrismaPortalCourseRepository } from './infrastructure/prisma-portal-course.repository.js';
-import { PrismaPortalFileRepository } from './infrastructure/prisma-portal-file.repository.js';
-import { PrismaViewRepository } from './infrastructure/prisma-view.repository.js';
 import {
   ListPortalCatalogHandler,
   ListSharedPortalCoursesHandler,
@@ -64,43 +49,25 @@ import {
   ListItemsHandler,
   ListVisibleItemsHandler,
 } from './infrastructure/read/items.read.js';
-import {
-  HasBytesHandler,
-  ViewsShownHandler,
-} from './infrastructure/read/views.read.js';
 
-// What portals publish (written by ingest), kept as versions that accounts
-// see through sights, and the courses admins make of it. The shared
-// account's records go through the aggregates, users' accounts' views
-// through ViewRepository; queries read the database straight into what
-// other modules get, cut to the viewers they're given.
+// What connectors report, as items and the links connections have to
+// them (connectors-v3.md, §2-§4), and the courses admins make of it. Runs
+// write through RunWriter; queries read the database straight into what
+// other modules get.
 @Module({
+  imports: [ConfigModule.forFeature(catalogConfig), StorageModule],
   controllers: [CoursesAdminController],
   providers: [
+    RunWriter,
+    { provide: RunStore, useClass: PrismaRunStore },
+    { provide: ConnectionFacts, useClass: PrismaConnectionFacts },
+    { provide: RunLog, useClass: PrismaRunLog },
     { provide: PortalCourseRepository, useClass: PrismaPortalCourseRepository },
-    { provide: ItemRepository, useClass: PrismaItemRepository },
-    { provide: PortalFileRepository, useClass: PrismaPortalFileRepository },
     { provide: CourseRepository, useClass: PrismaCourseRepository },
     { provide: CourseLinkRepository, useClass: PrismaCourseLinkRepository },
-    { provide: ViewRepository, useClass: PrismaViewRepository },
-    { provide: Instances, useClass: PrismaInstances },
-    References,
-    UpsertPortalCourseHandler,
-    UpsertItemHandler,
-    RemoveItemHandler,
-    UpsertFileHandler,
-    SetFileContentHandler,
-    RemoveFileHandler,
     CreateCourseHandler,
     LinkPortalCourseHandler,
     UnlinkPortalCourseHandler,
-    ViewCoursesHandler,
-    ViewCourseHandler,
-    StoreBytesHandler,
-    ForgetAccountHandler,
-    AdoptRecordsHandler,
-    HasBytesHandler,
-    ViewsShownHandler,
     ListCoursesHandler,
     ListHubCoursesHandler,
     FindCourseHandler,
@@ -121,5 +88,6 @@ import {
     ListPortalCatalogHandler,
     ListSharedPortalCoursesHandler,
   ],
+  exports: [RunWriter],
 })
 export class CatalogModule {}

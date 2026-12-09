@@ -26,3 +26,13 @@ export type CatalogEvent =
       topic: typeof FILE_REMOVED;
       payload: { portal: PortalId; fileId: string };
     };
+
+// What a run's writes tell the rest of the hub, through the outbox in the
+// transaction that makes them: bytes the hub now has under a content id,
+// to process once per sha256 (connectors-v3.md, §4)
+export const CONTENT_REFERENCED = 'catalog.content-referenced';
+
+export interface RunEvent {
+  topic: typeof CONTENT_REFERENCED;
+  payload: { hash: ContentHash };
+}

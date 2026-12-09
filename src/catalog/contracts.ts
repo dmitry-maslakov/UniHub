@@ -8,9 +8,23 @@ export {
   type Publishing,
   type Shown,
 } from './domain/publication.js';
-export type { Stamp } from './domain/view/view.repository.js';
 export { AcademicYear, CourseName, CourseSlug, Slug } from './domain/values.js';
+export { RunWriter } from './application/run-writer.js';
+export type { RunCtx } from './domain/run/run-ctx.js';
+export type { ItemInput } from './domain/run/item.js';
+export type { ContentAnswer } from './domain/run/lease.js';
+export type { FailCode, FailInput, FinishInput } from './domain/run/finish.js';
 export {
+  ContentHashMismatchError,
+  ContentLeasedError,
+  InvalidItemError,
+  QuotaError,
+  StateTooLargeError,
+  UnknownParentError,
+} from './domain/run/errors.js';
+export {
+  CONTENT_REFERENCED,
+  type RunEvent,
   FILE_CONTENT_CHANGED,
   FILE_REMOVED,
   ITEM_CHANGED,

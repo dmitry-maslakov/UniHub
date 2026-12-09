@@ -156,3 +156,18 @@ model HiddenCourse {
 
   @@id([userId, space, key])
 }
+
+// What a run leaves for its Finish (connectors-v3.md, §4, §7): a Complete
+// of a scope, and the registering of a set the space didn't have (key).
+// Applied only if the run isn't partial, then gone with the run's end.
+// runId is runs', not a foreign key: runs are history
+model RunDeferred {
+  runId     String
+  // complete | set
+  kind      String
+  scope     String
+  key       String?
+  createdAt DateTime @default(now())
+
+  @@id([runId, kind, scope])
+}
