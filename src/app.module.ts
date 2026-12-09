@@ -16,7 +16,6 @@ import { AccountsModule } from './accounts/accounts.module.js';
 import { HealthModule } from './health/health.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { IdentityModule } from './identity/identity.module.js';
-import { IngestModule } from './ingest/ingest.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { ProcessingModule } from './processing/processing.module.js';
 import { PluginsOutboxTransport } from './processing/contracts.js';
@@ -65,7 +64,6 @@ import { WebModule } from './web/contracts.js';
     AccessModule,
     AccountsModule,
     HealthModule,
-    IngestModule,
     StorageModule,
     ProcessingModule,
     WebModule,

@@ -5,7 +5,6 @@ import {
   CreateCourseCommand,
   LinkPortalCourseCommand,
   UnlinkPortalCourseCommand,
-  UpsertPortalCourseCommand,
 } from './commands.js';
 import { onFakes } from './handlers.fakes.js';
 
@@ -18,14 +17,7 @@ const year = AcademicYear.parse(2026);
 
 async function catalog() {
   const fakes = await onFakes();
-  const { id } = await fakes.commands.execute(
-    new UpsertPortalCourseCommand({
-      ...portalCourse,
-      name: 'OS 2026/27',
-      url: null,
-      meta: null,
-    }),
-  );
+  const id = await fakes.portalCourses.keep(portalCourse);
   const create = (slug: string) =>
     fakes.commands.execute(
       new CreateCourseCommand(Slug.parse(slug), CourseName.parse(slug)),
@@ -73,17 +65,6 @@ describe('course commands', () => {
     );
     const id = await portalCourses.recordId(unsent);
     expect(links.byPortalCourse.get(id!)).toMatchObject({ courseId: os.id });
-
-    // sent later, under the id the link named
-    const sent = await commands.execute(
-      new UpsertPortalCourseCommand({
-        ...unsent,
-        name: 'OS',
-        url: null,
-        meta: null,
-      }),
-    );
-    expect(sent.id).toBe(id);
   });
 
   it('unlink a portal course, saying whether it was linked, an unknown one too', async () => {

@@ -8,7 +8,6 @@ import type {
 } from '@app/kernel';
 import type { PortalRef } from '../domain/portal-ref.js';
 import type { CourseSlug } from '../domain/values.js';
-import type { Stamp } from '../domain/view/view.repository.js';
 
 // What other modules read from catalog: shapes of their own, so catalog's
 // records can change without breaking them. Read straight from the database
@@ -367,33 +366,6 @@ export class ListFilesWithContentQuery extends Query<FileDto[]> {
   constructor(
     public readonly after: string | null,
     public readonly limit: number,
-  ) {
-    super();
-  }
-}
-
-// For ingest's passes.
-
-// whether the hub has a file's bytes as the portal had them at `stamp`, in
-// a version any account sees of it
-export class HasBytesQuery extends Query<boolean> {
-  constructor(
-    public readonly file: PortalRef,
-    public readonly stamp: Stamp,
-  ) {
-    super();
-  }
-}
-
-// For plugins' runs and accounts' lists.
-
-// Which of these users' accounts have had a pass shown by `at` since they
-// were linked (or replaced): the others' next run is their first
-// (README, Portal accounts). Nothing of when, or of what they saw.
-export class ViewsShownQuery extends Query<string[]> {
-  constructor(
-    public readonly accounts: readonly string[],
-    public readonly at: Date,
   ) {
     super();
   }

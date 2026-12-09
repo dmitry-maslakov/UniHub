@@ -12,7 +12,6 @@ import type {
   ItemVersion,
 } from '../../generated/prisma/client.js';
 import type { PortalRef } from '../domain/portal-ref.js';
-import type { Stamp } from '../domain/view/view.repository.js';
 
 // What the repositories and the read side both know of catalog's rows: a
 // record's ids (PortalCourse, Item, File), its versions, and the accounts'
@@ -76,10 +75,4 @@ export const itemValues = (row: Pick<ItemVersion, 'raw'>) => ({
 
 export const courseValues = (row: Pick<CourseVersion, 'meta'>) => ({
   meta: row.meta as Json | null,
-});
-
-// a file's version of its bytes, as its columns hold it
-export const stampOf = ({ size, sourceUpdatedAt }: Stamp) => ({
-  size: size === null ? null : BigInt(size),
-  sourceUpdatedAt,
 });
