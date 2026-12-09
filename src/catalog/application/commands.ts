@@ -1,5 +1,4 @@
 import { Command } from '@nestjs/cqrs';
-import type { ContentHash } from '@app/kernel';
 import type {
   AcademicYear,
   CourseName,
@@ -34,16 +33,6 @@ export class LinkTopItemCommand extends Command<void> {
 // unlinking one that isn't linked changes nothing
 export class UnlinkTopItemCommand extends Command<{ changed: boolean }> {
   constructor(public readonly top: TopItemKey) {
-    super();
-  }
-}
-
-// What the lifecycle asks of processing (lifecycle.ts): take away what was
-// made of these bytes, which nothing refers to any longer. It runs in the
-// transaction of the one that asks, and taking away what isn't there is
-// harmless.
-export class DropDerivedContentCommand extends Command<void> {
-  constructor(public readonly hashes: readonly ContentHash[]) {
     super();
   }
 }

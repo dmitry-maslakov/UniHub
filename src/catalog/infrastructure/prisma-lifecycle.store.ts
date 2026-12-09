@@ -4,12 +4,10 @@ import { Outbox } from '@nestjs/outbox';
 import type { ContentHash } from '@app/kernel';
 import type { PrismaTxHost } from '../../platform/database/prisma.service.js';
 import { CONTENT_UNREFERENCED, type RunEvent } from '../domain/events.js';
-import type { Archived } from '../domain/lifecycle/lifecycle.js';
 import { LifecycleStore } from '../domain/lifecycle/lifecycle.store.js';
 
-// Reads processing's Representation, Unpacking and Member to tell what was
-// made of bytes: the one place catalog does, for the refcount (events.ts:
-// "their archives' members counted"). Taking it away is processing's.
+// Catalog's own tables only: what was made of bytes is processing's, which
+// hears of the bytes let go by the outbox.
 @Injectable()
 export class PrismaLifecycleStore extends LifecycleStore {
   constructor(
@@ -67,25 +65,6 @@ export class PrismaLifecycleStore extends LifecycleStore {
           SELECT 1 FROM "Link" l WHERE l."textHash" = t.hash)`;
   }
 
-  async orphans(after: string | null, limit: number) {
-    const rows = await this.tx.$queryRaw<{ hash: string }[]>`
-      SELECT c.hash FROM (
-        SELECT hash FROM "Representation"
-        UNION
-        SELECT hash FROM "Unpacking"
-        UNION
-        SELECT m.content FROM "Member" m
-        WHERE m.content IS NOT NULL
-          AND NOT EXISTS (
-            SELECT 1 FROM "ContentRef" cr WHERE cr.hash = m.hash)
-      ) c
-      WHERE (${after}::text IS NULL OR c.hash > ${after}::text)
-        AND NOT EXISTS (SELECT 1 FROM "ContentRef" cr WHERE cr.hash = c.hash)
-      ORDER BY c.hash
-      LIMIT ${limit}`;
-    return rows.map(({ hash }) => hash);
-  }
-
   async held(hashes: readonly string[]) {
     if (!hashes.length) return new Set<string>();
     const rows = await this.tx.contentRef.findMany({
@@ -94,18 +73,6 @@ export class PrismaLifecycleStore extends LifecycleStore {
       distinct: ['hash'],
     });
     return new Set(rows.flatMap(({ hash }) => (hash === null ? [] : [hash])));
-  }
-
-  async archived(contents: readonly string[]) {
-    if (!contents.length) return [];
-    const rows = await this.tx.member.findMany({
-      where: { content: { in: [...contents] } },
-      select: { content: true, hash: true },
-    });
-    return rows.map(({ content, hash }): Archived => ({
-      content: content!,
-      root: hash,
-    }));
   }
 
   async announce(hashes: readonly string[]) {

@@ -5,6 +5,7 @@ import { Prisma } from '../../../generated/prisma/client.js';
 import type { PrismaTxHost } from '../../../platform/database/prisma.service.js';
 import {
   ContentNamesQuery,
+  HeldContentsQuery,
   LinkedTextQuery,
   ListFindingsQuery,
   ListLinkedContentsQuery,
@@ -31,6 +32,23 @@ export class ContentNamesHandler implements IQueryHandler<ContentNamesQuery> {
       WHERE cr.hash = ${hash}
       ORDER BY l.title, l.mime
       LIMIT ${limit}`;
+  }
+}
+
+@QueryHandler(HeldContentsQuery)
+export class HeldContentsHandler implements IQueryHandler<HeldContentsQuery> {
+  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
+
+  async execute({ hashes }: HeldContentsQuery) {
+    if (!hashes.length) return [];
+    const rows = await this.txHost.tx.contentRef.findMany({
+      where: { hash: { in: [...hashes] } },
+      select: { hash: true },
+      distinct: ['hash'],
+    });
+    return rows.flatMap(({ hash }) =>
+      hash === null ? [] : [hash as ContentHash],
+    );
   }
 }
 

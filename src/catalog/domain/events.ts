@@ -7,8 +7,10 @@ import type { ContentHash } from '@app/kernel';
 
 // bytes the hub now has under a content id (a run's PutBlob)
 export const CONTENT_REFERENCED = 'catalog.content-referenced';
-// bytes no link names any longer, their archives' members counted: the GC
-// (step 11) says so, and what was made of them goes
+// bytes no ContentRef holds any longer: the lifecycle says so, and processing
+// looks again (a member of an archive some ref holds keeps its bytes), drops
+// what was made of them and the tree's members and deletes the bytes. It
+// sends the same for the members of a tree it dropped
 export const CONTENT_UNREFERENCED = 'catalog.content-unreferenced';
 // an item's text the hub keeps now, the first time a link names it
 export const TEXT_REFERENCED = 'catalog.text-referenced';

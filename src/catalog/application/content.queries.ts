@@ -23,6 +23,14 @@ export class ContentNamesQuery extends Query<ContentNameDto[]> {
   }
 }
 
+// those of these bytes that a ContentRef holds, linked or in its grace: the
+// hub still has a reason to keep them, and what was made of them
+export class HeldContentsQuery extends Query<ContentHash[]> {
+  constructor(public readonly hashes: readonly ContentHash[]) {
+    super();
+  }
+}
+
 export interface LinkedContentDto {
   hash: ContentHash;
   // as ContentNamesQuery gives them

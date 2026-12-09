@@ -3,10 +3,8 @@ import { ConfigModule } from '@nestjs/config';
 import { StorageModule } from '../storage/contracts.js';
 import { catalogConfig } from './catalog.config.js';
 import { Lifecycle } from './application/lifecycle.js';
-import { DerivedContent } from './application/lifecycle.ports.js';
 import { RunWriter } from './application/run-writer.js';
 import { LifecycleStore } from './domain/lifecycle/lifecycle.store.js';
-import { CommandBusDerived } from './infrastructure/command-bus-derived.js';
 import { LifecycleSchedule } from './infrastructure/lifecycle.schedule.js';
 import { PrismaLifecycleStore } from './infrastructure/prisma-lifecycle.store.js';
 import { ConnectionFacts, RunLog } from './application/run.ports.js';
@@ -38,6 +36,7 @@ import {
 } from './infrastructure/read/admin.read.js';
 import {
   ContentNamesHandler,
+  HeldContentsHandler,
   LinkedTextHandler,
   ListFindingsHandler,
   ListLinkedContentsHandler,
@@ -76,7 +75,6 @@ import {
     Lifecycle,
     LifecycleSchedule,
     { provide: LifecycleStore, useClass: PrismaLifecycleStore },
-    { provide: DerivedContent, useClass: CommandBusDerived },
     { provide: RunStore, useClass: PrismaRunStore },
     { provide: ConnectionFacts, useClass: PrismaConnectionFacts },
     { provide: RunLog, useClass: PrismaRunLog },
@@ -103,6 +101,7 @@ import {
     GrantSourcesHandler,
     VisibleHashesHandler,
     ContentNamesHandler,
+    HeldContentsHandler,
     ListLinkedContentsHandler,
     LinkedTextHandler,
     ListLinkedTextsHandler,

@@ -28,6 +28,7 @@ import {
   type SearchOutcome,
   type TextQuery,
   type UnrankedReason,
+  ReleasedAnnouncer,
 } from './ports.js';
 import type { TextHit } from './queries.js';
 
@@ -57,6 +58,17 @@ export class FakeContents extends ContentFacts {
 
   async holding(hash: ContentHash) {
     return this.named.get(hash) ?? [];
+  }
+
+  // refs that hold bytes no link names (in their grace)
+  readonly refs = new Set<ContentHash>();
+
+  async held(hashes: readonly ContentHash[]) {
+    return new Set(
+      hashes.filter(
+        (hash) => this.refs.has(hash) || (this.named.get(hash) ?? []).length,
+      ),
+    );
   }
 
   async *withContent() {
@@ -315,5 +327,13 @@ export class RecordedSearchMetrics extends SearchMetrics {
 
   unranked(reason: UnrankedReason) {
     this.unrankedBy.push(reason);
+  }
+}
+
+export class FakeReleased extends ReleasedAnnouncer {
+  readonly announced: ContentHash[] = [];
+
+  async unreferenced(hashes: readonly ContentHash[]) {
+    this.announced.push(...hashes);
   }
 }
