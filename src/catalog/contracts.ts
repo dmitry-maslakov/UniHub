@@ -3,6 +3,7 @@ export * from './application/commands.js';
 export * from './application/queries.js';
 export * from './application/records.queries.js';
 export * from './application/access.queries.js';
+export * from './application/content.queries.js';
 export {
   AcademicYear,
   CourseName,
@@ -26,11 +27,9 @@ export {
 } from './domain/run/errors.js';
 export {
   CONTENT_REFERENCED,
+  CONTENT_UNREFERENCED,
+  TEXT_REFERENCED,
   type RunEvent,
-  FILE_CONTENT_CHANGED,
-  FILE_REMOVED,
-  ITEM_CHANGED,
-  ITEM_REMOVED,
   type CatalogEvent,
 } from './domain/events.js';
 export { CourseSlugTakenError, UnknownCourseError } from './domain/errors.js';

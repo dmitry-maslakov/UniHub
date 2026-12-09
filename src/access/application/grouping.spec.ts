@@ -1,5 +1,5 @@
 import type { CourseDto, TopItemDto } from '../../catalog/contracts.js';
-import { grouped, slugsOf, viaOf } from './grouping.js';
+import { grouped, viaOf } from './grouping.js';
 
 const top = (
   itemId: string,
@@ -60,17 +60,5 @@ describe('grouped', () => {
       false,
     );
     expect(grouped([{ ...net, tops: [] }], [])[0].hidden).toBe(false);
-  });
-});
-
-describe('slugsOf', () => {
-  it("finds each top item's course by the item's id", () => {
-    expect(slugsOf(grouped([os, net], []))).toEqual(
-      new Map([
-        ['os-2026', 'os'],
-        ['os-wiki', 'os'],
-        ['net', 't~netnetnetnetnetn'],
-      ]),
-    );
   });
 });

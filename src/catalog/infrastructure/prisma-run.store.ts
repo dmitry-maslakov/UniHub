@@ -4,7 +4,11 @@ import { Outbox } from '@nestjs/outbox';
 import type { ContentHash } from '@app/kernel';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { PrismaTxHost } from '../../platform/database/prisma.service.js';
-import { CONTENT_REFERENCED, type RunEvent } from '../domain/events.js';
+import {
+  CONTENT_REFERENCED,
+  TEXT_REFERENCED,
+  type RunEvent,
+} from '../domain/events.js';
 import type { Deferred } from '../domain/run/finish.js';
 import type { Place } from '../domain/run/item.js';
 import {
@@ -115,9 +119,22 @@ export class PrismaRunStore extends RunStore {
       });
   }
 
+  // a text kept the first time tells the outbox (TEXT_REFERENCED)
   async saveTexts(texts: { hash: string; body: string }[]) {
-    if (texts.length)
-      await this.tx.text.createMany({ data: texts, skipDuplicates: true });
+    if (!texts.length) return;
+    const made = await this.tx.text.createManyAndReturn({
+      data: texts,
+      skipDuplicates: true,
+      select: { hash: true },
+    });
+    if (made.length)
+      await this.outbox.add<RunEvent['payload']>(
+        this.tx,
+        made.map(({ hash }): RunEvent => ({
+          topic: TEXT_REFERENCED,
+          payload: { hash: hash as ContentHash },
+        })),
+      );
   }
 
   async contentRefs(space: string, contentIds: string[]) {

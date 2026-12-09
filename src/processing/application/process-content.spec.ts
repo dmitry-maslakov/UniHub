@@ -6,7 +6,7 @@ import { sha256 } from '../../../test/sha256.js';
 import type { ProcessJob } from './plugin-job.js';
 import { ProcessContent } from './process-content.js';
 import {
-  FakeFiles,
+  FakeContents,
   FakeTextIndexQueue,
   holdersOf,
   InMemoryRepresentations,
@@ -35,11 +35,7 @@ function run(
     catalogOf({
       processors: [processor('pdf', ['.pdf'], instance, version, heavy)],
     }),
-    holdersOf(
-      new FakeFiles(
-        new Map(files.map((f, i) => [`f${i}`, { mime, hash, ...f }])),
-      ),
-    ),
+    holdersOf(FakeContents.of(files.map((f) => ({ mime, hash, ...f })))),
     blobs,
     representations,
     textIndex,
@@ -126,9 +122,7 @@ describe('ProcessContent', () => {
     const representations = new InMemoryRepresentations();
     const process = new ProcessContent(
       catalogOf({ processors: [processor('pdf', ['.pdf'], parts('text'))] }),
-      holdersOf(
-        new FakeFiles(new Map([['f0', { name: 'a.pdf', mime, hash }]])),
-      ),
+      holdersOf(FakeContents.of([{ name: 'a.pdf', mime, hash }])),
       new InMemoryBlobs({ holding: [lecture] }),
       representations,
     );
@@ -142,7 +136,7 @@ describe('ProcessContent', () => {
     const representations = new InMemoryRepresentations();
     const process = new ProcessContent(
       catalogOf({}),
-      holdersOf(new FakeFiles()),
+      holdersOf(new FakeContents()),
       new InMemoryBlobs(),
       representations,
     );
@@ -212,7 +206,7 @@ describe('ProcessContent', () => {
       const representations = new InMemoryRepresentations();
       const process = new ProcessContent(
         catalogOf({}),
-        holdersOf(new FakeFiles()),
+        holdersOf(new FakeContents()),
         new InMemoryBlobs(),
         representations,
       );

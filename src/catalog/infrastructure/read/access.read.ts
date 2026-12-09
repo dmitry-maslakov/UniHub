@@ -1,5 +1,6 @@
 import { QueryHandler, type IQueryHandler } from '@nestjs/cqrs';
 import { InjectTransactionHost } from '@nestjs-cls/transactional';
+import { Prisma } from '../../../generated/prisma/client.js';
 import type { PrismaTxHost } from '../../../platform/database/prisma.service.js';
 import {
   CourseRootsQuery,
@@ -75,12 +76,23 @@ export class GrantSourcesHandler implements IQueryHandler<GrantSourcesQuery> {
 export class VisibleHashesHandler implements IQueryHandler<VisibleHashesQuery> {
   constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
 
-  async execute({ scope }: VisibleHashesQuery) {
+  async execute({ scope, options: { texts, rootIds } }: VisibleHashesQuery) {
+    const under = rootIds
+      ? Prisma.sql`AND (l."rootId" = ANY(${[...rootIds]}::text[])
+          OR l."itemId" = ANY(${[...rootIds]}::text[]))`
+      : Prisma.empty;
     const rows = await this.txHost.tx.$queryRaw<{ hash: string }[]>`
       SELECT DISTINCT cr.hash FROM "Link" l
       JOIN "ContentRef" cr ON cr.id = l."contentRefId"
-      WHERE cr.hash IS NOT NULL AND ${linkVisibleSql(scope, 'l')}
-      ORDER BY cr.hash`;
+      WHERE cr.hash IS NOT NULL AND ${linkVisibleSql(scope, 'l')} ${under}
+      ${
+        texts
+          ? Prisma.sql`UNION SELECT l."textHash" FROM "Link" l
+              WHERE l."textHash" IS NOT NULL
+                AND ${linkVisibleSql(scope, 'l')} ${under}`
+          : Prisma.empty
+      }
+      ORDER BY 1`;
     return rows.map(({ hash }) => hash);
   }
 }

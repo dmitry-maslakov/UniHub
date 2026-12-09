@@ -1,6 +1,5 @@
 import type { ContentHash, PluginName } from '@app/kernel';
 import type { TextChunk } from '../domain/chunks.js';
-import type { Post } from '../domain/post-text.js';
 import {
   refId,
   type RecordKey,
@@ -17,10 +16,10 @@ import {
 import { Holders } from './holders.js';
 import type { PluginJob } from './plugin-job.js';
 import {
-  FileFacts,
+  ContentFacts,
   HtmlText,
   PluginJobQueue,
-  PostFacts,
+  TextFacts,
   SearchMetrics,
   TextIndex,
   TextIndexQueue,
@@ -35,39 +34,65 @@ import type { TextHit } from './queries.js';
 // In-memory ports for the application's unit tests; plugins come from
 // test/discovered-plugins.ts, content from test/in-memory-blobs.ts.
 
-// catalog's files by id; a removed one is left out
-export class FakeFiles extends FileFacts {
+// the names links give bytes, by their hash: bytes no link holds have none
+export class FakeContents extends ContentFacts {
+  constructor(readonly named = new Map<ContentHash, FileFact[]>()) {
+    super();
+  }
+
+  // links holding these bytes, each by its name
+  static of(
+    links: readonly (FileFact & { hash: ContentHash })[] = [],
+  ): FakeContents {
+    const contents = new FakeContents();
+    for (const { hash, name, mime } of links) contents.hold(hash, name, mime);
+    return contents;
+  }
+
+  // the bytes held under one more name
+  hold(hash: ContentHash, name: string, mime: FileFact['mime'] = null) {
+    this.named.set(hash, [...(this.named.get(hash) ?? []), { name, mime }]);
+    return this;
+  }
+
+  async holding(hash: ContentHash) {
+    return this.named.get(hash) ?? [];
+  }
+
+  async *withContent() {
+    for (const [hash, names] of this.named)
+      if (names.length) yield { hash, names };
+  }
+}
+
+// the items' texts links name, by their hash, and the titles they give
+// them
+export class FakeTexts extends TextFacts {
   constructor(
-    readonly files = new Map<string, FileFact & { hash: ContentHash }>(),
+    readonly saved = new Map<ContentHash, string>(),
+    readonly named = new Map<ContentHash, string[]>(),
   ) {
     super();
   }
 
-  async file(id: string) {
-    return this.files.get(id) ?? null;
+  // a text named by one more link, under this title
+  name(hash: ContentHash, body: string, title: string) {
+    this.saved.set(hash, body);
+    this.named.set(hash, [...(this.named.get(hash) ?? []), title]);
+    return this;
   }
 
-  async holding(hash: ContentHash) {
-    return [...this.files.values()].filter((file) => file.hash === hash);
+  async text(hash: ContentHash) {
+    return this.saved.get(hash) ?? null;
   }
 
-  async *withContent() {
-    for (const [id, file] of this.files) yield { ...file, id };
-  }
-}
-
-// catalog's posts by id; a removed one is left out
-export class FakePosts extends PostFacts {
-  constructor(readonly saved = new Map<string, Post & { updatedAt: Date }>()) {
-    super();
+  async titles(hash: ContentHash) {
+    return this.saved.has(hash) ? (this.named.get(hash) ?? []) : [];
   }
 
-  async post(id: string) {
-    return this.saved.get(id) ?? null;
-  }
-
-  async *posts() {
-    for (const [id, { updatedAt }] of this.saved) yield { id, updatedAt };
+  async *texts() {
+    for (const hash of this.saved.keys())
+      yield { hash, names: await this.titles(hash) };
   }
 }
 
@@ -108,11 +133,11 @@ export class InMemoryUnpackings extends UnpackingRepository {
   }
 }
 
-// the files' holders, and the members of these trees
+// the bytes' holders, and the members of these trees
 export const holdersOf = (
-  files: FileFacts,
+  contents: ContentFacts,
   unpackings: UnpackingRepository = new InMemoryUnpackings(),
-) => new Holders(files, unpackings);
+) => new Holders(contents, unpackings);
 
 export class FakeQueue extends PluginJobQueue {
   readonly enqueued: PluginJob[] = [];

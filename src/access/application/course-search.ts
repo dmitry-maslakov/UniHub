@@ -1,32 +1,42 @@
 import { Injectable } from '@nestjs/common';
 import { QueryBus } from '@nestjs/cqrs';
+import type { ContentHash } from '@app/kernel';
 import {
-  ListVisibleContentQuery,
-  ListVisibleItemsQuery,
+  ListFindingsQuery,
   type CourseSlug,
-  type Reader,
 } from '../../catalog/contracts.js';
 import {
-  ListContainedQuery,
+  ListContainersQuery,
   SearchTextsQuery,
 } from '../../processing/contracts.js';
 import { Readable } from './readable.js';
+import { AccessScopes, type AccessScope } from './scope.js';
+import {
+  hashesOf,
+  searchResults,
+  type SearchResultView,
+  type SearchView,
+} from './search-views.js';
 import type { SearchRequest } from './search-request.js';
-import { placesOf, searchResults, type SearchView } from './views.js';
+import { searchableOf, VisibleHashes } from './visible-hashes.js';
 
 // Search over what a user may read, for REST and MCP. The index knows
-// nothing of who reads what: the user's scope (AccessScope) picks the
-// courses, catalog the files and items they read through it, and only those
-// are looked through: the files' contents, the members with a text of those
-// that are archives, the files' names, those archives' members' paths and
-// the items' texts. So a grant taken back, a group left, or a link closed,
-// counts from the next search on. Every course the user reads is looked
-// through, hidden or not; `shown` cuts a search of all courses to those
-// they show among theirs (the web app's).
+// nothing of who reads what, and keys everything by sha256
+// (connectors-v3.md, §4): the user's scope (AccessScope) gives the hashes
+// they may find, before anything is ranked, kept a while per scope
+// (VisibleHashes); what the index finds is then shown by the user's own
+// links holding it. A link the user no longer reads, or a hash no link of
+// theirs names, counts from the next search on (or once the kept hashes run
+// out, for new bytes in a scope that stays the same). Every link the user
+// reads is looked through, hidden or not; `shown` cuts a search of all
+// courses to what they search by default (their own connections and those
+// they subscribed to) and leaves out what they hide (the web app's).
 @Injectable()
 export class CourseSearch {
   constructor(
     private readonly queries: QueryBus,
+    private readonly scopes: AccessScopes,
+    private readonly visible: VisibleHashes,
     private readonly readable: Readable,
   ) {}
 
@@ -42,65 +52,57 @@ export class CourseSearch {
       shown?: boolean;
     },
   ): Promise<SearchView> {
-    const read = course
-      ? await this.inCourse(userId, course)
-      : await this.everywhere(userId, shown);
-    // only these kinds: the other's ids aren't given to the index
-    const { courses } = read;
-    const files = type === 'posts' ? [] : read.files;
-    const posts = type === 'files' ? [] : read.posts;
-    if (!files.length && !posts.length) return { results: [] };
-    const archives = [...new Set(files.map(({ hash }) => hash))];
-    const contained = archives.length
-      ? await this.queries.execute(new ListContainedQuery(archives))
-      : [];
-    const places = placesOf(files, contained);
+    const scope = await this.scopes.of(userId);
+    const { links, hashes, rootIds, hiddenBy } = course
+      ? await this.inCourse(scope, course)
+      : {
+          links: shown ? scope.searchedByDefault() : scope.links(),
+          hashes: await this.visible.searchable(scope, { byDefault: shown }),
+          rootIds: undefined,
+          hiddenBy: shown ? userId : undefined,
+        };
+    if (hashes && !hashes.size) return { results: [] };
     const hits = await this.queries.execute(
       new SearchTextsQuery(
         q,
         {
-          contents: [...places.keys()],
-          posts: posts.map(({ itemId }) => itemId),
-          files: files.map(({ fileId }) => fileId),
-          archives,
+          hashes: hashes && ([...hashes] as ContentHash[]),
+          contents: type !== 'posts',
+          texts: type !== 'files',
         },
         limit,
       ),
     );
-    return {
-      results: searchResults(hits, { places, files, posts, courses }).slice(
-        0,
-        limit,
+    if (!hits.length) return { results: [] };
+    const found = hashesOf(hits);
+    const containers = await this.queries.execute(
+      new ListContainersQuery(found),
+    );
+    const findings = await this.queries.execute(
+      new ListFindingsQuery(
+        links,
+        [...new Set([...found, ...containers.map((c) => c.container)])],
+        { rootIds, hiddenBy },
       ),
+    );
+    // a title matched is looked for as either (the index can't tell a
+    // file's name from a post's title): what the reader didn't ask for goes
+    const asked = (result: SearchResultView) =>
+      type === undefined || (type === 'posts') === (result.type === 'post');
+    return {
+      results: searchResults(hits, { findings, containers })
+        .filter(asked)
+        .slice(0, limit),
     };
   }
 
-  private async inCourse(userId: string, slug: CourseSlug) {
-    const { reader, course, rootIds } = await this.readable.course(
-      userId,
-      slug,
-    );
-    const [files, posts] = await this.visible(reader, rootIds);
-    return { courses: [course], files, posts };
-  }
-
-  // the courses, to name a result's as the user sees them
-  private async everywhere(userId: string, shown: boolean) {
-    const { reader, courses: all } = await this.readable.courses(userId);
-    const courses = shown ? all.filter(({ hidden }) => !hidden) : all;
-    if (!courses.length) return { courses, files: [], posts: [] };
-    const [files, posts] = await this.visible(
-      reader,
-      courses.flatMap(({ tops }) => tops.map(({ itemId }) => itemId)),
-    );
-    return { courses, files, posts };
-  }
-
-  // what the reader reads, of these top items
-  private visible(reader: Reader, rootIds: string[]) {
-    return Promise.all([
-      this.queries.execute(new ListVisibleContentQuery(reader, rootIds)),
-      this.queries.execute(new ListVisibleItemsQuery(reader, rootIds)),
-    ]);
+  // The course as the user names it, as they see it among theirs
+  // (Readable): what they may find under its top items. NotReadableError
+  // for one they read nothing of
+  private async inCourse(scope: AccessScope, slug: CourseSlug) {
+    const { rootIds } = await this.readable.courseIn(scope, slug);
+    const links = scope.links();
+    const hashes = new Set(await searchableOf(this.queries, links, rootIds));
+    return { links, hashes, rootIds, hiddenBy: undefined };
   }
 }

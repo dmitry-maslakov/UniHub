@@ -4,16 +4,17 @@ import { RepresentationRepository } from '../domain/representation.js';
 import { LIMITS } from '../domain/tree-budget.js';
 import { isCurrent, kept, UnpackingRepository } from '../domain/unpacking.js';
 import { Dispatch } from './dispatch.js';
-import { FileFacts, PluginJobQueue } from './ports.js';
+import { ContentFacts, PluginJobQueue } from './ports.js';
 
 // Queues processing and unpacking that should exist but don't: a new
-// plugin, a new version of one or of the hub's limits, a file renamed to a
-// type it now takes, work lost with redis, a job that gave up. It walks
-// files to their current trees and on to the members kept in them.
+// plugin, a new version of one or of the hub's limits, bytes named anew by
+// a name a processor takes, work lost with redis, a job that gave up. It
+// walks the bytes links hold to their current trees and on to the members
+// kept in them.
 @Injectable()
 export class Reconcile {
   constructor(
-    private readonly files: FileFacts,
+    private readonly contents: ContentFacts,
     private readonly dispatch: Dispatch,
     private readonly representations: RepresentationRepository,
     private readonly unpackings: UnpackingRepository,
@@ -30,10 +31,10 @@ export class Reconcile {
         queued++;
       }
     };
-    for await (const file of this.files.withContent()) {
-      await missing(this.dispatch.processing(file));
-      for (const job of this.dispatch.unpacking(file)) {
-        const tree = await this.unpackings.current(file.hash);
+    for await (const content of this.contents.withContent()) {
+      await missing(this.dispatch.processing(content));
+      for (const job of this.dispatch.unpacking(content)) {
+        const tree = await this.unpackings.current(content.hash);
         if (!tree || !isCurrent(tree, job.key, LIMITS.policy)) {
           await this.queue.requeue(job);
           queued++;
@@ -41,7 +42,10 @@ export class Reconcile {
         }
         for (const { path, mime, hash } of kept(tree.members))
           await missing(
-            this.dispatch.processing({ name: basename(path), mime, hash }),
+            this.dispatch.processing({
+              hash,
+              names: [{ name: basename(path), mime }],
+            }),
           );
       }
     }

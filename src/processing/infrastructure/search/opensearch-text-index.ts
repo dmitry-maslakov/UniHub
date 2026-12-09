@@ -42,6 +42,8 @@ import {
   indexName,
   PIPELINE,
   pipelineName,
+  recordsIndexBody,
+  recordsIndexName,
 } from './text-index.mapping.js';
 import { contentHits, searchRequest } from './text-index.search.js';
 
@@ -62,14 +64,21 @@ interface KeysPage<K> {
 type RecordFields = Omit<RecordKey, 'id'> & { record: RecordKey['id'] };
 type ManifestFields = RecordFields & { digest: string; chunks: number };
 
-// The index, and with vectors the hybrid search pipeline, made when first
-// used, and made again when a write or a read finds either gone (then tried
-// once more), so the app starts while OpenSearch is away and outlives a new
-// volume or a deleted index or pipeline.
+// The records of the texts' index from before they had one of their own:
+// keyed by catalog's ids, of kinds no search asks for but a tree's
+const LEGACY_RECORDS = { exists: { field: 'kind' } };
+
+// The indices, the texts' and the records', and with vectors the hybrid
+// search pipeline, made when first used, and made again when a write or a
+// read finds any gone (then tried once more), so the app starts while
+// OpenSearch is away and outlives a new volume or a deleted index or
+// pipeline. A search reads both indices.
 @Injectable()
 export class OpenSearchTextIndex extends TextIndex {
   private readonly index: string;
   private readonly body: ReturnType<typeof indexBody>;
+  private readonly records: string;
+  private readonly recordsBody: ReturnType<typeof recordsIndexBody>;
   // none without vectors: a keyword search takes no pipeline
   private readonly pipeline: string | null;
   private ensured?: Promise<void>;
@@ -84,6 +93,8 @@ export class OpenSearchTextIndex extends TextIndex {
     super();
     this.index = indexName(prefix, embedding);
     this.body = indexBody(embedding);
+    this.records = recordsIndexName(prefix, embedding);
+    this.recordsBody = recordsIndexBody(embedding);
     this.pipeline = embedding && pipelineName(prefix);
   }
 
@@ -97,21 +108,25 @@ export class OpenSearchTextIndex extends TextIndex {
         chunkDocs(key, chunks),
         manifest(key, chunks.length),
         versionsOf(key, key.version),
+        this.index,
       ),
     );
   }
 
   async remove(of: { hash: ContentHash; processor: PluginName }) {
-    await this.onIndex(() => this.deleting(versionsOf(of)));
+    await this.onIndex(() => this.deleting(this.index, versionsOf(of)));
   }
 
   async *keys() {
-    yield* this.pages<RepresentationKey>(manifestKeys);
+    yield* this.pages<RepresentationKey>(this.index, manifestKeys);
   }
 
   async recordManifest(ref: RecordRef) {
     const { body } = await this.onIndex(() =>
-      this.client.get({ index: this.index, id: refId(ref) }, { ignore: [404] }),
+      this.client.get(
+        { index: this.records, id: refId(ref) },
+        { ignore: [404] },
+      ),
     );
     if (!body.found) return null;
     const { record, chunks: _, ...manifest } = body._source as ManifestFields;
@@ -132,6 +147,7 @@ export class OpenSearchTextIndex extends TextIndex {
         (await this.isThere(manifest))
           ? recordOf(manifest, manifest.digest)
           : null,
+        this.records,
       ),
     );
   }
@@ -140,7 +156,7 @@ export class OpenSearchTextIndex extends TextIndex {
   async putRecordFingerprint(key: RecordKey) {
     await this.onIndex(() =>
       this.client.update({
-        index: this.index,
+        index: this.records,
         id: refId(key),
         body: { doc: { fingerprint: key.fingerprint } },
       }),
@@ -153,15 +169,16 @@ export class OpenSearchTextIndex extends TextIndex {
     await this.onIndex(async () => {
       if (await this.isThere(ref))
         await this.client.delete(
-          { index: this.index, id: refId(ref), refresh: 'wait_for' },
+          { index: this.records, id: refId(ref), refresh: 'wait_for' },
           { ignore: [404] },
         );
-      await this.deleting(recordOf(ref));
+      await this.deleting(this.records, recordOf(ref));
     });
   }
 
   async *recordKeys() {
     for await (const { record, ...key } of this.pages<RecordFields>(
+      this.records,
       recordManifestKeys,
     ))
       yield { ...key, id: record } as RecordKey;
@@ -175,7 +192,10 @@ export class OpenSearchTextIndex extends TextIndex {
     const { body } = await this.onIndex(
       () =>
         this.client.search(
-          { index: this.index, ...searchRequest(query, this.pipeline) },
+          {
+            index: [this.index, this.records],
+            ...searchRequest(query, this.pipeline),
+          },
           { requestTimeout: SEARCH_TIMEOUT_MS },
         ),
       { first: false },
@@ -183,39 +203,35 @@ export class OpenSearchTextIndex extends TextIndex {
     return contentHits(body.hits.hits);
   }
 
-  // The pipeline put (the same again is harmless) and the index with this
-  // generation's mapping, made if missing. One of this generation made
-  // before a field was added gets it: putting a mapping adds the fields it
-  // lacks, and refuses one that differs.
+  // The pipeline put (the same again is harmless) and the indices with
+  // their generation's mapping, each made if missing; then the texts'
+  // index rid of the records it held before they had their own.
   private async create() {
     if (this.pipeline)
       await this.client.searchPipeline.put({
         id: this.pipeline,
         body: PIPELINE,
       });
-    await this.client.indices
-      .create({ index: this.index, body: this.body })
-      .catch((err: unknown) => {
-        if (!isAlreadyThere(err)) throw err;
-      });
-    const { body } = await this.client.indices.getMapping({
-      index: this.index,
+    await this.made(this.index, this.body);
+    await this.made(this.records, this.recordsBody);
+    await this.deleting(this.index, LEGACY_RECORDS);
+  }
+
+  // One of this generation made before a field was added gets it: putting
+  // a mapping adds the fields it lacks, and refuses one that differs.
+  private async made(index: string, body: ReturnType<typeof indexBody>) {
+    await this.client.indices.create({ index, body }).catch((err: unknown) => {
+      if (!isAlreadyThere(err)) throw err;
     });
+    const { body: mapping } = await this.client.indices.getMapping({ index });
     // made by hand, or by a write to a node left to create unihub-* indices
     // (the compose files tell it not to): not this generation's analyzers,
     // nor this model's vectors
-    if (
-      !isDeepStrictEqual(
-        body[this.index]?.mappings._meta,
-        this.body.mappings._meta,
-      )
-    )
-      throw new Error(
-        `index ${this.index} exists with another mapping: delete it`,
-      );
+    if (!isDeepStrictEqual(mapping[index]?.mappings._meta, body.mappings._meta))
+      throw new Error(`index ${index} exists with another mapping: delete it`);
     await this.client.indices.putMapping({
-      index: this.index,
-      body: { properties: this.body.mappings.properties },
+      index,
+      body: { properties: body.mappings.properties },
     });
   }
 
@@ -228,26 +244,27 @@ export class OpenSearchTextIndex extends TextIndex {
     docs: object[][],
     { id, body }: { id: string; body: object },
     others: Types.Common_QueryDsl.QueryContainer | null,
+    index: string,
   ) {
     for (let i = 0; i < docs.length; i += BULK) {
       const { body } = await this.client.bulk({
-        index: this.index,
+        index,
         body: docs.slice(i, i + BULK).flat(),
       });
       if (body.errors) throw bulkError(body.items);
     }
     await this.client.index({
-      index: this.index,
+      index,
       id,
       body,
       ...(others && { refresh: 'wait_for' as const }),
     });
-    if (others) await this.deleting(others);
+    if (others) await this.deleting(index, others);
   }
 
-  // whether a document is there, as a get sees it: at once
+  // whether a record's document is there, as a get sees it: at once
   private async has(id: string) {
-    return (await this.client.exists({ index: this.index, id })).body;
+    return (await this.client.exists({ index: this.records, id })).body;
   }
 
   // anything of a record: its manifest, or its first chunk without one
@@ -257,12 +274,13 @@ export class OpenSearchTextIndex extends TextIndex {
 
   // the keys a composite aggregation buckets, paged by its after_key
   private async *pages<K>(
+    index: string,
     query: (after?: KeysPage<K>['after_key']) => API.Search_RequestBody,
   ) {
     let after: KeysPage<K>['after_key'];
     do {
       const { body } = await this.onIndex(() =>
-        this.client.search({ index: this.index, body: query(after) }),
+        this.client.search({ index, body: query(after) }),
       );
       const page = body.aggregations?.keys as unknown as KeysPage<K>;
       yield* page.buckets.map(({ key }) => key);
@@ -307,9 +325,9 @@ export class OpenSearchTextIndex extends TextIndex {
     }
   }
 
-  private deleting(query: Types.Common_QueryDsl.QueryContainer) {
+  private deleting(index: string, query: Types.Common_QueryDsl.QueryContainer) {
     return this.client.deleteByQuery({
-      index: this.index,
+      index,
       refresh: true,
       conflicts: 'proceed',
       body: { query },

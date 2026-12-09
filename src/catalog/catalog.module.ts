@@ -31,6 +31,14 @@ import {
   ListLinkableTopItemsHandler,
 } from './infrastructure/read/admin.read.js';
 import {
+  ContentNamesHandler,
+  LinkedTextHandler,
+  ListFindingsHandler,
+  ListLinkedContentsHandler,
+  ListLinkedTextsHandler,
+  TextNamesHandler,
+} from './infrastructure/read/content.read.js';
+import {
   FindCourseHandler,
   ListCoursesHandler,
 } from './infrastructure/read/courses.read.js';
@@ -38,21 +46,16 @@ import {
   GetCourseFileHandler,
   ListCourseContentsHandler,
   ListCourseFilesHandler,
-  ListVisibleContentHandler,
 } from './infrastructure/read/files.read.js';
 import {
   GetCourseItemHandler,
   GetTextHandler,
   ListCourseItemsHandler,
-  ListVisibleItemsHandler,
 } from './infrastructure/read/items.read.js';
 import {
   GetFileHandler,
   GetItemHandler,
   GetPortalCourseHandler,
-  ListFilesOfContentHandler,
-  ListFilesWithContentHandler,
-  ListItemsHandler,
 } from './infrastructure/read/records.read.js';
 
 // What connectors report, as items and the links connections have to
@@ -76,25 +79,26 @@ import {
     FindCourseHandler,
     ListCourseItemsHandler,
     GetCourseItemHandler,
-    ListVisibleItemsHandler,
-    GetTextHandler,
+      GetTextHandler,
     ListCourseFilesHandler,
     GetCourseFileHandler,
     ListCourseContentsHandler,
-    ListVisibleContentHandler,
-    ListHubCoursesHandler,
+      ListHubCoursesHandler,
     ListLinkableTopItemsHandler,
     GetPortalCourseHandler,
     GetItemHandler,
     GetFileHandler,
-    ListFilesOfContentHandler,
-    ListItemsHandler,
-    ListFilesWithContentHandler,
-    SetsInUseHandler,
+          SetsInUseHandler,
     CourseRootsHandler,
     GrantSourcesHandler,
     VisibleHashesHandler,
-  ],
+    ContentNamesHandler,
+    ListLinkedContentsHandler,
+    LinkedTextHandler,
+    ListLinkedTextsHandler,
+    TextNamesHandler,
+    ListFindingsHandler,
+    ],
   exports: [RunWriter],
 })
 export class CatalogModule {}

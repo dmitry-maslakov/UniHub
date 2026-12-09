@@ -6,6 +6,7 @@ import {
   VisibleHashesQuery,
 } from '../../catalog/contracts.js';
 import { StandingQuery, type Standing } from '../../identity/contracts.js';
+import { ListContainedQuery } from '../../processing/contracts.js';
 import {
   AccessScopes,
   OwnedConnections,
@@ -47,7 +48,18 @@ function setUp() {
     [SetsInUseQuery, () => []],
     [CourseRootsQuery, () => ['os-2026']],
     [GrantSourcesQuery, () => [{ connectionId: 'wiki', setId: null }]],
-    [VisibleHashesQuery, () => state.hashes],
+    [
+      VisibleHashesQuery,
+      ({ options }: VisibleHashesQuery) =>
+        options.texts ? [...state.hashes, 't1'] : state.hashes,
+    ],
+    [
+      ListContainedQuery,
+      ({ hashes }: ListContainedQuery) =>
+        hashes.includes('h1' as never)
+          ? [{ container: 'h1', path: 'a/b.c', hash: 'm1' }]
+          : [],
+    ],
   ]);
   const scopes = new AccessScopes(
     bus.queries,
@@ -77,6 +89,7 @@ function setUp() {
     cache,
     asked,
     of: async () => hashes.of(await scopes.of('ana')),
+    searchable: async () => hashes.searchable(await scopes.of('ana')),
   };
 }
 
@@ -124,5 +137,17 @@ describe('VisibleHashes', () => {
     state.connections = [];
     expect(await of()).toEqual(new Set());
     expect(cache.kept.size).toBe(0);
+  });
+
+  // what a search may find: the bytes, their archives' members with a
+  // text, and the items' texts, kept apart from the bytes alone
+  it('adds the members and the texts for a search, kept apart from the bytes alone', async () => {
+    const { of, searchable, asked, cache } = setUp();
+
+    expect(await searchable()).toEqual(new Set(['h1', 't1', 'm1']));
+    expect(await searchable()).toEqual(new Set(['h1', 't1', 'm1']));
+    expect(await of()).toEqual(new Set(['h1']));
+    expect(asked()).toBe(2);
+    expect(cache.kept.size).toBe(2);
   });
 });

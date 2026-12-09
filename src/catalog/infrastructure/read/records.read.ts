@@ -7,9 +7,6 @@ import {
   GetFileQuery,
   GetItemQuery,
   GetPortalCourseQuery,
-  ListFilesOfContentQuery,
-  ListFilesWithContentQuery,
-  ListItemsQuery,
   type FileDto,
   type ItemDto,
 } from '../../application/records.queries.js';
@@ -138,68 +135,5 @@ export class GetFileHandler implements IQueryHandler<GetFileQuery> {
       select: select(withContent),
     });
     return row && fileOf(row);
-  }
-}
-
-@QueryHandler(ListFilesOfContentQuery)
-export class ListFilesOfContentHandler implements IQueryHandler<ListFilesOfContentQuery> {
-  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
-
-  async execute({ hash }: ListFilesOfContentQuery) {
-    const where = { contentRef: { hash } } satisfies Prisma.LinkWhereInput;
-    const rows = await this.txHost.tx.item.findMany({
-      where: { links: { some: where } },
-      select: select(where),
-      orderBy: { id: 'asc' },
-    });
-    return rows.flatMap((row) => fileOf(row) ?? []);
-  }
-}
-
-@QueryHandler(ListItemsQuery)
-export class ListItemsHandler implements IQueryHandler<ListItemsQuery> {
-  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
-
-  async execute({ after, limit }: ListItemsQuery) {
-    const where = {
-      ...withoutContent,
-      rootId: { not: null },
-    } satisfies Prisma.LinkWhereInput;
-    const rows = await this.txHost.tx.item.findMany({
-      where: {
-        links: { some: where },
-        ...(after !== null && { id: { gt: after } }),
-      },
-      select: { id: true, links: { where, select: { updatedAt: true } } },
-      orderBy: { id: 'asc' },
-      take: limit,
-    });
-    return rows.map(({ id, links }) => ({
-      id,
-      updatedAt: new Date(
-        Math.max(...links.map(({ updatedAt }) => updatedAt.getTime())),
-      ),
-    }));
-  }
-}
-
-@QueryHandler(ListFilesWithContentQuery)
-export class ListFilesWithContentHandler implements IQueryHandler<ListFilesWithContentQuery> {
-  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
-
-  async execute({ after, limit }: ListFilesWithContentQuery) {
-    const where = {
-      contentRef: { hash: { not: null } },
-    } satisfies Prisma.LinkWhereInput;
-    const rows = await this.txHost.tx.item.findMany({
-      where: {
-        links: { some: where },
-        ...(after !== null && { id: { gt: after } }),
-      },
-      select: select(where),
-      orderBy: { id: 'asc' },
-      take: limit,
-    });
-    return rows.flatMap((row) => fileOf(row) ?? []);
   }
 }

@@ -10,7 +10,7 @@ import {
 import { HiddenCoursesOfQuery } from '../../connections/contracts.js';
 import { NotReadableError } from './errors.js';
 import { grouped } from './grouping.js';
-import { AccessScopes } from './scope.js';
+import { AccessScopes, type AccessScope } from './scope.js';
 
 // What a user may read, for each use case of access. The rule is
 // AccessScope's (connectors-v3.md, §3): catalog finds only the links the
@@ -33,17 +33,26 @@ export class Readable {
   // The courses the user reads, as they see them (grouping.ts), those they
   // hide too, by name
   async courses(userId: string) {
-    const reader = await this.reader(userId);
+    return this.coursesIn(await this.scopes.of(userId));
+  }
+
+  // the same, of a scope the caller worked out already
+  async coursesIn(scope: AccessScope) {
+    const reader = scope.reader();
     const [courses, hidden] = await Promise.all([
       this.queries.execute(new ListCoursesQuery(reader)),
-      this.queries.execute(new HiddenCoursesOfQuery(userId)),
+      this.queries.execute(new HiddenCoursesOfQuery(scope.userId)),
     ]);
     return { reader, courses: grouped(courses, hidden) };
   }
 
   // one of them by its slug, with the ids of its top items
   async course(userId: string, slug: CourseSlug) {
-    const { reader, courses } = await this.courses(userId);
+    return this.courseIn(await this.scopes.of(userId), slug);
+  }
+
+  async courseIn(scope: AccessScope, slug: CourseSlug) {
+    const { reader, courses } = await this.coursesIn(scope);
     const course = courses.find((c) => c.slug === slug);
     if (!course) throw new NotReadableError('course');
     return { reader, course, rootIds: course.tops.map(({ itemId }) => itemId) };

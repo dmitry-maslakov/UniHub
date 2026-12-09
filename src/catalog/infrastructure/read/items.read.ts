@@ -6,10 +6,8 @@ import {
   GetCourseItemQuery,
   GetTextQuery,
   ListCourseItemsQuery,
-  ListVisibleItemsQuery,
   type CourseItemDto,
   type Reader,
-  type VisibleItemDto,
 } from '../../application/queries.js';
 import { readSql, type Under } from './links.sql.js';
 
@@ -48,22 +46,6 @@ export class GetCourseItemHandler implements IQueryHandler<GetCourseItemQuery> {
       itemsSql(reader, { itemId }, Prisma.empty),
     );
     return item ?? null;
-  }
-}
-
-@QueryHandler(ListVisibleItemsQuery)
-export class ListVisibleItemsHandler implements IQueryHandler<ListVisibleItemsQuery> {
-  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
-
-  async execute({ reader, rootIds }: ListVisibleItemsQuery) {
-    if (rootIds && !rootIds.length) return [];
-    return this.txHost.tx.$queryRaw<VisibleItemDto[]>`
-      WITH ${readSql(reader, { roots: rootIds })}
-      SELECT m."itemId", m."rootId", m.type, m.title, m.url, m."publishedAt",
-        m."textHash"
-      FROM m
-      WHERE m."textHash" IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM ct WHERE ct."itemId" = m."itemId")`;
   }
 }
 

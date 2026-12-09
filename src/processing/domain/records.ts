@@ -4,26 +4,32 @@ import { chunksOf } from './chunks.js';
 import { POST_TEXT_VERSION } from './post-text.js';
 import { kept, type Made, type Unpacking } from './unpacking.js';
 
-// What the search index keeps besides the processors' texts, each under
-// the id of what it's of: a post's text (an item), a file's name, and the
-// paths of the members an archive's tree kept (under its content's hash).
-// A record's chunks go by a hash, as a text's do, so a search answers each
-// hash once: a name or a path by the content it names, with that content's
-// pages, and a post by one of its own, as no two posts are one.
+// What the search index keeps besides the processors' texts, each keyed by
+// a sha256 (connectors-v3.md, §4): an item's text (a post, a page) by its
+// own hash, the names links give bytes or a text (a file's name, a post's
+// title) by that hash, and the paths of the members an archive's tree kept
+// by its content's hash. A record's chunks go by a hash, as a text's do, so
+// a search answers each hash once: a name or a path by the content it
+// names, with that content's pages, and an item's text and title by its
+// own. Who may find what is the search's filter, a
+// set of hashes, not the index's.
 
-// the item's or the file's id, the archive's content hash
-export type RecordRef =
-  { kind: 'post' | 'file'; id: string } | { kind: 'tree'; id: ContentHash };
+// a text's hash, the hash of the bytes or text named, the archive's
+// content hash
+export type RecordRef = {
+  kind: 'text' | 'title' | 'tree';
+  id: ContentHash;
+};
 export type RecordKind = RecordRef['kind'];
 
 // and what it was made from, so the reconcile tells one that's out of date
 export type RecordKey = RecordRef & { fingerprint: string };
 
-// a chunk of the post, the file's name, a member's path
+// a chunk of the text, a name, a member's path
 export interface RecordChunk {
   hash: ContentHash;
   text: string;
-  // a tree's: the member's path
+  // a title's: the whole name; a tree's: the member's path
   member?: string;
 }
 
@@ -33,9 +39,8 @@ export interface RecordEntry {
 }
 
 // What the index says of a record: its key, and a digest of its chunks, so
-// one made again from something else but of the same chunks (a post edited
-// past its text, a file moved) has only this written again, its chunks and
-// their vectors kept
+// one made again from something else but of the same chunks has only this
+// written again, its chunks and their vectors kept
 export type RecordManifest = RecordKey & { digest: string };
 
 // the ref as one string, for ids
@@ -52,45 +57,51 @@ export const manifestOf = ({ key, chunks }: RecordEntry): RecordManifest => ({
   ),
 });
 
-// a post changes when catalog writes it, and with the rule its text is made
-// by (POST_TEXT_VERSION)
-export const postKey = (
-  id: string,
-  { updatedAt }: { updatedAt: Date },
+// a text is the same for its hash; only the rule it is read by
+// (POST_TEXT_VERSION) makes it again
+export const textKey = (hash: ContentHash): RecordKey => ({
+  kind: 'text',
+  id: hash,
+  fingerprint: `${POST_TEXT_VERSION}`,
+});
+
+// its text as read (post-text.ts) in chunks, by its hash
+export const textEntry = (hash: ContentHash, text: string): RecordEntry => ({
+  key: textKey(hash),
+  chunks: chunksOf([text]).map(({ text }) => ({ hash, text })),
+});
+
+// the names a title record holds, at most: what many links name under as
+// many names is found by the first of them, in their order
+export const MAX_NAMES = 20;
+
+// the names links give the bytes or text, each once, in order, up to
+// MAX_NAMES
+export const titleNames = (names: readonly string[]) =>
+  [...new Set(names.map((name) => name.trim()).filter(Boolean))]
+    .sort()
+    .slice(0, MAX_NAMES);
+
+// bytes or a text are titled anew when their links' names change
+export const titleKey = (
+  hash: ContentHash,
+  names: readonly string[],
 ): RecordKey => ({
-  kind: 'post',
-  id,
-  fingerprint: `${POST_TEXT_VERSION}__${updatedAt.toISOString()}`,
+  kind: 'title',
+  id: hash,
+  fingerprint: digest(titleNames(names)),
 });
 
-// its text (post-text.ts) in chunks, by a hash of the post's own
-export const postEntry = (
-  id: string,
-  post: { updatedAt: Date },
-  text: string,
-): RecordEntry => {
-  const hash = sha256(`post:${id}`);
-  return {
-    key: postKey(id, post),
-    chunks: chunksOf([text]).map(({ text }) => ({ hash, text })),
-  };
-};
-
-// a file that holds content, by its name; one without isn't searched
-export interface NamedFile {
-  name: string;
-  hash: ContentHash;
-}
-
-export const fileKey = (id: string, { name, hash }: NamedFile): RecordKey => ({
-  kind: 'file',
-  id,
-  fingerprint: digest([name, hash]),
-});
-
-export const fileEntry = (id: string, file: NamedFile): RecordEntry => ({
-  key: fileKey(id, file),
-  chunks: chunksOf([file.name]).map(({ text }) => ({ hash: file.hash, text })),
+// each name in chunks, by the hash named, the chunk saying which name it is
+// of: a reader is shown a name only if a link of theirs gives it
+export const titleEntry = (
+  hash: ContentHash,
+  names: readonly string[],
+): RecordEntry => ({
+  key: titleKey(hash, names),
+  chunks: titleNames(names).flatMap((name) =>
+    chunksOf([name]).map(({ text }) => ({ hash, text, member: name })),
+  ),
 });
 
 // a tree is made again only for another unpacker version or policy

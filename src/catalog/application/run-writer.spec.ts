@@ -9,7 +9,7 @@ import { InMemoryBlobs } from '../../../test/in-memory-blobs.js';
 import { sha256 } from '../../../test/sha256.js';
 import { BlobStore } from '../../storage/contracts.js';
 import { catalogConfig } from '../catalog.config.js';
-import { CONTENT_REFERENCED } from '../domain/events.js';
+import { CONTENT_REFERENCED, TEXT_REFERENCED } from '../domain/events.js';
 import type { ItemInput } from '../domain/run/item.js';
 import { LEASE_MS, RENEW_MS } from '../domain/run/lease.js';
 import type { RunCtx } from '../domain/run/run-ctx.js';
@@ -80,6 +80,15 @@ const bytes = (text: string) => Readable.from([Buffer.from(text)]);
 afterEach(() => vi.useRealTimers());
 
 describe('RunWriter.upsert', () => {
+  it('tells the outbox of a text the first time a link names it', async () => {
+    const { writer, store } = await setup();
+    await writer.upsert(runOf('A'), [course, { ...tab, text: 'hello' }]);
+    await writer.upsert(runOf('B'), [course, { ...tab, text: 'hello' }]);
+    expect(store.events).toEqual([
+      { topic: TEXT_REFERENCED, payload: { hash: sha256('hello') } },
+    ]);
+  });
+
   it('links a connection to items by key, the same item for another', async () => {
     const { writer, store } = await setup();
     const a = runOf('A');

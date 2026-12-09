@@ -7,7 +7,11 @@ import {
   ContentUnpacker,
   describe as describeConnector,
 } from './decorators.js';
-import { ITEM_INGESTED, ITEM_REMOVED, type Message } from './messages.js';
+import {
+  CONTENT_REFERENCED,
+  CONTENT_UNREFERENCED,
+  type Message,
+} from './messages.js';
 import type { RunContext } from './run.js';
 
 const manifest: ManifestJson = {
@@ -43,7 +47,7 @@ describe('plugin decorators', () => {
     class ProcessorWithoutProcess {}
 
     // @ts-expect-error an aggregator needs handle()
-    @Aggregator({ name: 'd', topics: [ITEM_INGESTED] })
+    @Aggregator({ name: 'd', topics: [CONTENT_REFERENCED] })
     class AggregatorWithoutHandle {}
 
     // @ts-expect-error an unpacker needs unpack()
@@ -99,21 +103,29 @@ describe('plugin decorators', () => {
     }
 
     // @ts-expect-error it listens to item.removed but handles only item.ingested
-    @Aggregator({ name: 'g', topics: [ITEM_INGESTED, ITEM_REMOVED] })
+    @Aggregator({
+      name: 'g',
+      topics: [CONTENT_REFERENCED, CONTENT_UNREFERENCED],
+    })
     class HandlesTooFew {
-      async handle(message: Message<typeof ITEM_INGESTED>) {
-        void message.payload.itemId;
+      async handle(message: Message<typeof CONTENT_REFERENCED>) {
+        void message.payload.hash;
       }
     }
 
-    @Aggregator({ name: 'h', topics: [ITEM_INGESTED, ITEM_REMOVED] })
+    @Aggregator({
+      name: 'h',
+      topics: [CONTENT_REFERENCED, CONTENT_UNREFERENCED],
+    })
     class HandlesBoth {
-      async handle(message: Message<'item.ingested' | 'item.removed'>) {
-        void message.payload.itemId;
+      async handle(
+        message: Message<'content.referenced' | 'content.unreferenced'>,
+      ) {
+        void message.payload.hash;
       }
     }
 
-    @Aggregator({ name: 'i', topics: [ITEM_INGESTED] })
+    @Aggregator({ name: 'i', topics: [CONTENT_REFERENCED] })
     class HandlesAny {
       async handle(message: Message) {
         void message.topic;

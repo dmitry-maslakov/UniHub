@@ -15,7 +15,7 @@ import { treeKey } from '../domain/records.js';
 import { Dispatch } from './dispatch.js';
 import type { UnpackJob } from './plugin-job.js';
 import {
-  FakeFiles,
+  FakeContents,
   FakeQueue,
   FakeTextIndexQueue,
   InMemoryUnpackings,
@@ -48,9 +48,7 @@ function run(
     unpackers: [unpacker('bundle', ['.bundle'], instance, version)],
     processors: [processor('text', ['.c', '.md'])],
   });
-  const files = new FakeFiles(
-    new Map([['f', { name: 'lab.bundle', mime: null, hash }]]),
-  );
+  const files = FakeContents.of([{ name: 'lab.bundle', mime: null, hash }]);
   const blobs = new InMemoryBlobs({ holding: [container] });
   const unpackings = new InMemoryUnpackings();
   const queue = new FakeQueue();
@@ -413,9 +411,9 @@ describe('UnpackContent', () => {
     expect(tree()?.members).toHaveLength(2);
   });
 
-  it('leaves content no file of a type it takes holds, or a plugin turned off', async () => {
+  it('leaves content no link names as a type it takes, or a plugin turned off', async () => {
     const { unpack, job, files, tree } = run();
-    files.files.set('f', { name: 'lab.txt', mime: null, hash: job.key.hash });
+    files.named.set(job.key.hash, [{ name: 'lab.txt', mime: null }]);
 
     await unpack.run(job);
     await unpack.run({

@@ -1,10 +1,8 @@
-import { Readable } from 'node:stream';
 import type { INestApplication } from '@nestjs/common';
 import { getQueueToken } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
 import type { Client } from '@opensearch-project/opensearch';
-import type { PortalIngest } from '@app/plugin-sdk';
-import { NO_INSTANCE, PluginName } from '@app/kernel';
+import { PluginName } from '@app/kernel';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
 import { OPENSEARCH } from '../src/platform/search/opensearch.module.js';
 import { TextIndex } from '../src/processing/application/ports.js';
@@ -18,21 +16,23 @@ import {
   GENERATION,
   indexBody,
   indexName,
+  recordsIndexName,
 } from '../src/processing/infrastructure/search/text-index.mapping.js';
 import { bootApp } from './app.js';
 import { testEnv, testVectors } from './env.js';
 import { FakeEmbedder } from './fake-models.js';
 import { FakePluginsModule } from './fake-plugins.js';
-import { portalIngest } from './ingest.js';
 import { sha256 } from './sha256.js';
+import { sourceOf, type Source } from './sources.js';
 
 // The texts' and the records' way into OpenSearch, through the queue, and
 // back in step with postgres. What is indexed and what is queued is checked
 // on fakes (IndexText, IndexRecord, ReconcileIndex), how OpenSearch's
 // answers are read on a stub of its client (OpenSearchTextIndex).
 
-const portal = 'search-index-test';
+const connector = 'search-index-test';
 const index = indexName(testEnv.OPENSEARCH_INDEX_PREFIX, testVectors);
+const records = recordsIndexName(testEnv.OPENSEARCH_INDEX_PREFIX, testVectors);
 // what fake-text (version 1) makes of content: a part per form feed, and
 // what fake-pdf does
 const text = (content: string, version = 1, processor = 'fake-text') => ({
@@ -62,7 +62,7 @@ const WAIT = { timeout: 60_000, interval: 200 };
 
 describe('search index', { timeout: 120_000 }, () => {
   let app: INestApplication;
-  let hub: PortalIngest;
+  let source: Source;
   let prisma: PrismaService;
   let opensearch: Client;
 
@@ -103,14 +103,22 @@ describe('search index', { timeout: 120_000 }, () => {
     );
     await opensearch.indices.delete({ index }, { ignore: [404] });
   };
+  // a file the connection holds, named so, its bytes uploaded
   const upload = async (name: string, content: string) => {
-    await hub.file({ externalId: name, name });
-    await hub.content(name, Readable.from([content]));
+    await source.send([
+      { key: name, type: 'file', title: name, contentId: `${name}@1` },
+    ]);
+    await source.upload(`${name}@1`, content);
   };
+  // the connection's link of an item gone
+  const remove = (key: string) =>
+    prisma.link.deleteMany({
+      where: { connectionId: source.connectionId, item: { key } },
+    });
   // a record's documents, by id, with what they hold
   const record = async (kind: string, id: string) => {
     const { body } = await opensearch.search({
-      index,
+      index: records,
       body: {
         size: 1_000,
         query: {
@@ -127,25 +135,17 @@ describe('search index', { timeout: 120_000 }, () => {
       async () => expect(await record(kind, id)).toEqual(expected),
       WAIT,
     );
-  const idOf = async (table: 'item' | 'file', externalId: string) =>
-    (
-      await (prisma[table] as typeof prisma.file).findUniqueOrThrow({
-        where: {
-          portal_instance_externalId: {
-            instance: NO_INSTANCE,
-            portal,
-            externalId,
-          },
-        },
-      })
-    ).id;
-  const post = (externalId: string, body: string) =>
-    hub.item({ externalId, kind: 'post', title: 'Notice', raw: { body } });
+  // an item and its text, as a connector sends it
+  const post = (key: string, text: string) =>
+    source.send([{ key, type: 'post', title: 'Notice', text }]);
 
   beforeAll(async () => {
     app = await bootApp({ imports: [FakePluginsModule] });
-    hub = portalIngest(app, portal);
     prisma = app.get(PrismaService);
+    source = await sourceOf(app, {
+      connector,
+      owner: { type: 'group', id: 'all' },
+    });
     opensearch = app.get(OPENSEARCH);
   });
 
@@ -196,8 +196,8 @@ describe('search index', { timeout: 120_000 }, () => {
       refresh: true,
       body: { query: { term: { hash: sha256(scan) } } },
     });
-    // the file gone too, or the processors' reconcile would make it again
-    await hub.removeFile('book.txt');
+    // its link gone too, or the processors' reconcile would make it again
+    await remove('book.txt');
     await prisma.representation.delete({
       where: { hash_processor_version: text(book) },
     });
@@ -209,77 +209,73 @@ describe('search index', { timeout: 120_000 }, () => {
     await indexed(sha256(book), []);
   });
 
-  it("writes a post as it's ingested or edited, with its chunks' vectors, and takes it out once it's removed", async () => {
-    await post('notice', '<p>search index: a post</p>');
-    const id = await idOf('item', 'notice');
-    const text = 'Notice\n\nsearch index: a post';
+  // a text is one for its hash: an edit is another text, and the one no
+  // link names any longer goes at the next reconcile
+  it("writes an item's text and title by its hash as it's first named, the text with its chunks' vectors, and takes them out once no link names it", async () => {
+    const html = '<p>search index: a post</p>';
+    const hash = sha256(html);
+    await post('notice', html);
     const [vector] = await new FakeEmbedder(testVectors.dimensions).embed([
-      text,
+      'search index: a post',
     ]);
 
-    await recorded('post', id, {
-      [`post__${id}`]: expect.objectContaining({ kind: 'post', chunks: 1 }),
-      [`post__${id}__0`]: {
-        kind: 'post',
-        record: id,
+    await recorded('text', hash, {
+      [`text__${hash}`]: expect.objectContaining({ kind: 'text', chunks: 1 }),
+      [`text__${hash}__0`]: {
+        kind: 'text',
+        record: hash,
         digest: expect.any(String),
-        hash: sha256(`post:${id}`),
+        hash,
         chunk: 0,
-        text,
+        text: 'search index: a post',
         // as float32
         vector: vector.map((x) => expect.closeTo(x, 6)),
       },
     });
 
-    await post('notice', '<p>search index: the post, edited</p>');
-    await recorded('post', id, {
-      [`post__${id}`]: expect.anything(),
-      [`post__${id}__0`]: expect.objectContaining({
-        text: 'Notice\n\nsearch index: the post, edited',
+    // and its title, by the same hash, as bytes' names are
+    await recorded('title', hash, {
+      [`title__${hash}`]: expect.objectContaining({ chunks: 1 }),
+      [`title__${hash}__0`]: expect.objectContaining({
+        kind: 'title',
+        hash,
+        text: 'Notice',
+        member: 'Notice',
       }),
     });
 
-    // past its text: a link, which isn't words
-    const before = await record('post', id);
-    await hub.item({
-      externalId: 'notice',
-      kind: 'post',
-      title: 'Notice',
-      raw: {
-        body: '<p>search index: the post, edited</p>',
-        url: 'https://portal.example/notice',
-      },
+    const edited = '<p>search index: the post, edited</p>';
+    await post('notice', edited);
+    await recorded('text', sha256(edited), {
+      [`text__${sha256(edited)}`]: expect.anything(),
+      [`text__${sha256(edited)}__0`]: expect.objectContaining({
+        text: 'search index: the post, edited',
+      }),
     });
-    await vi.waitFor(
-      async () =>
-        expect((await record('post', id))[`post__${id}`].fingerprint).not.toBe(
-          before[`post__${id}`].fingerprint,
-        ),
-      WAIT,
-    );
-    expect((await record('post', id))[`post__${id}__0`]).toEqual(
-      before[`post__${id}__0`],
-    );
 
-    await hub.removeItem('notice');
-    await recorded('post', id, {});
+    await remove('notice');
+    await app.get(ReconcileIndex).run();
+    await recorded('text', hash, {});
+    await recorded('text', sha256(edited), {});
+    await recorded('title', hash, {});
   });
 
   // the tree's after the processors' and the unpacker's jobs
-  it("writes a file's name once its content is stored, and its tree's kept members' paths, by words alone", async () => {
+  it("writes the bytes' names once they're stored, and their tree's kept members' paths, by words alone", async () => {
     const bundle = JSON.stringify({ 'lab/main.txt': 'int main' });
     await upload('labs.bundle', bundle);
-    const file = await idOf('file', 'labs.bundle');
+    const file = sha256(bundle);
 
-    await recorded('file', file, {
-      [`file__${file}`]: expect.objectContaining({ chunks: 1 }),
-      [`file__${file}__0`]: {
-        kind: 'file',
+    await recorded('title', file, {
+      [`title__${file}`]: expect.objectContaining({ chunks: 1 }),
+      [`title__${file}__0`]: {
+        kind: 'title',
         record: file,
         digest: expect.any(String),
-        hash: sha256(bundle),
+        hash: file,
         chunk: 0,
         text: 'labs.bundle',
+        member: 'labs.bundle',
       },
     });
     await recorded('tree', sha256(bundle), {
@@ -294,40 +290,45 @@ describe('search index', { timeout: 120_000 }, () => {
       }),
     });
 
-    await hub.removeFile('labs.bundle');
-    await recorded('file', file, {});
+    await remove('labs.bundle');
+    await app.get(ReconcileIndex).run();
+    await recorded('title', file, {});
+    await recorded('tree', file, {});
   });
 
   it('puts the records back in step: lost, made from what changed since, or of nothing postgres has', async () => {
     await post('kept', 'search index: a post kept');
-    const id = await idOf('item', 'kept');
-    await recorded('post', id, {
-      [`post__${id}`]: expect.anything(),
-      [`post__${id}__0`]: expect.anything(),
+    const id = sha256('search index: a post kept');
+    await recorded('text', id, {
+      [`text__${id}`]: expect.anything(),
+      [`text__${id}__0`]: expect.anything(),
     });
+    // an archive a link holds again
     const tree = sha256(JSON.stringify({ 'lab/main.txt': 'int main' }));
+    await upload('labs.bundle', JSON.stringify({ 'lab/main.txt': 'int main' }));
     await opensearch.deleteByQuery({
-      index,
+      index: records,
       refresh: true,
       body: { query: { term: { record: id } } },
     });
     await opensearch.index({
-      index,
+      index: records,
       id: `tree__${tree}`,
       body: { kind: 'tree', record: tree, fingerprint: 'before', chunks: 0 },
     });
+    const gone = sha256('gone');
     await opensearch.index({
-      index,
-      id: 'post__gone',
-      body: { kind: 'post', record: 'gone', fingerprint: 'x', chunks: 0 },
+      index: records,
+      id: `text__${gone}`,
+      body: { kind: 'text', record: gone, fingerprint: 'x', chunks: 0 },
       refresh: true,
     });
 
     expect(await app.get(ReconcileIndex).run()).toBeGreaterThanOrEqual(3);
 
-    await recorded('post', id, {
-      [`post__${id}`]: expect.anything(),
-      [`post__${id}__0`]: expect.anything(),
+    await recorded('text', id, {
+      [`text__${id}`]: expect.anything(),
+      [`text__${id}__0`]: expect.anything(),
     });
     await recorded('tree', tree, {
       [`tree__${tree}`]: expect.objectContaining({
@@ -335,7 +336,7 @@ describe('search index', { timeout: 120_000 }, () => {
       }),
       [`tree__${tree}__0`]: expect.anything(),
     });
-    await recorded('post', 'gone', {});
+    await recorded('text', gone, {});
   });
 
   // fields added need no new generation: the texts in it are kept

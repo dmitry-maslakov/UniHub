@@ -172,47 +172,6 @@ export class ListCourseContentsQuery extends Query<CourseContentDto[]> {
   }
 }
 
-// a file the reader reads whose bytes the hub has, as search answers it
-export interface VisibleContentDto {
-  fileId: string;
-  rootId: string;
-  hash: ContentHash;
-  name: string;
-  path: string;
-}
-
-// those of these top items or of all, by path and name: what search may
-// look through
-export class ListVisibleContentQuery extends Query<VisibleContentDto[]> {
-  constructor(
-    public readonly reader: Reader,
-    public readonly rootIds: readonly string[] | null,
-  ) {
-    super();
-  }
-}
-
-// an item the reader reads with a text, as search answers it
-export interface VisibleItemDto {
-  itemId: string;
-  rootId: string;
-  type: string;
-  title: string;
-  url: string | null;
-  publishedAt: Date | null;
-  textHash: string;
-}
-
-// those of these top items or of all, in no order
-export class ListVisibleItemsQuery extends Query<VisibleItemDto[]> {
-  constructor(
-    public readonly reader: Reader,
-    public readonly rootIds: readonly string[] | null,
-  ) {
-    super();
-  }
-}
-
 // a text items name by its sha256, null for one the hub doesn't keep
 export class GetTextQuery extends Query<string | null> {
   constructor(public readonly hash: string) {

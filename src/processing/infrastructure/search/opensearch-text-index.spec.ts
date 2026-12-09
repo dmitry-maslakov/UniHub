@@ -8,11 +8,21 @@ import {
   indexBody,
   indexName,
   PIPELINE,
+  recordsIndexBody,
+  recordsIndexName,
   type Vectors,
 } from './text-index.mapping.js';
 import { keywordBody, searchRequest } from './text-index.search.js';
 
 const index = indexName('unihub', null);
+const records = recordsIndexName('unihub', null);
+// the records of the texts' index from before, dropped as it's made sure of
+const legacy = {
+  index,
+  refresh: true,
+  conflicts: 'proceed',
+  body: { query: { exists: { field: 'kind' } } },
+};
 const vectors = { model: 'bge-m3-5617a9f6', dimensions: 3 };
 const key = {
   hash: sha256('%PDF lecture'),
@@ -38,13 +48,14 @@ const items = (...failed: [status: number, type: string][]) => ({
 const ok = { body: { errors: false, items: [] } };
 const query = {
   text: 'semafor',
-  among: { contents: [key.hash], posts: [], files: [], archives: [] },
+  among: { hashes: [key.hash], contents: true, texts: true },
   processors: [key.processor],
   size: 10,
 };
+const exam = sha256('<p>Exam</p>');
 const post = {
-  kind: 'post' as const,
-  id: 'post-1',
+  kind: 'text' as const,
+  id: exam,
   fingerprint: 'f2',
   digest: 'd2',
 };
@@ -53,15 +64,20 @@ const none = { body: { hits: { hits: [] } } };
 // the calls OpenSearchTextIndex makes, answered as an index of this
 // generation (and these vectors) that's there and takes every write
 function opensearch(embedding: Vectors = null) {
-  const name = indexName('unihub', embedding);
+  const bodies = {
+    [indexName('unihub', embedding)]: indexBody(embedding),
+    [recordsIndexName('unihub', embedding)]: recordsIndexBody(embedding),
+  };
   const client = {
     indices: {
       create: vi.fn<(params: object) => Promise<unknown>>(async () => ({
         body: { acknowledged: true },
       })),
-      getMapping: vi.fn<(params: object) => Promise<unknown>>(async () => ({
-        body: { [name]: { mappings: indexBody(embedding).mappings } },
-      })),
+      getMapping: vi.fn<(params: { index: string }) => Promise<unknown>>(
+        async ({ index }) => ({
+          body: { [index]: { mappings: bodies[index].mappings } },
+        }),
+      ),
       putMapping: vi.fn<(params: object) => Promise<unknown>>(async () => ({
         body: { acknowledged: true },
       })),
@@ -150,7 +166,7 @@ describe('OpenSearchTextIndex', () => {
     const [bulk, manifest, drop] = [
       client.bulk.mock.invocationCallOrder.at(-1)!,
       client.index.mock.invocationCallOrder[0],
-      client.deleteByQuery.mock.invocationCallOrder[0],
+      client.deleteByQuery.mock.invocationCallOrder.at(-1)!,
     ];
     expect(bulk < manifest && manifest < drop).toBe(true);
   });
@@ -166,7 +182,7 @@ describe('OpenSearchTextIndex', () => {
     );
   });
 
-  it('makes the index the first time it is needed, once, and takes one already there', async () => {
+  it("makes the texts' and the records' indices the first time they are needed, once, and takes one already there", async () => {
     const { client, text } = opensearch();
     client.indices.create.mockRejectedValueOnce(
       refused(400, 'resource_already_exists_exception'),
@@ -175,12 +191,25 @@ describe('OpenSearchTextIndex', () => {
     await text.put(key, pages(1));
     await text.remove(key);
 
-    expect(client.indices.create).toHaveBeenCalledTimes(1);
-    expect(client.indices.create).toHaveBeenCalledWith({
-      index,
-      body: indexBody(null),
-    });
+    expect(client.indices.create.mock.calls).toEqual([
+      [{ index, body: indexBody(null) }],
+      [{ index: records, body: recordsIndexBody(null) }],
+    ]);
     expect(client.searchPipeline.put).not.toHaveBeenCalled();
+  });
+
+  // keyed by catalog's ids before connectors v3, of kinds no search asks
+  // for but a tree's: the records are the records' index's now
+  it("drops the records the texts' index holds from before, once the indices are there", async () => {
+    const { client, text } = opensearch();
+
+    await text.ensure();
+
+    expect(client.deleteByQuery.mock.calls).toEqual([[legacy]]);
+    expect(
+      client.indices.putMapping.mock.invocationCallOrder.at(-1)! <
+        client.deleteByQuery.mock.invocationCallOrder[0],
+    ).toBe(true);
   });
 
   // one made before the records' fields: its texts go on as they were
@@ -192,6 +221,10 @@ describe('OpenSearchTextIndex', () => {
     expect(client.indices.putMapping).toHaveBeenCalledWith({
       index: indexName('unihub', vectors),
       body: { properties: indexBody(vectors).mappings.properties },
+    });
+    expect(client.indices.putMapping).toHaveBeenCalledWith({
+      index: recordsIndexName('unihub', vectors),
+      body: { properties: recordsIndexBody(vectors).mappings.properties },
     });
     expect(
       client.indices.getMapping.mock.invocationCallOrder[0] <
@@ -227,9 +260,9 @@ describe('OpenSearchTextIndex', () => {
     ] as const) {
       const { client, text } = opensearch(embedding);
       const name = indexName('unihub', embedding);
-      client.indices.getMapping.mockResolvedValue({
-        body: { [name]: { mappings: { _meta: other } } },
-      });
+      client.indices.getMapping.mockImplementation(async ({ index }) => ({
+        body: { [index]: { mappings: { _meta: other } } },
+      }));
 
       const failed = text.put(key, pages(1));
 
@@ -269,7 +302,7 @@ describe('OpenSearchTextIndex', () => {
     );
     await text.put(key, pages(1));
 
-    expect(client.indices.create).toHaveBeenCalledTimes(2);
+    expect(client.indices.create).toHaveBeenCalledTimes(3);
   });
 
   it('takes items all refused for a full disk for an outage, and writes no manifest', async () => {
@@ -340,7 +373,7 @@ describe('OpenSearchTextIndex', () => {
 
     await text.put(key, pages(1));
 
-    expect(client.indices.create).toHaveBeenCalledTimes(2);
+    expect(client.indices.create).toHaveBeenCalledTimes(4);
     expect(client.bulk).toHaveBeenCalledTimes(3);
     expect(client.index).toHaveBeenCalledTimes(1);
   });
@@ -352,7 +385,7 @@ describe('OpenSearchTextIndex', () => {
     await expect(text.put(key, pages(1))).rejects.toBeInstanceOf(
       TextIndexUnavailableError,
     );
-    expect(client.indices.create).toHaveBeenCalledTimes(2);
+    expect(client.indices.create).toHaveBeenCalledTimes(4);
     expect(client.index).toHaveBeenCalledTimes(2);
   });
 
@@ -374,15 +407,15 @@ describe('OpenSearchTextIndex', () => {
     ]);
 
     expect(client.exists.mock.calls.slice(0, 2)).toEqual([
-      [{ index: indexName('unihub', vectors), id: 'post__post-1' }],
-      [{ index: indexName('unihub', vectors), id: 'post__post-1__0' }],
+      [{ index: recordsIndexName('unihub', vectors), id: `text__${exam}` }],
+      [{ index: recordsIndexName('unihub', vectors), id: `text__${exam}__0` }],
     ]);
     expect(client.bulk.mock.calls.map(([{ body }]) => body)).toEqual([
       [
-        { index: { _id: 'post__post-1__0' } },
+        { index: { _id: `text__${exam}__0` } },
         {
-          kind: 'post',
-          record: 'post-1',
+          kind: 'text',
+          record: exam,
           digest: 'd2',
           hash: key.hash,
           chunk: 0,
@@ -404,17 +437,19 @@ describe('OpenSearchTextIndex', () => {
       ],
     ]);
     expect(client.index).toHaveBeenNthCalledWith(1, {
-      index: indexName('unihub', vectors),
-      id: 'post__post-1',
+      index: recordsIndexName('unihub', vectors),
+      id: `text__${exam}`,
       body: {
-        kind: 'post',
-        record: 'post-1',
+        kind: 'text',
+        record: exam,
         fingerprint: 'f2',
         digest: 'd2',
         chunks: 1,
       },
     });
-    expect(client.deleteByQuery).not.toHaveBeenCalled();
+    expect(client.deleteByQuery.mock.calls).toEqual([
+      [{ ...legacy, index: indexName('unihub', vectors) }],
+    ]);
     expect(
       client.bulk.mock.invocationCallOrder[0] <
         client.index.mock.invocationCallOrder[0],
@@ -429,11 +464,11 @@ describe('OpenSearchTextIndex', () => {
     await text.putRecord(post, []);
 
     expect(client.index).toHaveBeenCalledWith({
-      index,
-      id: 'post__post-1',
+      index: records,
+      id: `text__${exam}`,
       body: {
-        kind: 'post',
-        record: 'post-1',
+        kind: 'text',
+        record: exam,
         fingerprint: 'f2',
         digest: 'd2',
         chunks: 0,
@@ -441,16 +476,13 @@ describe('OpenSearchTextIndex', () => {
       refresh: 'wait_for',
     });
     expect(client.deleteByQuery).toHaveBeenCalledWith({
-      index,
+      index: records,
       refresh: true,
       conflicts: 'proceed',
       body: {
         query: {
           bool: {
-            filter: [
-              { term: { kind: 'post' } },
-              { term: { record: 'post-1' } },
-            ],
+            filter: [{ term: { kind: 'text' } }, { term: { record: exam } }],
             must_not: [{ term: { digest: 'd2' } }],
           },
         },
@@ -458,7 +490,7 @@ describe('OpenSearchTextIndex', () => {
     });
     expect(
       client.index.mock.invocationCallOrder[0] <
-        client.deleteByQuery.mock.invocationCallOrder[0],
+        client.deleteByQuery.mock.invocationCallOrder.at(-1)!,
     ).toBe(true);
   });
 
@@ -467,13 +499,13 @@ describe('OpenSearchTextIndex', () => {
   it('replaces a record whose manifest is missing but whose chunks are there, as one with a manifest', async () => {
     const { client, text } = opensearch();
     client.exists.mockImplementation(async ({ id }: { id?: string }) => ({
-      body: id === 'post__post-1__0',
+      body: id === `text__${exam}__0`,
     }));
 
     await text.putRecord(post, [{ hash: key.hash, text: 'Exam' }]);
 
     expect(client.index).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'post__post-1', refresh: 'wait_for' }),
+      expect.objectContaining({ id: `text__${exam}`, refresh: 'wait_for' }),
     );
     expect(client.deleteByQuery).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -492,24 +524,27 @@ describe('OpenSearchTextIndex', () => {
     const { client, text } = opensearch();
     const all = {
       bool: {
-        filter: [{ term: { kind: 'file' } }, { term: { record: 'file-1' } }],
+        filter: [{ term: { kind: 'title' } }, { term: { record: key.hash } }],
       },
     };
 
-    await text.removeRecord({ kind: 'file', id: 'file-1' });
+    await text.removeRecord({ kind: 'title', id: key.hash });
     client.exists.mockResolvedValue({ body: true });
-    await text.removeRecord({ kind: 'file', id: 'file-1' });
+    await text.removeRecord({ kind: 'title', id: key.hash });
 
     expect(client.delete.mock.calls).toEqual([
-      [{ index, id: 'file__file-1', refresh: 'wait_for' }, { ignore: [404] }],
+      [
+        { index: records, id: `title__${key.hash}`, refresh: 'wait_for' },
+        { ignore: [404] },
+      ],
     ]);
-    expect(client.deleteByQuery.mock.calls).toEqual([
+    expect(client.deleteByQuery.mock.calls.slice(1)).toEqual([
       [expect.objectContaining({ body: { query: all } })],
       [expect.objectContaining({ body: { query: all } })],
     ]);
     expect(
       client.delete.mock.invocationCallOrder[0] <
-        client.deleteByQuery.mock.invocationCallOrder[1],
+        client.deleteByQuery.mock.invocationCallOrder[2],
     ).toBe(true);
   });
 
@@ -523,7 +558,7 @@ describe('OpenSearchTextIndex', () => {
     expect(await text.recordManifest(post)).toEqual(post);
     expect(await text.recordManifest(post)).toBeNull();
     expect(client.get).toHaveBeenCalledWith(
-      { index, id: 'post__post-1' },
+      { index: records, id: `text__${exam}` },
       { ignore: [404] },
     );
   });
@@ -534,8 +569,8 @@ describe('OpenSearchTextIndex', () => {
     await text.putRecordFingerprint({ ...post, fingerprint: 'f3' });
 
     expect(client.update).toHaveBeenCalledWith({
-      index,
-      id: 'post__post-1',
+      index: records,
+      id: `text__${exam}`,
       body: { doc: { fingerprint: 'f3' } },
     });
     expect(client.bulk).not.toHaveBeenCalled();
@@ -555,7 +590,7 @@ describe('OpenSearchTextIndex', () => {
     const keys = [];
     for await (const listed of text.recordKeys()) keys.push(listed);
 
-    expect(keys).toEqual([{ kind: 'post', id, fingerprint: 'f2' }]);
+    expect(keys).toEqual([{ kind: 'text', id, fingerprint: 'f2' }]);
     expect(client.search.mock.calls[0][0]).toMatchObject({
       body: {
         query: {
@@ -630,7 +665,7 @@ describe('OpenSearchTextIndex', () => {
         aggs: { keys: { composite: { after: key } } },
       },
     });
-    expect(client.indices.create).toHaveBeenCalledTimes(2);
+    expect(client.indices.create).toHaveBeenCalledTimes(4);
   });
 
   it('asks whether the index is there every time it is told to make sure', async () => {
@@ -639,10 +674,10 @@ describe('OpenSearchTextIndex', () => {
     await text.ensure();
     await text.ensure();
 
-    expect(client.indices.create).toHaveBeenCalledTimes(2);
+    expect(client.indices.create).toHaveBeenCalledTimes(4);
   });
 
-  it('searches within 5 s, a hit per content read back as its best pages', async () => {
+  it('searches both indices within 5 s, a hit per hash read back as its best pages', async () => {
     const { client, text } = opensearch();
     const { open, close } = HIGHLIGHT;
     client.search.mockResolvedValueOnce({
@@ -676,7 +711,7 @@ describe('OpenSearchTextIndex', () => {
     const hits = await text.search(query);
 
     expect(client.search).toHaveBeenCalledWith(
-      { index, body: keywordBody(query) },
+      { index: [index, records], body: keywordBody(query) },
       { requestTimeout: 5_000 },
     );
     expect(hits).toEqual([
@@ -723,7 +758,7 @@ describe('OpenSearchTextIndex', () => {
       .mockResolvedValueOnce(none);
 
     expect(await text.search(query)).toEqual([]);
-    expect(client.indices.create).toHaveBeenCalledTimes(1);
+    expect(client.indices.create).toHaveBeenCalledTimes(2);
     expect(client.search).toHaveBeenCalledTimes(2);
   });
 
@@ -740,7 +775,10 @@ describe('OpenSearchTextIndex', () => {
 
       expect(client.search).toHaveBeenCalledWith(
         {
-          index: indexName('unihub', embedding),
+          index: [
+            indexName('unihub', embedding),
+            recordsIndexName('unihub', embedding),
+          ],
           ...searchRequest({ ...query, vector }, pipeline),
         },
         { requestTimeout: 5_000 },

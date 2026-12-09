@@ -116,17 +116,20 @@ export interface Snippet {
   highlights: [start: number, end: number][];
 }
 
-// a post, a file or a tree whose record matched, by its best chunk there
+// a record that matched, by its best chunk there: the bytes' names, an
+// archive's tree, an item's text
 export interface RecordMatch {
   kind: RecordKind;
-  // the post's or the file's id, or the archive's content hash
+  // the hash it is keyed by: the bytes', the archive's, the text's
   record: string;
-  // a tree's: the path of the member that holds the content
+  // a title's: the name that matched; a tree's: the path of the member that
+  // holds the content
   member: string | null;
   snippet: Snippet;
 }
 
 export interface TextHit {
+  // the bytes, or an item's text
   hash: ContentHash;
   // of its texts, best first, each page once, by its best chunk (at most 3)
   pages: {
@@ -135,37 +138,42 @@ export interface TextHit {
     page: number;
     snippet: Snippet;
   }[];
-  // what else matched, best first, each once: the names of files holding
-  // it, the paths of members holding it, the posts it is the text of
+  // what else matched, best first, each once: names of the bytes, paths of
+  // members holding them, the text it is
   records: RecordMatch[];
 }
 
 // What a search may look through, as much as its caller may read: the
-// index knows nothing of who reads what
+// index knows nothing of who reads what. Everything is keyed by sha256
 export interface SearchScope {
-  // the contents whose texts are looked through, files' and members'
-  contents: readonly ContentHash[];
-  // the posts looked through by their texts
-  posts: readonly string[];
-  // the files looked through by their names
-  files: readonly string[];
-  // the archives (their contents) whose members are looked through by
-  // their paths
-  archives: readonly ContentHash[];
+  // the hashes it may find: bytes (and the members with a text of those
+  // that are archives) and items' texts; null for every one (an admin's)
+  hashes: readonly ContentHash[] | null;
+  // the bytes' texts, their names and the paths in archives
+  contents: boolean;
+  // the items' texts
+  texts: boolean;
 }
 
-// The contents whose newest texts of the processors on match, or the names
-// of files or members holding them, and the posts whose texts match, best
-// first, at most `limit` hits, a content or a post's text each. With an
-// embedder, the texts and posts nearest the query's meaning too: knn always
-// has nearest ones, so then there are up to `limit` even when none has the
-// words. Names are found by their words alone.
+// The hashes whose newest texts of the processors on match, or whose
+// names, paths in archives or items' texts do, best first, at most `limit`
+// hits. With an embedder, the texts nearest the query's meaning too: knn
+// always has nearest ones, so then there are up to `limit` even when none
+// has the words. Names are found by their words alone.
 export class SearchTextsQuery extends Query<TextHit[]> {
   constructor(
     public readonly text: string,
     public readonly among: SearchScope,
     public readonly limit: number,
   ) {
+    super();
+  }
+}
+
+// where these contents are kept as members: each tree's container and the
+// path there, in the trees' order; where a search finds a member
+export class ListContainersQuery extends Query<ContainedMember[]> {
+  constructor(public readonly hashes: readonly ContentHash[]) {
     super();
   }
 }

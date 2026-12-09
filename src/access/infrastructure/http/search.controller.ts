@@ -13,7 +13,7 @@ import {
   type RestSearchRequest,
 } from '../../application/search-request.js';
 import { Limited } from '../throttle.js';
-import { SearchResponse } from './responses.js';
+import { SearchResponse } from './search-responses.js';
 
 @ApiTags('search')
 @ApiBearerAuth()

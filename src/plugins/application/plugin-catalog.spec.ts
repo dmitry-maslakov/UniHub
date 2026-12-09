@@ -1,4 +1,8 @@
-import { FILE_REMOVED, ITEM_INGESTED, ITEM_REMOVED } from '@app/plugin-sdk';
+import {
+  TEXT_REFERENCED,
+  CONTENT_REFERENCED,
+  CONTENT_UNREFERENCED,
+} from '@app/plugin-sdk';
 import { MediaType, PluginName } from '@app/kernel';
 import {
   aggregator,
@@ -22,8 +26,8 @@ describe('PluginCatalog', () => {
       unpacker('books', ['.epub']),
     ],
     aggregators: [
-      aggregator('feed', [ITEM_INGESTED, ITEM_REMOVED]),
-      aggregator('files', [FILE_REMOVED]),
+      aggregator('feed', [CONTENT_REFERENCED, CONTENT_UNREFERENCED]),
+      aggregator('files', [TEXT_REFERENCED]),
     ],
   });
 
@@ -60,8 +64,10 @@ describe('PluginCatalog', () => {
   });
 
   it('finds the aggregators listening to a topic', () => {
-    expect(names(catalog.aggregatorsFor(ITEM_REMOVED))).toEqual(['feed']);
-    expect(names(catalog.aggregatorsFor(FILE_REMOVED))).toEqual(['files']);
+    expect(names(catalog.aggregatorsFor(CONTENT_UNREFERENCED))).toEqual([
+      'feed',
+    ]);
+    expect(names(catalog.aggregatorsFor(TEXT_REFERENCED))).toEqual(['files']);
   });
 
   it('finds plugins by name', () => {
@@ -84,7 +90,7 @@ describe('PluginCatalog', () => {
     expect(() =>
       catalogOf({
         processors: [processor('text', ['.txt'])],
-        aggregators: [aggregator('text', [FILE_REMOVED])],
+        aggregators: [aggregator('text', [TEXT_REFERENCED])],
       }),
     ).toThrow(UsedTwiceError);
   });

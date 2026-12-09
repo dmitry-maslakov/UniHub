@@ -20,8 +20,8 @@ import { SearchTextsQuery, type TextHit } from './queries.js';
 // or in the index's while it's busy, away or failing: a search answers all
 // the same. The scope goes to the index as it came: it's what the caller may
 // read, and the index has no other say. Only the texts of the processors on
-// are looked through, as only they are read; posts and names are no
-// processor's.
+// are looked through, as only they are read; items' texts, names and paths
+// are no processor's.
 @QueryHandler(SearchTextsQuery)
 export class SearchTexts implements IQueryHandler<SearchTextsQuery> {
   private readonly logger = new Logger(SearchTexts.name);
@@ -60,19 +60,18 @@ export class SearchTexts implements IQueryHandler<SearchTextsQuery> {
     { text, among, limit }: SearchTextsQuery,
   ) {
     const processors = this.plugins.processorNames;
-    // a content's texts only by the processors on
-    const scope = {
-      ...among,
-      contents: processors.length ? among.contents : [],
-    };
-    if (Object.values(scope).every((ids) => !ids.length)) return [];
+    if (
+      (!among.contents && !among.texts) ||
+      (among.hashes !== null && !among.hashes.length)
+    )
+      return [];
     // the chunks are NFC, which the analyzers fold; a query has to be too
     const words = text.normalize('NFC');
     const vector = await this.meaningOf(words);
     // as many as the reranker takes, whatever the limit
     const size = Math.max(limit, this.reranker?.candidates ?? 0);
     const hits = await index
-      .search({ text: words, vector, among: scope, processors, size })
+      .search({ text: words, vector, among, processors, size })
       .catch((err: unknown) => {
         throw err instanceof TextIndexUnavailableError
           ? new SearchUnavailableError({ cause: err })

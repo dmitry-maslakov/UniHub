@@ -4,7 +4,7 @@ import { Test } from '@nestjs/testing';
 import {
   Aggregator,
   ContentProcessor,
-  ITEM_INGESTED,
+  CONTENT_REFERENCED,
 } from '@app/plugin-sdk';
 import { NestPluginDiscovery } from './nest-plugin-discovery.js';
 
@@ -16,13 +16,13 @@ class Pdf {
   }
 }
 
-@Aggregator({ name: 'feed', topics: [ITEM_INGESTED] })
+@Aggregator({ name: 'feed', topics: [CONTENT_REFERENCED] })
 @Injectable({ scope: Scope.TRANSIENT })
 class TransientFeed {
   async handle() {}
 }
 
-@Aggregator({ name: 'feed', topics: [ITEM_INGESTED] })
+@Aggregator({ name: 'feed', topics: [CONTENT_REFERENCED] })
 @Injectable({ scope: Scope.REQUEST })
 class RequestFeed {
   async handle() {}

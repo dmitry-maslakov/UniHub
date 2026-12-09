@@ -47,11 +47,3 @@ export function grouped(
     hidden: tops.length > 0 && tops.every((top) => hiding.has(keyOf(top))),
   }));
 }
-
-// The course a record is in, by the id of its top item
-export const slugsOf = (courses: readonly GroupedCourse[]) =>
-  new Map(
-    courses.flatMap(({ slug, tops }) =>
-      tops.map(({ itemId }) => [itemId, slug] as const),
-    ),
-  );

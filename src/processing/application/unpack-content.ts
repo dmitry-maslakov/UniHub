@@ -23,7 +23,7 @@ import { Dispatch } from './dispatch.js';
 import type { UnpackJob } from './plugin-job.js';
 import { takenName, withStreams } from './plugin-run.js';
 import {
-  FileFacts,
+  ContentFacts,
   PluginJobQueue,
   TextIndexQueue,
   type FileFact,
@@ -60,7 +60,7 @@ export class UnpackContent {
 
   constructor(
     private readonly plugins: PluginCatalog,
-    private readonly files: FileFacts,
+    private readonly contents: ContentFacts,
     private readonly blobs: BlobStore,
     private readonly unpackings: UnpackingRepository,
     private readonly dispatch: Dispatch,
@@ -81,7 +81,7 @@ export class UnpackContent {
     // queued before a deploy brought another version or limits: the
     // running ones do it
     const key = { hash, unpacker: name, version: spec.version };
-    const root = takenName(await this.files.holding(hash), (f) =>
+    const root = takenName(await this.contents.holding(hash), (f) =>
       spec.match(f),
     );
     // removed since, or renamed to what the unpacker doesn't take
@@ -104,7 +104,10 @@ export class UnpackContent {
     // queued again in case a try before saved it and failed to (deduplicated)
     await this.queue.enqueue(
       kept(tree!.members).flatMap(({ path, mime, hash }) =>
-        this.dispatch.processing({ name: basename(path), mime, hash }),
+        this.dispatch.processing({
+          hash,
+          names: [{ name: basename(path), mime }],
+        }),
       ),
     );
     const record = treeKey(tree!);

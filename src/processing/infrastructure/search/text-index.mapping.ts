@@ -16,6 +16,16 @@ export type Vectors = { model: string; dimensions: number } | null;
 export const indexName = (prefix: string, vectors: Vectors) =>
   `${prefix}-texts-g${GENERATION}-${vectors ? `${vectors.model}-${vectors.dimensions}` : 'bm25'}`;
 
+// The records' own index (records.ts: items' texts, names of bytes, trees'
+// paths), with a generation of its own: keyed by sha256 since connectors
+// v3, they're made anew from Postgres there, while the processors' chunks
+// and their vectors stay where they are. The texts' index may still hold
+// records of before (OpenSearchTextIndex takes them out).
+export const RECORDS_GENERATION = 1;
+
+export const recordsIndexName = (prefix: string, vectors: Vectors) =>
+  `${prefix}-records-g${RECORDS_GENERATION}-${vectors ? `${vectors.model}-${vectors.dimensions}` : 'bm25'}`;
+
 export const pipelineName = (prefix: string) => `${prefix}-hybrid`;
 
 // How a hybrid search's scores are put together: each part's made 0 to 1
@@ -131,10 +141,14 @@ const analysis: Types.Indices_Common.IndexSettingsAnalysis = {
 };
 
 // Chunks of texts, with their vectors when there's an embedder, and a
-// manifest per text; the records' chunks (a post's with vectors too) and a
-// manifest per record (text-index.documents.ts). The body of PUT /<index>;
-// `_meta` says what made it.
-export const indexBody = (vectors: Vectors) =>
+// manifest per text; the records' chunks (an item's text's with vectors
+// too) and a manifest per record (text-index.documents.ts), each in an
+// index of its own of the same mapping, which a search reads both of. The
+// body of PUT /<index>; `_meta` says what made it.
+const bodyOf = (
+  vectors: Vectors,
+  made: { generation: number; of?: 'records' },
+) =>
   ({
     settings: {
       index: {
@@ -148,21 +162,21 @@ export const indexBody = (vectors: Vectors) =>
     mappings: {
       dynamic: 'strict',
       _meta: {
-        generation: GENERATION,
+        ...made,
         ...(vectors && {
           model: vectors.model,
           dimensions: vectors.dimensions,
         }),
       },
       properties: {
-        // what a hit is: the content a text, a name or a path is of, or a
-        // post's own text
+        // what a hit is: the content a text, a name or a path is of, or an
+        // item's text
         hash: { type: 'keyword' },
         processor: { type: 'keyword' },
         version: { type: 'integer' },
         page: { type: 'integer' },
-        // a record's: a post, a file or a tree, its id, what it was made
-        // from, a digest of its chunks, and a tree's member
+        // a record's: a text, a title or a tree, its hash, what it was made
+        // from, a digest of its chunks, and a title's name or a tree's member
         kind: { type: 'keyword' },
         record: { type: 'keyword' },
         fingerprint: { type: 'keyword' },
@@ -202,3 +216,11 @@ export const indexBody = (vectors: Vectors) =>
       },
     },
   }) satisfies API.Indices_Create_RequestBody;
+
+export const indexBody = (vectors: Vectors) =>
+  bodyOf(vectors, {
+    generation: GENERATION,
+  });
+
+export const recordsIndexBody = (vectors: Vectors) =>
+  bodyOf(vectors, { generation: RECORDS_GENERATION, of: 'records' });

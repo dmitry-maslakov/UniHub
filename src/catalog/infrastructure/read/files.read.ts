@@ -7,11 +7,9 @@ import {
   GetCourseFileQuery,
   ListCourseContentsQuery,
   ListCourseFilesQuery,
-  ListVisibleContentQuery,
   type CourseContentDto,
   type CourseFileDto,
   type Reader,
-  type VisibleContentDto,
 } from '../../application/queries.js';
 import { pathsSql, readSql, type Under } from './links.sql.js';
 
@@ -104,31 +102,5 @@ export class ListCourseContentsHandler implements IQueryHandler<ListCourseConten
       SELECT m."rootId", ct.hash, m.title AS name, m.mime
       FROM m JOIN ct ON ct."itemId" = m."itemId"
       WHERE ct.hash IS NOT NULL`;
-  }
-}
-
-@QueryHandler(ListVisibleContentQuery)
-export class ListVisibleContentHandler implements IQueryHandler<ListVisibleContentQuery> {
-  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
-
-  async execute({ reader, rootIds }: ListVisibleContentQuery) {
-    if (rootIds && !rootIds.length) return [];
-    const rows = await this.txHost.tx.$queryRaw<FileRow[]>(
-      filesSql(
-        reader,
-        { roots: rootIds },
-        Prisma.sql`ct.hash IS NOT NULL`,
-        Prisma.empty,
-      ),
-    );
-    return rows.map(
-      ({ id, rootId, name, path, contentHash }): VisibleContentDto => ({
-        fileId: id,
-        rootId,
-        hash: contentHash as ContentHash,
-        name,
-        path,
-      }),
-    );
   }
 }
