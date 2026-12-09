@@ -16,6 +16,15 @@
         "tsConfigPath": "libs/kernel/tsconfig.lib.json"
       }
     },
+    "connector-kit": {
+      "type": "library",
+      "root": "libs/connector-kit",
+      "entryFile": "index",
+      "sourceRoot": "libs/connector-kit/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/connector-kit/tsconfig.lib.json"
+      }
+    },
     "plugin-sdk": {
       "type": "library",
       "root": "libs/plugin-sdk",

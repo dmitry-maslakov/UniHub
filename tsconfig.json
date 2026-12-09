@@ -30,6 +30,12 @@
       "@app/kernel/*": [
         "./libs/kernel/src/*"
       ],
+      "@app/connector-kit": [
+        "./libs/connector-kit/src/index.ts"
+      ],
+      "@app/connector-kit/*": [
+        "./libs/connector-kit/src/*"
+      ],
       "@app/plugin-sdk": [
         "./libs/plugin-sdk/src/index.ts"
       ],
