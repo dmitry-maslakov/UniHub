@@ -20,7 +20,7 @@ const inCourse = pageSchema.extend({
   course: CourseSlug.describe('course slug'),
 });
 const post = z.object({
-  item: z.uuid().describe('item id from list_items or search'),
+  item: z.uuid().describe('item id from list_items, list_files or search'),
 });
 const file = z.uuid().describe('file id from list_files or search');
 const fileText = textPageSchema.extend({ file });
@@ -40,7 +40,7 @@ export class CourseTools {
   @Tool({
     name: 'list_courses',
     description:
-      "The user's courses as they see them, each with the portal courses (Canvas, a course site...) it is made of and `sources`, their portals. `via` says how the user reads a portal course: `account`, their own account; `public`, a public site's course, as everyone reads it; `link`, a course an admin set up. A public site's course the user shows with a course of their own is inside that course. `hidden` marks a course the user keeps out of their own list: read it as any other. The public sites' courses the user didn't pick aren't listed, and are read all the same: search finds what's in them, and a result's `course` is the slug to read one by. `processing`, when present, counts the course's contents the hub has yet to read (`text`, `pictures`): the course isn't fully read yet. When the list is empty, a second text may say why, to tell the user: an account of theirs just linked and still being read for the first time, or no source connected yet and where to connect one.",
+      "The courses the user reads, each with the sources' courses (a Canvas course, a wiki, a repository...) it is made of and `sources`, the connectors they come from. `via` says how the user reads a source's course: `own`, a connection of their own; `subscribed`, a group's connection they subscribed to; `group`, another of their groups'; `other`, a course an admin granted them. `hidden` marks a course the user keeps out of their own list: read it as any other. `processing`, when present, counts the course's contents the hub has yet to read (`text`, `pictures`): the course isn't fully read yet. When the list is empty, a second text may say why, to tell the user: no source connected yet and where to connect one.",
     parameters: z.object({}),
     annotations: readOnly,
   })
@@ -55,7 +55,7 @@ export class CourseTools {
   @Tool({
     name: 'list_items',
     description:
-      "Posts, announcements and pages of a course, newest first. `raw` is the portal's own data and usually holds the text; null while a post is locked for the user, or not open yet.",
+      "The items of a course that have no file to read (posts, announcements, pages, folders, events), newest first. `meta` is the source's own data; `hasText` says read_item gives its text; `parentId` is the item it's under.",
     parameters: inCourse,
     annotations: readOnly,
   })
@@ -69,7 +69,7 @@ export class CourseTools {
   @Tool({
     name: 'read_item',
     description:
-      "One post, announcement or page, as list_items lists it: open a post search found. `raw` is the portal's own data and usually holds the text; null while it's locked for the user, or not open yet.",
+      "One item, as list_items lists it, with its text (`text`, null without one): open a post search found, or a file's `parentId`.",
     parameters: post,
     annotations: readOnly,
   })
@@ -77,13 +77,17 @@ export class CourseTools {
     @Payload() { item }: z.output<typeof post>,
     @McpUserId() userId: string,
   ) {
-    return json(await this.reader.item(userId, item));
+    const found = await this.reader.item(userId, item);
+    const text = found.hasText
+      ? (await this.reader.itemText(userId, item)).text
+      : null;
+    return json({ ...found, text });
   }
 
   @Tool({
     name: 'list_files',
     description:
-      'Files of a course by folder and name. `itemId` is the post a file came with; `changedAt` is when its portal last changed it, null when the portal gives no date.',
+      'Files of a course by path and name. `parentId` is the item a file is under (a post, a folder), `path` the titles of the items between the course and it; `changedAt` is when its source last changed it, null when the source gives no date.',
     parameters: inCourse,
     annotations: readOnly,
   })

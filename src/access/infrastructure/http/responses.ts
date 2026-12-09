@@ -1,11 +1,5 @@
 import { ApiExtraModels, ApiProperty, getSchemaPath } from '@nestjs/swagger';
-import type {
-  Json,
-  LinkMode,
-  MediaType,
-  PluginName,
-  PortalId,
-} from '@app/kernel';
+import type { Json, MediaType, PluginName } from '@app/kernel';
 import type { CourseReaderDto } from '../../../identity/contracts.js';
 import {
   LEFT_OUT,
@@ -19,7 +13,7 @@ import type { Via } from '../../application/grouping.js';
 import type {
   HubCourseView,
   HubLinkView,
-  LinkablePortalCourseView,
+  LinkableTopItemView,
   LinkableView,
 } from '../../application/hub-courses.js';
 import type {
@@ -28,54 +22,71 @@ import type {
   FileResultView,
   FileView,
   ItemView,
-  PortalCourseView,
   PostResultView,
   SearchPageView,
   SearchView,
+  SourceCourseView,
 } from '../../application/views.js';
 
 // The views the REST API answers with, described for OpenAPI. A branded
 // value names its type: the decorator's metadata only sees an Object.
 
-export class PortalCourseResponse implements PortalCourseView {
-  @ApiProperty({ type: String, example: 'canvas' }) portal!: PortalId;
-  @ApiProperty({ description: "the course's id on its portal", example: '297' })
-  externalId!: string;
-  @ApiProperty() name!: string;
+export class SourceCourseResponse implements SourceCourseView {
+  @ApiProperty({
+    example: 'canvas',
+    description: 'the space of its connector the hub keys it in',
+  })
+  space!: string;
+  @ApiProperty({
+    example: 'canvas.example.edu/course:297',
+    description: 'its key, as its connector gave it',
+  })
+  key!: string;
+  @ApiProperty({ example: 'Operativni sistemi 2026' }) title!: string;
   @ApiProperty({
     type: String,
     nullable: true,
-    description: 'the course on its portal',
+    description: 'the course at its source',
   })
   url!: string | null;
   @ApiProperty({ type: Number, nullable: true, example: 2026 })
   year!: number | null;
   @ApiProperty({
-    enum: ['account', 'public', 'link'],
+    type: String,
+    nullable: true,
+    example: 'canvas',
+    description: 'the connector it comes from',
+  })
+  connector!: string | null;
+  @ApiProperty({
+    enum: ['own', 'subscribed', 'group', 'other'],
     description:
-      "how you read it: account, through your own account of its portal; public, a public portal's course, as everyone does; link, through the hub's account, in a course an admin made",
+      "how you read it: own, through a connection of yours; subscribed, through a group's you subscribed to; group, through another of your groups'; other, through a course an admin granted you",
   })
   via!: Via;
 }
 
 export class CourseResponse implements CourseView {
-  @ApiProperty({ example: 'os' }) slug!: string;
+  @ApiProperty({
+    example: 'os',
+    description:
+      "an admin's course's slug, or t~ and 16 letters for a source's course of its own",
+  })
+  slug!: string;
   @ApiProperty({ example: 'Operativni sistemi' }) name!: string;
   @ApiProperty({
     type: [String],
     example: ['canvas'],
-    description: 'the portals its portal courses come from, each once',
+    description: 'the connectors its source courses come from, each once',
   })
-  sources!: PortalId[];
+  sources!: string[];
   @ApiProperty({
-    type: [PortalCourseResponse],
-    description:
-      'by year, those that span years last; a pick you show with this course after them',
+    type: [SourceCourseResponse],
+    description: 'by year, those that span years last',
   })
-  portalCourses!: PortalCourseResponse[];
+  sourceCourses!: SourceCourseResponse[];
   @ApiProperty({
-    description:
-      "not shown among your courses: you hid it, or it's a public portal's you didn't pick. Read as any other",
+    description: 'not shown among your courses: you hid it. Read as any other',
   })
   hidden!: boolean;
 }
@@ -100,40 +111,72 @@ export class CourseProcessingResponse {
 
 export class ItemResponse implements ItemView {
   @ApiProperty() id!: string;
-  @ApiProperty({ type: String, example: 'canvas' }) portal!: PortalId;
-  @ApiProperty({ example: 'announcement' }) kind!: string;
-  @ApiProperty({ type: String, nullable: true }) title!: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'the item it is under, null right under its course',
+  })
+  parentId!: string | null;
+  @ApiProperty({
+    example: 'announcement',
+    description: 'what it is, as its connector names it',
+  })
+  type!: string;
+  @ApiProperty() title!: string;
   @ApiProperty({ type: String, nullable: true }) url!: string | null;
   @ApiProperty({ type: Date, nullable: true }) publishedAt!: Date | null;
   @ApiProperty({
-    description:
-      "the portal's own data, as the connector sent it; null while the post is locked for your account, or not open yet",
+    type: Date,
+    nullable: true,
+    description: 'when its source last changed it, as the source dates it',
+  })
+  changedAt!: Date | null;
+  @ApiProperty({
+    description: "its source's own data, as the connector sent it",
     type: 'object',
     additionalProperties: true,
     nullable: true,
   })
-  raw!: Json | null;
+  meta!: Json | null;
+  @ApiProperty({
+    description:
+      "structured facts of an item without bytes (an event's time, a message's sender)",
+    type: 'object',
+    additionalProperties: true,
+    nullable: true,
+  })
+  attrs!: Json | null;
+  @ApiProperty({ description: 'GET /api/items/{id}/text has its text' })
+  hasText!: boolean;
 }
 
 export class PostTextResponse {
   @ApiProperty({
     description:
-      "the post's text as the hub reads it, plain text: render it as text",
+      "the item's text as its connector sent it, plain text: render it as text",
   })
   text!: string;
 }
 
 export class FileResponse implements FileView {
   @ApiProperty() id!: string;
-  @ApiProperty({ type: String, example: 'canvas' }) portal!: PortalId;
   @ApiProperty({
     type: String,
     nullable: true,
-    description: 'the item (post) it came with',
+    description:
+      'the item it is under (a post, a folder), null right under its course',
   })
-  itemId!: string | null;
+  parentId!: string | null;
+  @ApiProperty({
+    example: 'file',
+    description: 'what it is, as its connector names it',
+  })
+  type!: string;
   @ApiProperty({ example: 'l5.pdf' }) name!: string;
-  @ApiProperty({ description: "folder in the portal, '' for the root" })
+  @ApiProperty({
+    description:
+      "the titles of the items between its course and it, '' for none",
+  })
   path!: string;
   @ApiProperty({ type: String, nullable: true }) url!: string | null;
   @ApiProperty({ type: Number, nullable: true }) size!: number | null;
@@ -143,7 +186,7 @@ export class FileResponse implements FileView {
     type: Date,
     nullable: true,
     description:
-      'when the file last changed on its portal, as the portal dates it (Canvas: when its content was last replaced), never when the hub read it; null when the portal gives no date',
+      'when the file last changed at its source, as the source dates it, never when the hub read it; null when the source gives no date',
   })
   changedAt!: Date | null;
   @ApiProperty({ description: 'the hub has the bytes' }) hasContent!: boolean;
@@ -229,7 +272,10 @@ export class FileResultResponse implements FileResultView {
   type!: 'file' | 'member';
   @ApiProperty() fileId!: string;
   @ApiProperty({ example: 'l5.pdf' }) name!: string;
-  @ApiProperty({ description: "folder in the portal, '' for the root" })
+  @ApiProperty({
+    description:
+      "the titles of the items between its course and it, '' for none",
+  })
   path!: string;
   @ApiProperty({
     type: String,
@@ -265,16 +311,19 @@ export class FileResultResponse implements FileResultView {
 export class PostResultResponse implements PostResultView {
   @ApiProperty({ enum: ['post'] }) type!: 'post';
   @ApiProperty({ description: 'GET /api/items/{itemId}' }) itemId!: string;
-  @ApiProperty({ example: 'announcement' }) kind!: string;
-  @ApiProperty({ type: String, nullable: true }) title!: string | null;
+  @ApiProperty({
+    example: 'announcement',
+    description: "the item's type, as its connector names it",
+  })
+  itemType!: string;
+  @ApiProperty() title!: string;
   @ApiProperty({ type: String, nullable: true }) url!: string | null;
   @ApiProperty({ type: Date, nullable: true }) publishedAt!: Date | null;
   @ApiProperty({ example: 'os', description: "the course's slug" })
   course!: string;
   @ApiProperty({ example: 'Operativni sistemi' }) courseName!: string;
   @ApiProperty({
-    description:
-      'its best fragment, of its title and what the portal gave as plain text',
+    description: 'its best fragment, of its title and its text, as plain text',
   })
   snippet!: SnippetResponse;
 }
@@ -305,7 +354,7 @@ export class SearchResponse implements SearchView {
 export class DownloadResponse {
   @ApiProperty({
     example: '/api/downloads/qWmZ0cPj3o8bX1x2l9aYtA',
-    description: 'GET it for the zip, within ten minutes',
+    description: 'GET it for the zip, within five minutes',
   })
   url!: string;
   @ApiProperty({
@@ -329,43 +378,19 @@ export class CourseRefResponse {
 }
 
 export class HubLinkResponse implements HubLinkView {
-  @ApiProperty({ type: String, example: 'canvas' }) portal!: PortalId;
-  @ApiProperty({
-    example: 'Canvas',
-    description:
-      'the name the portal is shown by, its id unless the hub names it',
-  })
-  label!: string;
-  @ApiProperty({
-    enum: ['shared', 'token', 'public', 'requests'],
-    description:
-      "how the portal is read: shared, by the hub account; token, by users' own accounts; public, by whoever picked the course; requests, by whoever asked for it",
-  })
-  mode!: LinkMode;
-  @ApiProperty({
-    type: String,
-    nullable: true,
-    example: 'https://canvas.example.edu',
-    description:
-      "the school's site the portal course is of, for a portal that is a site per school; null for a portal of one site",
-  })
-  instance!: string | null;
-  @ApiProperty({ description: "the course's id on its portal" })
-  externalId!: string;
+  @ApiProperty({ example: 'canvas' }) space!: string;
+  @ApiProperty({ example: 'canvas.example.edu/course:1388' }) key!: string;
   @ApiProperty({ type: Number, nullable: true, example: 2026 })
   year!: number | null;
   @ApiProperty({
-    description:
-      "whether unlinking reaches this link: it is of the site the portal's settings read now",
-  })
-  unlinkable!: boolean;
-  @ApiProperty({
     type: String,
     nullable: true,
     description:
-      "the portal course's name as the hub account sees it; null for a portal read with users' own accounts (what those hold is theirs), or when the hub account sees none",
+      "its title as a group's connection reads it; null when none does (what users' own connections hold is theirs), or no connector reported it yet",
   })
-  name!: string | null;
+  title!: string | null;
+  @ApiProperty({ type: String, nullable: true, example: 'canvas' })
+  connectorId!: string | null;
 }
 
 export class HubCourseResponse implements HubCourseView {
@@ -376,7 +401,7 @@ export class HubCourseResponse implements HubCourseView {
   readers!: number;
   @ApiProperty({
     type: [HubLinkResponse],
-    description: 'the portal courses linked to it, by year',
+    description: 'the source courses linked to it, by year',
   })
   links!: HubLinkResponse[];
 }
@@ -389,13 +414,12 @@ export class CourseReaderResponse implements CourseReaderDto {
   banned!: boolean;
 }
 
-export class LinkablePortalCourseResponse implements LinkablePortalCourseView {
-  @ApiProperty({ type: String, example: 'canvas' }) portal!: PortalId;
-  @ApiProperty({ example: 'Canvas' }) label!: string;
-  @ApiProperty({ enum: ['shared', 'public'] }) mode!: 'shared' | 'public';
-  @ApiProperty({ description: "the course's id on its portal" })
-  externalId!: string;
-  @ApiProperty() name!: string;
+export class LinkableTopItemResponse implements LinkableTopItemView {
+  @ApiProperty({ example: 'pmwiki' }) space!: string;
+  @ApiProperty({ example: 'wiki.example.edu/os' }) key!: string;
+  @ApiProperty() title!: string;
+  @ApiProperty({ type: String, nullable: true, example: 'pmwiki' })
+  connectorId!: string | null;
   @ApiProperty({
     type: CourseRefResponse,
     nullable: true,
@@ -405,8 +429,8 @@ export class LinkablePortalCourseResponse implements LinkablePortalCourseView {
 }
 
 export class LinkableResponse implements LinkableView {
-  @ApiProperty({ description: 'how many portal courses match, on every page' })
+  @ApiProperty({ description: 'how many match, on every page' })
   total!: number;
-  @ApiProperty({ type: [LinkablePortalCourseResponse], description: 'by name' })
-  portalCourses!: LinkablePortalCourseResponse[];
+  @ApiProperty({ type: [LinkableTopItemResponse], description: 'by title' })
+  topItems!: LinkableTopItemResponse[];
 }

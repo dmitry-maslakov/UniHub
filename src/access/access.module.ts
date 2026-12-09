@@ -9,17 +9,12 @@ import { IdentityModule } from '../identity/contracts.js';
 import { whenSearchOn } from '../platform/search/opensearch.config.js';
 import { StorageModule } from '../storage/contracts.js';
 import { CourseGrants } from './application/course-grants.js';
-import { CourseMatching } from './application/course-matching.js';
 import { CourseProcessing } from './application/course-processing.js';
 import { CourseReader } from './application/course-reader.js';
 import { CourseShowing } from './application/course-showing.js';
 import { PageRenderer } from './application/renderer.js';
 import { Downloads } from './application/downloads.js';
 import { HubCourses } from './application/hub-courses.js';
-import {
-  OwnPortalCourseHandler,
-  PickMatchesHandler,
-} from './application/matching.handlers.js';
 import { DownloadRequests } from './domain/download-requests.js';
 import { CourseAccessController } from './infrastructure/http/course-access.controller.js';
 import { CoursesController } from './infrastructure/http/courses.controller.js';
@@ -37,12 +32,11 @@ import { AccessScopeModule } from './scope.module.js';
 import { AccessSearchModule } from './search.module.js';
 
 // How users read the hub, the REST API and MCP, and how admins say who reads
-// which course. Over catalog, identity and accounts: every read goes
+// which course. Over catalog, identity and connections: every read goes
 // through CourseReader, every search through CourseSearch, both cut to the
-// user's viewers and their courses grouped as they see them, every grant
-// through CourseGrants. A user hides a course and shows it again through
-// CourseShowing, which accounts keeps. Answers accounts which course of a user's own a
-// pick goes with (CourseMatching).
+// user's AccessScope (Readable), every grant through CourseGrants. A user
+// hides a course and shows it again through CourseShowing, which
+// connections keeps.
 @Module({
   imports: [
     // the named limits routes take with @Limited()
@@ -78,9 +72,6 @@ import { AccessSearchModule } from './search.module.js';
     { provide: DownloadRequests, useClass: RedisDownloadRequests },
     CourseGrants,
     HubCourses,
-    CourseMatching,
-    OwnPortalCourseHandler,
-    PickMatchesHandler,
   ],
 })
 export class AccessModule implements NestModule {

@@ -21,7 +21,7 @@ export class ItemsController {
   @Limited('api')
   @ApiOkResponse({
     type: ItemResponse,
-    description: 'a post of one of your courses, as search finds it',
+    description: 'an item of one of your courses, as search finds it',
   })
   item(
     @CurrentUserId() userId: string,
@@ -35,7 +35,7 @@ export class ItemsController {
   @ApiOkResponse({
     type: PostTextResponse,
     description:
-      "the post's text as the hub reads it: every string the portal sent but links and dates, HTML read as plain text",
+      'the text its connector sent with the item; none (404) for one without',
   })
   text(
     @CurrentUserId() userId: string,

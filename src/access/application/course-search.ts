@@ -1,35 +1,34 @@
 import { Injectable } from '@nestjs/common';
 import { QueryBus } from '@nestjs/cqrs';
 import {
-  ListCoursesQuery,
   ListVisibleContentQuery,
   ListVisibleItemsQuery,
   type CourseSlug,
-  type Viewers,
+  type Reader,
 } from '../../catalog/contracts.js';
 import {
   ListContainedQuery,
   SearchTextsQuery,
 } from '../../processing/contracts.js';
-import { regroup } from './grouping.js';
-import { readableCourse } from './readable.js';
+import { Readable } from './readable.js';
 import type { SearchRequest } from './search-request.js';
-import { readingOf, readNothing } from './viewers.js';
 import { placesOf, searchResults, type SearchView } from './views.js';
 
 // Search over what a user may read, for REST and MCP. The index knows
-// nothing of who reads what: the user's viewers (viewers.ts) pick the
-// courses, catalog the files and posts their views show and open, and only
-// those are looked through: the files' contents, the members with a text
-// of those that are archives, the files' names, those archives' members'
-// paths and the posts' texts, each by the version the user's view has. So
-// a grant taken back, an account unlinked, or a file or a post removed,
+// nothing of who reads what: the user's scope (AccessScope) picks the
+// courses, catalog the files and items they read through it, and only those
+// are looked through: the files' contents, the members with a text of those
+// that are archives, the files' names, those archives' members' paths and
+// the items' texts. So a grant taken back, a group left, or a link closed,
 // counts from the next search on. Every course the user reads is looked
-// through, theirs or not, hidden or not; `shown` cuts a search of all
-// courses to those they show among theirs (the web app's).
+// through, hidden or not; `shown` cuts a search of all courses to those
+// they show among theirs (the web app's).
 @Injectable()
 export class CourseSearch {
-  constructor(private readonly queries: QueryBus) {}
+  constructor(
+    private readonly queries: QueryBus,
+    private readonly readable: Readable,
+  ) {}
 
   async search(
     userId: string,
@@ -77,49 +76,31 @@ export class CourseSearch {
   }
 
   private async inCourse(userId: string, slug: CourseSlug) {
-    const { viewers, course, portalCourseIds } = await readableCourse(
-      this.queries,
+    const { reader, course, rootIds } = await this.readable.course(
       userId,
       slug,
     );
-    const [files, posts] = await this.visible(viewers, portalCourseIds);
+    const [files, posts] = await this.visible(reader, rootIds);
     return { courses: [course], files, posts };
   }
 
-  // the courses, to name a result's as the user sees them, asked for
-  // alongside
+  // the courses, to name a result's as the user sees them
   private async everywhere(userId: string, shown: boolean) {
-    const { viewers, into, showing } = await readingOf(this.queries, userId);
-    if (readNothing(viewers)) return { courses: [], files: [], posts: [] };
-    const listing = this.queries.execute(new ListCoursesQuery(viewers));
-    if (!shown) {
-      const [courses, [files, posts]] = await Promise.all([
-        listing,
-        this.visible(viewers, null),
-      ]);
-      return {
-        courses: regroup(courses, viewers, into, showing),
-        files,
-        posts,
-      };
-    }
-    const courses = regroup(await listing, viewers, into, showing).filter(
-      ({ hidden }) => !hidden,
-    );
+    const { reader, courses: all } = await this.readable.courses(userId);
+    const courses = shown ? all.filter(({ hidden }) => !hidden) : all;
+    if (!courses.length) return { courses, files: [], posts: [] };
     const [files, posts] = await this.visible(
-      viewers,
-      courses.flatMap(({ portalCourses }) => portalCourses.map(({ id }) => id)),
+      reader,
+      courses.flatMap(({ tops }) => tops.map(({ itemId }) => itemId)),
     );
     return { courses, files, posts };
   }
 
-  // what the viewers' views open, of these portal courses or of all
-  private visible(viewers: Viewers, portalCourseIds: string[] | null) {
+  // what the reader reads, of these top items
+  private visible(reader: Reader, rootIds: string[]) {
     return Promise.all([
-      this.queries.execute(
-        new ListVisibleContentQuery(viewers, portalCourseIds),
-      ),
-      this.queries.execute(new ListVisibleItemsQuery(viewers, portalCourseIds)),
+      this.queries.execute(new ListVisibleContentQuery(reader, rootIds)),
+      this.queries.execute(new ListVisibleItemsQuery(reader, rootIds)),
     ]);
   }
 }

@@ -20,18 +20,19 @@ class FakeRequests extends DownloadRequests {
 }
 
 // ana reads a1 and a2 of the course `os`, and archive z, with the member
-// src/main.c; b1 is of `net`; nope is nobody's
+// src/main.c; b1 is of `net`; nope is nobody's. A file's course is the id of
+// its top item; os is made of two
 const catalog = (): Record<
   string,
   { name: string; path: string; size: number; course: string }
 > => ({
-  a1: { name: 'a.pdf', path: 'Labs', size: 10, course: 'os-id' },
-  a2: { name: 'a.pdf', path: 'Labs', size: 20, course: 'os-id' },
-  b1: { name: 'b.pdf', path: '', size: 5, course: 'net-id' },
-  z: { name: 'lab1.zip', path: 'Labs', size: 100, course: 'os-id' },
-  big: { name: 'big.iso', path: '', size: MAX_BYTES, course: 'os-id' },
-  // shown with the course os, though its own is another
-  guest: { name: 'g.txt', path: '', size: 1, course: 'pc-guest' },
+  a1: { name: 'a.pdf', path: 'Labs', size: 10, course: 'os-2026' },
+  a2: { name: 'a.pdf', path: 'Labs', size: 20, course: 'os-2026' },
+  b1: { name: 'b.pdf', path: '', size: 5, course: 'net-top' },
+  z: { name: 'lab1.zip', path: 'Labs', size: 100, course: 'os-2026' },
+  big: { name: 'big.iso', path: '', size: MAX_BYTES, course: 'os-2026' },
+  // of the other top item of os
+  guest: { name: 'g.txt', path: '', size: 1, course: 'os-wiki' },
 });
 
 function downloads() {
@@ -52,7 +53,7 @@ function downloads() {
       return { stream: Readable.from(['bytes']) };
     },
   };
-  const os = { id: 'os-id', name: 'Operativni sistemi' };
+  const os = { slug: 'os', name: 'Operativni sistemi' };
   const reader = {
     readingFiles: async (userId: string) => {
       asked.push(userId);
@@ -60,9 +61,9 @@ function downloads() {
     },
     courseNames: async () =>
       new Map([
-        ['os-id', os],
-        ['pc-guest', os],
-        ['net-id', { id: 'net-id', name: 'Mreže' }],
+        ['os-2026', os],
+        ['os-wiki', os],
+        ['net-top', { slug: 'net', name: 'Mreže' }],
       ]),
   } as unknown as CourseReader;
   const requests = new FakeRequests();
@@ -97,7 +98,7 @@ describe('Downloads', () => {
     });
   });
 
-  it('names a request of several courses for the hub, and a pick shown in a course for that course', async () => {
+  it("names a request of several courses for the hub, and one of a course's top items for that course", async () => {
     const { downloads: d } = downloads();
 
     expect(

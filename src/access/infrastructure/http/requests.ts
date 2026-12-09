@@ -8,13 +8,13 @@ import { pageSchema } from '../../application/page.js';
 // keep, since a NUL would fail the lookup with a 500
 export const recordId = StoredText.min(1);
 
-// A page of the portal courses to link, and the words their names are to
-// have: none, or blank, for every one
+// A page of the top items to link, and the words their titles are to have:
+// none, or blank, for every one
 export const linkableSchema = pageSchema.extend({
   q: StoredText.trim()
     .max(200)
     .optional()
     .describe(
-      "words in a portal course's name, in any case, with or without diacritics",
+      "words in a top item's title, in any case, with or without diacritics",
     ),
 });

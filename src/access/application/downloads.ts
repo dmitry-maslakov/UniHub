@@ -72,8 +72,8 @@ export class Downloads {
   async open(userId: string, id: string) {
     const request = await this.requests.get(id);
     if (request?.userId !== userId) throw new NotReadableError('download');
-    // the viewers are asked once; an entry is checked again as it is opened,
-    // against them
+    // the scope is asked once; an entry is checked again as it is opened,
+    // against it
     const reading = await this.reader.readingFiles(userId);
     const entries = await this.entries(reading, request.items);
     const names = zipEntryNames(
@@ -116,11 +116,11 @@ export class Downloads {
     entries: { entry: { course: string } }[],
   ) {
     const names = await this.reader.courseNames(userId);
-    // a pick shown with a course of the user's is of that course
+    // a course's top items are of the one course
     const courses = new Map(
       entries.map(({ entry }) => {
         const course = names.get(entry.course);
-        return [course?.id ?? entry.course, course?.name] as const;
+        return [course?.slug ?? entry.course, course?.name] as const;
       }),
     );
     const name = (courses.size === 1 && [...courses.values()][0]) || NAME;
