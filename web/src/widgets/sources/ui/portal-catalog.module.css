@@ -1,0 +1,8 @@
+/* under the course's name, as its checkbox's label sits */
+.showWith {
+  padding-inline-start: calc(1.25rem + var(--mantine-spacing-sm));
+
+  &:empty {
+    display: none;
+  }
+}

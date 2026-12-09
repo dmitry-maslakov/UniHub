@@ -8,13 +8,22 @@ export const CANDIDATES = 20;
 // the groups there are, by name
 export const groupsQuery = () => api.queryOptions('get', '/api/admin/groups');
 
-// a page of a group's members, by email: manual ones and those the rule takes
-export const membersQuery = (groupId: string, limit: number) =>
-  api.queryOptions(
+// a group's members by email, manual ones and those the rule takes, a page
+// at a time: the next page starts where the pages held end, and the last is
+// the one that comes short
+export const useMembers = (groupId: string) =>
+  api.useInfiniteQuery(
     'get',
     '/api/admin/groups/{groupId}/members',
-    { params: { path: { groupId }, query: { limit, offset: 0 } } },
-    { placeholderData: keepPreviousData },
+    { params: { path: { groupId }, query: { limit: MEMBERS_PAGE } } },
+    {
+      pageParamName: 'offset',
+      initialPageParam: 0,
+      getNextPageParam: (last, pages) =>
+        last.length < MEMBERS_PAGE ? undefined : pages.length * MEMBERS_PAGE,
+      select: (data) => data.pages.flat(),
+      placeholderData: keepPreviousData,
+    },
   );
 
 export const invalidateGroups = (queryClient: QueryClient) =>

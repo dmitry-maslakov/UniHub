@@ -150,6 +150,43 @@ describe('admin, groups', () => {
       ).toBeVisible();
     });
 
+    it('asks for the next page of members by offset, and stops at a short one', async () => {
+      signedInAsAdmin();
+      const member = (n: number) => ({
+        userId: `m${n}`,
+        name: `Member ${n}`,
+        email: `m${n}@ftn.uns.ac.rs`,
+        source: 'rule',
+      });
+      const asked: string[][] = [];
+      server.use(
+        http.get(api('/admin/groups'), () => HttpResponse.json([ftn])),
+        http.get(api('/admin/groups/g1/members'), ({ request }) => {
+          const url = new URL(request.url);
+          const limit = url.searchParams.get('limit')!;
+          const offset = url.searchParams.get('offset')!;
+          asked.push([limit, offset]);
+          const from = Number(offset);
+          const count = from === 0 ? 50 : 3;
+          return HttpResponse.json(
+            Array.from({ length: count }, (_, i) => member(from + i)),
+          );
+        }),
+      );
+      renderApp('/admin/groups/g1');
+
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Show more' }),
+      );
+
+      expect(await screen.findByText('Member 52')).toBeVisible();
+      expect(asked).toEqual([
+        ['50', '0'],
+        ['50', '50'],
+      ]);
+      expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+    });
+
     it('saves the name and the domains as typed', async () => {
       open();
       const bodies: unknown[] = [];

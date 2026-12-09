@@ -1,8 +1,7 @@
 import { Badge, Button, Stack, Text } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { fetchClient, type Schemas } from '@/shared/api';
 import {
@@ -15,7 +14,7 @@ import {
   RowText,
   Section,
 } from '@/shared/ui';
-import { invalidateMembers, MEMBERS_PAGE, membersQuery } from '../api/groups';
+import { invalidateMembers, useMembers } from '../api/groups';
 import { AddMemberForm } from './add-member-form';
 
 type Member = Schemas['GroupMemberResponse'];
@@ -26,8 +25,7 @@ export function MembersSection({ groupId }: { groupId: string }) {
   const { t } = useTranslation('admin');
   const { t: common } = useTranslation('common');
   const queryClient = useQueryClient();
-  const [limit, setLimit] = useState(MEMBERS_PAGE);
-  const members = useQuery(membersQuery(groupId, limit));
+  const members = useMembers(groupId);
   const remove = useMutation({
     mutationFn: ({ userId }: Member) =>
       fetchClient.DELETE('/api/admin/groups/{groupId}/members/{userId}', {
@@ -104,12 +102,12 @@ export function MembersSection({ groupId }: { groupId: string }) {
                 </Row>
               ))}
             </RowList>
-            {data.length >= limit && (
+            {members.hasNextPage && (
               <Button
                 variant="default"
                 size="sm"
-                loading={members.isFetching}
-                onClick={() => setLimit((n) => n + MEMBERS_PAGE)}
+                loading={members.isFetchingNextPage}
+                onClick={() => void members.fetchNextPage()}
               >
                 {common('action.showMore')}
               </Button>
