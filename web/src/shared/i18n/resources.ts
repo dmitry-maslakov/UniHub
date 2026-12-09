@@ -10,6 +10,7 @@ import enFile from './locales/en/file';
 import enFiles from './locales/en/files';
 import enPost from './locales/en/post';
 import enPrivacy from './locales/en/privacy';
+import enRuns from './locales/en/runs';
 import enSearch from './locales/en/search';
 import enShell from './locales/en/shell';
 import enSources from './locales/en/sources';
@@ -25,6 +26,7 @@ import srFile from './locales/sr-Latn/file';
 import srFiles from './locales/sr-Latn/files';
 import srPost from './locales/sr-Latn/post';
 import srPrivacy from './locales/sr-Latn/privacy';
+import srRuns from './locales/sr-Latn/runs';
 import srSearch from './locales/sr-Latn/search';
 import srShell from './locales/sr-Latn/shell';
 import srSources from './locales/sr-Latn/sources';
@@ -42,6 +44,7 @@ export const resources = {
     post: enPost,
     file: enFile,
     files: enFiles,
+    runs: enRuns,
     search: enSearch,
     sources: enSources,
     connect: enConnect,
@@ -59,6 +62,7 @@ export const resources = {
     post: srPost,
     file: srFile,
     files: srFiles,
+    runs: srRuns,
     search: srSearch,
     sources: srSources,
     connect: srConnect,
