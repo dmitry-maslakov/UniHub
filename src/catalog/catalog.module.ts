@@ -23,6 +23,12 @@ import { PrismaCourseLinkRepository } from './infrastructure/prisma-course-link.
 import { PrismaCourseRepository } from './infrastructure/prisma-course.repository.js';
 import { PrismaPortalCourseRepository } from './infrastructure/prisma-portal-course.repository.js';
 import {
+  CourseRootsHandler,
+  GrantSourcesHandler,
+  SetsInUseHandler,
+  VisibleHashesHandler,
+} from './infrastructure/read/access.read.js';
+import {
   ListPortalCatalogHandler,
   ListSharedPortalCoursesHandler,
 } from './infrastructure/read/catalog.read.js';
@@ -87,6 +93,10 @@ import {
     ListFilesWithContentHandler,
     ListPortalCatalogHandler,
     ListSharedPortalCoursesHandler,
+    SetsInUseHandler,
+    CourseRootsHandler,
+    GrantSourcesHandler,
+    VisibleHashesHandler,
   ],
   exports: [RunWriter],
 })

@@ -1,9 +1,9 @@
 import { Query } from '@nestjs/cqrs';
-import type { ReadScope } from '../domain/read-scope.js';
+import type { Standing } from '../domain/standing.js';
 
-// what a user may read now (ReadScope); UnknownUserError for an id no
-// user has
-export class ReadScopeQuery extends Query<ReadScope> {
+// where a user stands now (Standing): admin, banned, or a reader with the
+// courses granted them; UnknownUserError for an id no user has
+export class StandingQuery extends Query<Standing> {
   constructor(public readonly userId: string) {
     super();
   }
