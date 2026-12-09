@@ -33,7 +33,7 @@ describe('languages', () => {
       within(nav)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Moji predmeti', 'Pretraga', 'Izvori', 'Poveži AI']);
+    ).toEqual(['Moji predmeti', 'Pretraga', 'Veze', 'Pretplate', 'Poveži AI']);
     expect(
       await screen.findByRole('heading', { name: 'Moji predmeti', level: 1 }),
     ).toBeVisible();
