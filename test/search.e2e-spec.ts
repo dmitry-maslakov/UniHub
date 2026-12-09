@@ -1,10 +1,8 @@
-import { Readable } from 'node:stream';
 import type { INestApplication } from '@nestjs/common';
 import { getQueueToken } from '@nestjs/bullmq';
 import { QueryBus } from '@nestjs/cqrs';
 import type { Queue } from 'bullmq';
 import type { API, Client } from '@opensearch-project/opensearch';
-import type { PortalIngest } from '@app/plugin-sdk';
 import { PluginName } from '@app/kernel';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
 import { OPENSEARCH } from '../src/platform/search/opensearch.module.js';
@@ -15,15 +13,12 @@ import {
   Reranker,
   TextIndex,
 } from '../src/processing/application/ports.js';
+import { SearchTextsQuery } from '../src/processing/contracts.js';
 import {
-  SearchTextsQuery,
-  type SearchScope,
-} from '../src/processing/contracts.js';
-import {
-  fileEntry,
   manifestOf,
-  postEntry,
   refId,
+  textEntry,
+  titleEntry,
   type RecordEntry,
 } from '../src/processing/domain/records.js';
 import {
@@ -34,13 +29,14 @@ import { SEARCH_INDEX_QUEUE } from '../src/processing/infrastructure/search/sear
 import {
   indexName,
   pipelineName,
+  recordsIndexName,
 } from '../src/processing/infrastructure/search/text-index.mapping.js';
 import { bootApp } from './app.js';
 import { testEnv, testVectors } from './env.js';
 import { FakeEmbedder } from './fake-models.js';
 import { FakePluginsModule } from './fake-plugins.js';
-import { portalIngest } from './ingest.js';
 import { sha256 } from './sha256.js';
+import { sourceOf, type Source } from './sources.js';
 
 // What OpenSearch makes of SearchTextsQuery: the query's bodies, by the
 // words and the meaning (FakeEmbedder's) or by the words alone, their
@@ -49,8 +45,9 @@ import { sha256 } from './sha256.js';
 // chunks it answers, and the bodies' parts, are checked on their own
 // (text-index.search.spec.ts), the rest of the query on fakes (SearchTexts).
 
-const portal = 'search-test';
+const connector = 'search-test';
 const index = indexName(testEnv.OPENSEARCH_INDEX_PREFIX, testVectors);
+const records = recordsIndexName(testEnv.OPENSEARCH_INDEX_PREFIX, testVectors);
 const pipeline = pipelineName(testEnv.OPENSEARCH_INDEX_PREFIX);
 const fakeText = PluginName.parse('fake-text');
 
@@ -71,38 +68,34 @@ const sheets = [1, 2, 3].map((n) => `mreža, list ${n}`);
 
 describe('search', { timeout: 60_000 }, () => {
   let app: INestApplication;
-  let hub: PortalIngest;
+  let source: Source;
   let opensearch: Client;
 
+  // among the hashes of these contents (and of these texts' hashes, given
+  // as they are)
   const search = (
     text: string,
     contents: string[],
     limit = 10,
-    records: Partial<SearchScope> = {},
+    hashes: string[] = [],
   ) =>
     app.get(QueryBus).execute(
       new SearchTextsQuery(
         text,
         {
-          contents: contents.map(sha256),
-          posts: [],
-          files: [],
-          archives: [],
-          ...records,
+          hashes: [...contents.map(sha256), ...hashes.map((h) => h as never)],
+          contents: true,
+          texts: true,
         },
         limit,
       ),
     );
   // as when the query embedder is away: by the words alone
-  const byWords = (
-    text: string,
-    contents: string[],
-    records: Partial<SearchScope> = {},
-  ) => {
+  const byWords = (text: string, contents: string[], hashes: string[] = []) => {
     vi.spyOn(app.get(QueryEmbedder), 'embed').mockRejectedValueOnce(
       new EmbedderUnavailableError('embedder.invalid: ENOTFOUND'),
     );
-    return search(text, contents, 10, records);
+    return search(text, contents, 10, hashes);
   };
   // in whole once its manifest is there, and searchable once a search sees
   // it (realtime: false): a get finds it before the refresh does
@@ -115,9 +108,12 @@ describe('search', { timeout: 60_000 }, () => {
         ).toBe(true),
       { timeout: 20_000, interval: 200 },
     );
+  // a file a connection holds, named so, its bytes uploaded
   const upload = async (name: string, content: string) => {
-    await hub.file({ externalId: name, name });
-    await hub.content(name, Readable.from([content]));
+    await source.send([
+      { key: name, type: 'file', title: name, contentId: `${name}@1` },
+    ]);
+    await source.upload(`${name}@1`, content);
     await searchable({
       hash: sha256(content),
       processor: fakeText,
@@ -127,7 +123,10 @@ describe('search', { timeout: 60_000 }, () => {
 
   beforeAll(async () => {
     app = await bootApp({ imports: [FakePluginsModule] });
-    hub = portalIngest(app, portal);
+    source = await sourceOf(app, {
+      connector,
+      owner: { type: 'group', id: 'all' },
+    });
     opensearch = app.get(OPENSEARCH);
     await upload('lecture.txt', lecture);
     await upload('elsewhere.txt', elsewhere);
@@ -256,13 +255,13 @@ describe('search', { timeout: 60_000 }, () => {
     );
   });
 
-  // as IndexRecord writes them: a name by the content it names, a post by
-  // a hash of its own, with its vector
-  it("finds records only of the ids named, a name by its words with its content's pages, a post by its meaning too, each post apart", async () => {
-    const records = app.get(TextIndex);
+  // as IndexRecord writes them: a name by the bytes it names, an item's
+  // text by its own hash, with its vector, in the records' index
+  it("finds records only of the hashes named, a name by its words with its content's pages, a text by its meaning too, once however many items it is of", async () => {
+    const index = app.get(TextIndex);
     const embedder = new FakeEmbedder(testVectors.dimensions);
     const put = async ({ key, chunks }: RecordEntry, embedded = false) => {
-      await records.putRecord(
+      await index.putRecord(
         manifestOf({ key, chunks }),
         embedded
           ? await Promise.all(
@@ -279,7 +278,7 @@ describe('search', { timeout: 60_000 }, () => {
           expect(
             (
               await opensearch.exists({
-                index,
+                index: records,
                 id: refId(key),
                 realtime: false,
               })
@@ -289,29 +288,23 @@ describe('search', { timeout: 60_000 }, () => {
       );
     };
     const post = 'Kolokvijum iz niti u petak';
-    const posts = ['p1', 'p2', 'p3', 'p4'];
+    const postHash = sha256(`<p>${post}</p>`);
     await put(
-      fileEntry('named', {
-        name: 'raspored-semafora.txt',
-        hash: sha256(lecture),
-      }),
+      titleEntry(sha256(lecture), ['lecture.txt', 'raspored-semafora.txt']),
     );
-    for (const id of posts)
-      await put(postEntry(id, { updatedAt: new Date() }, post), true);
+    await put(textEntry(postHash, post), true);
 
     // the lecture's pages and its name, in one hit
-    const [both, ...none] = await byWords('raspored semafor', [lecture], {
-      files: ['named'],
-    });
+    const [both, ...none] = await byWords('raspored semafor', [lecture]);
     expect(none).toEqual([]);
     expect(both).toMatchObject({
       hash: sha256(lecture),
       pages: [expect.objectContaining({ page: 3 }), expect.anything()],
       records: [
         {
-          kind: 'file',
-          record: 'named',
-          member: null,
+          kind: 'title',
+          record: sha256(lecture),
+          member: 'raspored-semafora.txt',
           snippet: {
             text: 'raspored-semafora.txt',
             // semafora is within a typo of semafor
@@ -323,30 +316,26 @@ describe('search', { timeout: 60_000 }, () => {
         },
       ],
     });
-    // nor a name of a file not named, nor one by meaning alone: knn finds
-    // the post, never the name
-    expect(await byWords('raspored', [lecture])).toEqual([]);
-    expect(
-      await search('kvantna mehanika', [], 10, {
-        files: ['named'],
-        posts: ['p1'],
-      }),
-    ).toEqual([
+    // nor a name of bytes not named, nor one by meaning alone: knn finds
+    // the text, never the name
+    expect(await byWords('raspored', [elsewhere])).toEqual([]);
+    expect(await search('kvantna mehanika', [], 10, [postHash])).toEqual([
       {
-        hash: sha256('post:p1'),
+        hash: postHash,
         pages: [],
-        records: [expect.objectContaining({ kind: 'post', record: 'p1' })],
+        records: [expect.objectContaining({ kind: 'text', record: postHash })],
       },
     ]);
-    // the same text in four courses: four posts
-    const same = await byWords(post, [], { posts });
+    expect(await byWords(post, [elsewhere])).toEqual([]);
+  });
+
+  // past index.max_terms_count, OpenSearch refuses a terms query with a 400
+  it('looks through more hashes than a terms query takes', async () => {
+    const many = Array.from({ length: 120_000 }, (_, i) => `${i}`);
+
     expect(
-      same.map(({ records }) => records.map(({ record }) => record)),
-    ).toEqual(expect.arrayContaining(posts.map((id) => [id])));
-    expect(same).toHaveLength(4);
-    expect(await search(post, [elsewhere], 10, { posts: ['other'] })).toEqual([
-      expect.objectContaining({ hash: sha256(elsewhere), records: [] }),
-    ]);
+      (await byWords('semafor', [lecture, ...many])).map(({ hash }) => hash),
+    ).toEqual([sha256(lecture)]);
   });
 
   // OpenSearch marks its parts (camel, Case, Name) one by one
@@ -404,11 +393,14 @@ describe('search', { timeout: 60_000 }, () => {
         ).toBe(0),
       { timeout: 20_000, interval: 200 },
     );
-    await opensearch.indices.delete({ index });
+    await opensearch.indices.delete({ index: [index, records] });
     await opensearch.searchPipeline.delete({ id: pipeline });
 
     expect(await search('semafor', [lecture])).toEqual([]);
     expect((await opensearch.indices.exists({ index })).body).toBe(true);
+    expect((await opensearch.indices.exists({ index: records })).body).toBe(
+      true,
+    );
     expect(
       (await opensearch.searchPipeline.get({ id: pipeline })).body,
     ).toHaveProperty(pipeline);
