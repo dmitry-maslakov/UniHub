@@ -395,6 +395,29 @@ describe('Have and PutBlob (§4)', () => {
     expect(store.refs[0].hash).toBeNull();
   });
 
+  it('checks a sha256 that comes after the bytes once they are in', async () => {
+    const { writer, store } = await setup();
+    let sha: string | undefined;
+    async function* parts() {
+      yield Buffer.from('pdf');
+      // the stream's last part says it
+      sha = sha256('other');
+    }
+    const a = runOf('A');
+    await expect(
+      writer.putBlob(a, 'x@1', Readable.from(parts()), () => sha),
+    ).rejects.toMatchObject({ reason: 'CONTENT_HASH_MISMATCH' });
+    expect(store.refs[0].hash).toBeNull();
+    sha = undefined;
+    async function* again() {
+      yield Buffer.from('pdf');
+      sha = sha256('pdf');
+    }
+    expect(
+      await writer.putBlob(a, 'x@1', Readable.from(again()), () => sha),
+    ).toEqual({ hash: sha256('pdf'), stored: true });
+  });
+
   it('renews the lease while the bytes come, at most every 30 s', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-01T10:00') });
     const { writer, store } = await setup();

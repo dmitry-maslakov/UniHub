@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { DiscoveryModule } from '@nestjs/core';
+import { ConnectorClientModule } from '../runs/contracts.js';
 import { Configure } from './application/configure.js';
 import { Connections } from './application/connections.js';
 import { Connectors } from './application/connectors.js';
@@ -52,6 +53,7 @@ import {
 } from './infrastructure/identity.adapters.js';
 import { InProcessTransport } from './infrastructure/in-process/in-process.transport.js';
 import { NestBuiltinConnectors } from './infrastructure/in-process/nest-builtin-connectors.js';
+import { TransportRouter } from './infrastructure/transport-router.js';
 import { PrismaConnectionRepository } from './infrastructure/prisma-connection.repository.js';
 import { PrismaConnectorKeyRepository } from './infrastructure/prisma-connector-key.repository.js';
 import { PrismaHiddenCourseRepository } from './infrastructure/prisma-hidden-course.repository.js';
@@ -72,7 +74,11 @@ import { PrismaSubscriptionRepository } from './infrastructure/prisma-subscripti
 // connections, and transports whose a key is; starts a push connector's
 // run through its transport (PushRunCommand).
 @Module({
-  imports: [ConfigModule.forFeature(connectionsConfig), DiscoveryModule],
+  imports: [
+    ConfigModule.forFeature(connectionsConfig),
+    DiscoveryModule,
+    ConnectorClientModule,
+  ],
   controllers: [
     ConnectorsController,
     ConnectionsController,
@@ -92,7 +98,8 @@ import { PrismaSubscriptionRepository } from './infrastructure/prisma-subscripti
     { provide: SecretsVault, useClass: AesGcmVault },
     NestBuiltinConnectors,
     { provide: BuiltinConnectors, useExisting: NestBuiltinConnectors },
-    { provide: ConnectorTransport, useClass: InProcessTransport },
+    InProcessTransport,
+    { provide: ConnectorTransport, useClass: TransportRouter },
     { provide: GroupsPort, useClass: StubGroups },
     { provide: AdminsPort, useClass: IdentityAdmins },
     Connectors,

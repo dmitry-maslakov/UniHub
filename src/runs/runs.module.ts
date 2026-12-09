@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { DiscoveryModule } from '@nestjs/core';
 import { BullModule } from '@nestjs/bullmq';
+import { ThrottlerStorageService } from '@nestjs/throttler';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { roleConfig } from '../platform/role/role.config.js';
 import { Executor } from './application/executor.js';
@@ -44,6 +45,14 @@ import {
   PrismaRunRepository,
 } from './infrastructure/prisma-run.repository.js';
 import { RedisOpenedLeases } from './infrastructure/redis-opened-leases.js';
+import { CallerAuth } from './infrastructure/transport/auth.interceptor.js';
+import { BlobsController } from './infrastructure/transport/blobs.controller.js';
+import { ConnectExpress } from './infrastructure/transport/connect-express.js';
+import { ConnectRouter } from './infrastructure/transport/connect-router.js';
+import { ConnectRoutes } from './infrastructure/transport/connect-routes.js';
+import { HubService } from './infrastructure/transport/hub.service.js';
+import { KeyThrottle } from './infrastructure/transport/key-throttle.js';
+import { transportConfig } from './infrastructure/transport/transport.config.js';
 import { runsConfig } from './runs.config.js';
 
 // Runs of connections (connectors-v3.md, §8; the plan's step 6): one Run
@@ -54,11 +63,15 @@ import { runsConfig } from './runs.config.js';
 // a push connector's are handed to it through its transport (Sync); a pull
 // connector takes its own (NextRun) or opens one (OpenRun). A job's lock
 // is its run's lease, which the run's calls renew (RunSessions): the
-// transports serve those calls with the session's RunCtx.
+// transports serve those calls with the session's RunCtx. A connector
+// calls the hub's Hub service over gRPC, gRPC-web and Connect on the h2c
+// server (GRPC_URL) and, by Connect over HTTP, in the API at
+// /api/connector/v2 (app.setup.ts), with the blobs by PUT.
 @Module({
   imports: [
     ConfigModule.forFeature(runsConfig),
     ConfigModule.forFeature(roleConfig),
+    ConfigModule.forFeature(transportConfig),
     DiscoveryModule,
     BullModule.registerQueue({
       name: RUN_SCHEDULES_QUEUE,
@@ -66,7 +79,7 @@ import { runsConfig } from './runs.config.js';
     }),
     CatalogModule,
   ],
-  controllers: [RunsController, AdminRunsController],
+  controllers: [RunsController, AdminRunsController, BlobsController],
   providers: [
     { provide: RunRepository, useClass: PrismaRunRepository },
     { provide: RunHistory, useClass: PrismaRunHistory },
@@ -88,7 +101,14 @@ import { runsConfig } from './runs.config.js';
     ConnectorAnnouncedHandler,
     RunScheduleTicks,
     RunWorkers,
+    ThrottlerStorageService,
+    KeyThrottle,
+    CallerAuth,
+    HubService,
+    ConnectRoutes,
+    ConnectRouter,
+    ConnectExpress,
   ],
-  exports: [Runs, RunSessions],
+  exports: [Runs, RunSessions, ConnectExpress, ConnectRouter],
 })
 export class RunsModule {}

@@ -49,7 +49,7 @@ describe('built-in connectors', () => {
     expect(found.map((m) => m.connector)).toEqual(['wiki']);
   });
 
-  it('are called in process, the others not at all yet', async () => {
+  it('are called in process, the others not here', async () => {
     const transport = (await boot()).get(InProcessTransport);
     const request = create(ConfigureRequestSchema, { kind: 'wiki', step: 's' });
     expect(
@@ -63,7 +63,7 @@ describe('built-in connectors', () => {
     ).rejects.toThrow(ConnectorUnavailableError);
   });
 
-  it('push no run: a built-in one runs in process, the others have no transport yet', async () => {
+  it('push no run: a built-in one runs in process, the others go by the Connect client', async () => {
     const transport = (await boot()).get(InProcessTransport);
     const grant = create(RunGrantSchema, { runId: 'r' });
     await expect(transport.sync(builtin('wiki'), grant)).rejects.toThrow(

@@ -19,8 +19,12 @@ export abstract class ConnectorTransport {
     connector: ConnectorEntry,
     request: ConfigureRequest,
   ): Promise<ConfigureResponse>;
+  // what the connector says it is
+  abstract describe(connector: ConnectorEntry): Promise<Manifest>;
   // Starts a run the hub assigned at a push connector (Sync): resolves once
-  // the connector took it; the run then calls the hub with the grant's token
+  // the connector took it; the run then calls the hub with the grant's
+  // token. A built-in connector's runs go in the hub's process, so none is
+  // called this way
   abstract sync(connector: ConnectorEntry, grant: RunGrant): Promise<void>;
 }
 

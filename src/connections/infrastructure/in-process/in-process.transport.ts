@@ -6,10 +6,8 @@ import { ConnectorUnavailableError } from '../../domain/errors.js';
 import { NestBuiltinConnectors } from './nest-builtin-connectors.js';
 
 // Calls a built-in connector in the hub's process. One reached over gRPC
-// or HTTP (an operator's, someone's own) has no transport here yet: the
-// Connect client, with the SSRF guard for personal ones, comes with the
-// transports (connectors-v3-plan.md, step 7), as another adapter of the
-// same port.
+// or HTTP (an operator's, someone's own) is the Connect client's, which the
+// TransportRouter picks for it.
 @Injectable()
 export class InProcessTransport extends ConnectorTransport {
   constructor(private readonly builtin: NestBuiltinConnectors) {
@@ -17,6 +15,14 @@ export class InProcessTransport extends ConnectorTransport {
   }
 
   async configure(connector: ConnectorEntry, request: ConfigureRequest) {
+    return (await this.found(connector)).configure(request);
+  }
+
+  async describe(connector: ConnectorEntry) {
+    return (await this.found(connector)).describe();
+  }
+
+  private async found(connector: ConnectorEntry) {
     const found =
       connector.transport === 'builtin'
         ? await this.builtin.find(connector.id)
@@ -26,17 +32,15 @@ export class InProcessTransport extends ConnectorTransport {
         connector.id,
         `no ${connector.transport} transport`,
       );
-    return found.configure(request);
+    return found;
   }
 
-  // A built-in connector's runs go in process (runs' executor), never
-  // through Sync; one reached over the network has no transport here yet
-  async sync(connector: ConnectorEntry, _grant: RunGrant): Promise<void> {
+  // A built-in connector's runs go in process (runs' Executor), never
+  // through Sync
+  async sync(connector: ConnectorEntry, _grant: RunGrant): Promise<never> {
     throw new ConnectorUnavailableError(
       connector.id,
-      connector.transport === 'builtin'
-        ? 'a built-in connector runs in process'
-        : `no ${connector.transport} transport`,
+      'a built-in connector runs in the hub, it is not called',
     );
   }
 }

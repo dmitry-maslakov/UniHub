@@ -57,7 +57,7 @@ jobs:
       - uses: bufbuild/buf-action@v1
         with:
           lint: true
-          # ingest.proto is v1 style, and the module has no BSR to push to
+          # the module has no BSR to push to
           format: false
           breaking: false
           push: false

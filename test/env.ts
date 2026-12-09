@@ -31,7 +31,6 @@ export const testEnv = {
   STORAGE_MAX_FILE_MB: '2',
   // real plugins are tested on their own; e2e use the fakes
   PLUGINS: '',
-  CONNECTOR_TOKENS: 'grpc-test=good-test-token-0001',
   // gRPC starts with the app, as in production, away from a developer's own
   GRPC_URL: '127.0.0.1:50999',
   // none served, whatever .env says; metrics.e2e-spec.ts gives its apps ports

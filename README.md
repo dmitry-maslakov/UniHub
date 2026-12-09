@@ -29,7 +29,7 @@ Search by meaning needs an embedding model: `docker compose --profile models up 
 - `libs/plugins/` — the built-in plugins (`archives`, `canvas`, `git`, `ocr`, `office-text`, `plain-text`, `pmwiki`, `website`), each on the sdk alone. A worker thread's file is run by node as it is in the tests, types stripped, so it and what it imports name each other's `.ts` (`rewriteRelativeImportExtensions` lets tsc take that)
 - `libs/kernel` — what the hub's modules and the sdk share: values that hold the same rules everywhere (`ContentHash`, `MediaType`, `PortalId`, `PluginName`, `Instance`, `Json`) and the kinds of domain error (not found, conflict, invalid, unavailable)
 - `prisma/schema/` — one schema file per module
-- `npm install` generates the Prisma client and the gRPC types (`src/ingest/infrastructure/grpc/generated`, from `proto/ingest.proto`); neither is committed
+- `npm install` generates the Prisma client, which isn't committed; the connector protocol's types are (`libs/connector-kit/src/gen`, `npm run proto:generate` with `buf`)
 
 A module has up to three layers, and a rule is written once, in the one that owns it:
 
@@ -455,24 +455,16 @@ A token a user pastes has no scopes, so the Canvas client only reads (GET and HE
 
 ## External connectors
 
-A connector can also run as its own service, in any language, and send data over gRPC (`proto/ingest.proto`). Each one gets a token in `CONNECTOR_TOKENS="portal=token,…"` and sends it as `authorization: Bearer <token>`; the token decides the portal. The hub doesn't schedule these, they sync when they want.
+A connector can run as its own service, in any language, and reach the hub three ways (`proto/unihub/connector/v2`, `libs/connector-kit`; connectors-v3.md, §8). The schema is one and only grows by fields; the way in changes nothing of the rules:
 
-A `FileRecord`'s `updated_at` is the file's date on the portal, its content's: users see it as when the file changed, and a new one makes the hub ask for the content again. Leave it out when the portal has none, never the time of the sync.
+- gRPC, gRPC-web and Connect over h2c on `GRPC_URL` (`host:port`, left empty it serves nothing), for a connector of the operator's: without TLS, so keep it on a private network or behind a TLS proxy. Only the process with the API serves it
+- Connect over HTTP/1.1 on the API, at `/api/connector/v2` (unary calls only), for a connector the hub can't call and that can't reach that port: one on a laptop, one behind NAT, through the public HTTPS. A blob goes by `PUT /api/connector/v2/blobs/<content id>` there (the content id URL-encoded), the body the bytes with `Content-Type: application/octet-stream` (or none; any other type is `415`, whatever the file is), `Authorization: Bearer <run token>`. `x-unihub-sha256` may carry the sha256 of the bytes, when the sender has them whole: a body that doesn't hash to it is refused (400, `CONTENT_HASH_MISMATCH`). A streamed body has none to send, so the hub answers the sha256 it computed as the response body, for the sender to check. Over gRPC `PutBlob` is a stream: the content id, the data, the sha256 last, and a wrong one is `DATA_LOSS`
 
-Of a portal set to `public` (Public portals, above) whose connector is outside the hub, the connector sends the site's whole directory as `Course`s (a catalog that changes slowly needs it once a week or so), and asks `Wanted` which of them to sync: their ids as `Course` sent them, the whole catalog as the hub has it, since everyone reads all of it. It sends posts and files of those, and of any it syncs anyway by its own settings; a course that drops out of `Wanted` (gone from the catalog) it keeps as it was, removing nothing and keeping its state. Of a portal that isn't public, `Wanted` answers none.
+Who calls is told by the bearer. `Announce`, `NextRun`, `Connections` and `OpenRun` take the connector's key (`ck_…`, issued once by `npm run connector:key -- <connector>`); every other call takes the token of its run (`rt_…`), which writes to that run's connection only, whatever the call says, and lives as long as the run's lease: each call renews it, and a lost lease is `RUN_LOST`. A key and a run each get `CONNECTOR_CALLS_PER_MINUTE` calls a minute (6000), a message may be `CONNECTOR_MAX_MESSAGE_MB` (16). The hub calls a connector (`Describe`, `Configure`, `Sync`) with a timeout of `CONNECTOR_CALL_TIMEOUT_SECONDS` (30); a personal connector is reached only over HTTP, and only at an address that is public: the hub's own network is out of its reach (the sdk's guard, at every redirect and after every lookup).
 
-A refused call's status says what to do: `INVALID_ARGUMENT` fix the record or skip it, `FAILED_PRECONDITION` send what it refers to first (a course before its posts), `DATA_LOSS` send the content again, `ABORTED` or `UNAVAILABLE` try again later. When the hub refused it, the `grpc-status-details-bin` trailer also has gRPC's standard `google.rpc.Status` with a `google.rpc.ErrorInfo`: `domain` is `unihub` and `reason` a name that never changes, to switch on instead of the message:
+A refused call's status says what to do: `INVALID_ARGUMENT` fix the item or the state, `FAILED_PRECONDITION` the run is lost or a parent is unknown, `RESOURCE_EXHAUSTED` a personal connection's quota or too many calls, `DATA_LOSS` send the content again, `ABORTED` another run is downloading it (ask `Have` again), `UNAVAILABLE` try again later. The refusal also carries a `google.rpc.ErrorInfo` (`domain` `unihub`, `reason` a name that never changes: `UNKNOWN_PARENT`, `INVALID_ITEM`, `CONTENT_TOO_LARGE`, `QUOTA`, `STATE_TOO_LARGE`, `RUN_LOST`), the same over every way in; `libs/connector-kit` reads it (`hubReasonOf`). Most gRPC libraries decode the `grpc-status-details-bin` trailer themselves.
 
-- `INVALID_RECORD`: not the shape the proto describes (a Content stream out of order too), or text and json postgres can't keep
-- `FILE_COURSE_MISMATCH`: a file names a course, and a post in another one
-- `UNKNOWN_REFERENCE`: a course, post or file never sent
-- `CONTENT_TOO_LARGE`: content past `STORAGE_MAX_FILE_MB`
-
-Most gRPC libraries decode the trailer themselves: in Go `status.FromError(err)` and `.Details()`, in Java `StatusProto.fromThrowable()`, in Python `rpc_status.from_call()` from `grpcio-status`. In Node, decode it as `google.rpc.Status` with protobufjs and Google's `google/rpc` protos (a copy is in `proto/google/rpc`), as `test/grpc.e2e-spec.ts` does.
-
-The gRPC server starts only when some token is set and listens on `GRPC_URL` without TLS, so keep it on a private network or behind a TLS proxy.
-
-File content, from either kind of connector, is kept once per sha256 under `STORAGE_PATH`. One file may take up to `STORAGE_MAX_FILE_MB` (1024 MiB by default): past that the upload is refused as an invalid record (`INVALID_ARGUMENT` over gRPC) and nothing of it is kept. A file whose declared size is past it is answered `needsContent: false`, so a connector doesn't send it on every sync; one without a size should not resend refused content until `File` answers `changed` for it.
+File content is kept once per sha256 under `STORAGE_PATH`. One file may take up to `STORAGE_MAX_FILE_MB` (1024 MiB by default): past that the upload is refused (`CONTENT_TOO_LARGE`) and nothing of it is kept.
 
 ## Deploy
 

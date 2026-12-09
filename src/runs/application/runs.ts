@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import { create } from '@bufbuild/protobuf';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { RunGrantSchema, type RunGrant } from '@app/connector-kit';
 import type { RunCtx } from '../../catalog/contracts.js';
 import {
@@ -142,7 +143,7 @@ export class Runs {
       );
       if (!job) return null;
       const taken = await this.take(connectorId, job, hash);
-      if (taken) return grantOf(taken, token);
+      if (taken) return grantOf(taken, token, this.deadline());
       await this.queue.done(connectorId, job.jobId, hash);
     }
     return null;
@@ -165,6 +166,7 @@ export class Runs {
     return grantOf(
       { run, connection, runner, ctx: ctxOf(run, connection, runner) },
       token,
+      this.deadline(),
     );
   }
 
@@ -237,6 +239,11 @@ export class Runs {
     }
   }
 
+  // when a lease taken now runs out, unless the run's calls renew it
+  private deadline() {
+    return new Date(Date.now() + this.config.leaseMs);
+  }
+
   private async saveEnded(connectorId: string, run: Run, was: RunStatus) {
     if (!(await this.runs.save(run, was))) return;
     this.metrics.ended(connectorId, run.snapshot.status);
@@ -260,9 +267,14 @@ export const ctxOf = (
   topType: runner.manifest?.topType ?? '',
 });
 
-// The run as the connector gets it: its token, and the connection with
-// its secrets and the state its last run saved (none before)
-const grantOf = ({ run, connection }: Taken, token: string): RunGrant => {
+// The run as the connector gets it: its token, the connection with its
+// secrets and the state its last run saved (none before), and when its
+// lease runs out unless its calls renew it
+const grantOf = (
+  { run, connection }: Taken,
+  token: string,
+  deadline: Date,
+): RunGrant => {
   const state = runState(connection.state);
   return create(RunGrantSchema, {
     runId: run.id,
@@ -274,5 +286,6 @@ const grantOf = ({ run, connection }: Taken, token: string): RunGrant => {
       secretsJson: json(connection.secrets),
       stateJson: state === null ? '' : json(state),
     },
+    deadline: timestampFromDate(deadline),
   });
 };
