@@ -1,20 +1,35 @@
 import type { ClientMetadataResourceFetch } from '@better-auth/oauth-provider';
 import { Module } from '@nestjs/common';
 import { ConfigModule, type ConfigType } from '@nestjs/config';
-import { EventBus } from '@nestjs/cqrs';
+import { CommandBus, EventBus } from '@nestjs/cqrs';
 import { AuthModule } from '@thallesp/nestjs-better-auth';
 import { PrismaService } from '../platform/database/prisma.service.js';
 import { AuthenticateAgent } from './application/authenticate-agent.js';
+import { UserStandingChangedCommand } from './application/commands.js';
 import {
   GrantCourseAccessHandler,
   RevokeCourseAccessHandler,
 } from './application/course-access.handlers.js';
+import {
+  AddMemberHandler,
+  CreateGroupHandler,
+  DeleteGroupHandler,
+  GroupEpochHandler,
+  UserStandingChangedHandler,
+  GroupsOfUserHandler,
+  ListGroupMembersHandler,
+  ListGroupsHandler,
+  MembershipChanges,
+  RemoveMemberHandler,
+  UpdateGroupHandler,
+} from './application/group.handlers.js';
 import { IsAdminHandler } from './application/is-admin.handler.js';
 import { ReadScopeHandler } from './application/read-scope.handler.js';
 import { AccessTokens } from './domain/access-tokens.js';
 import { ApiKeys } from './domain/api-keys.js';
 import { CourseAccessRepository } from './domain/course-access.js';
 import { UserDeletedEvent } from './domain/events.js';
+import { GroupEpoch, GroupRepository } from './domain/groups.js';
 import { Mailer } from './domain/mailer.js';
 import { ReaderRepository } from './domain/reader.js';
 import { identityConfig } from './identity.config.js';
@@ -38,6 +53,9 @@ import {
   ListCourseReadersHandler,
 } from './infrastructure/course-readers.read.js';
 import { PrismaCourseAccessRepository } from './infrastructure/prisma-course-access.repository.js';
+import { PrismaGroupRepository } from './infrastructure/prisma-group.repository.js';
+import { RedisGroupEpoch } from './infrastructure/redis-group-epoch.js';
+import { GroupsController } from './infrastructure/http/groups.controller.js';
 import { PrismaReaderRepository } from './infrastructure/prisma-reader.repository.js';
 import { SignInMethodsController } from './infrastructure/http/sign-in-methods.controller.js';
 
@@ -62,6 +80,7 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
         Mailer,
         CLIENT_METADATA_FETCH,
         EventBus,
+        CommandBus,
       ],
       useFactory: (
         prisma: PrismaService,
@@ -69,6 +88,7 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
         mailer: Mailer,
         fetchClientMetadata: ClientMetadataResourceFetch,
         events: EventBus,
+        commands: CommandBus,
       ) => ({
         auth: createAuth({
           prisma,
@@ -81,6 +101,8 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
           fetchClientMetadata,
           onUserDeleted: (userId) =>
             events.publish(new UserDeletedEvent(userId)),
+          onUserStandingChanged: (userId) =>
+            commands.execute(new UserStandingChangedCommand(userId)),
         }),
         // the hub's own routes take JSON only, which no form on another
         // site can send with the user's cookie (Better Auth checks Origin)
@@ -89,11 +111,22 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
     }),
     ConfigModule.forFeature(identityConfig),
   ],
-  controllers: [SignInMethodsController, WellKnownController],
+  controllers: [SignInMethodsController, WellKnownController, GroupsController],
   providers: [
     GrantCourseAccessHandler,
     RevokeCourseAccessHandler,
     ReadScopeHandler,
+    MembershipChanges,
+    CreateGroupHandler,
+    UpdateGroupHandler,
+    DeleteGroupHandler,
+    AddMemberHandler,
+    RemoveMemberHandler,
+    GroupsOfUserHandler,
+    UserStandingChangedHandler,
+    GroupEpochHandler,
+    ListGroupsHandler,
+    ListGroupMembersHandler,
     IsAdminHandler,
     CountCourseReadersHandler,
     ListCourseReadersHandler,
@@ -102,6 +135,8 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
     { provide: ApiKeys, useClass: BetterAuthApiKeys },
     { provide: AccessTokens, useClass: BetterAuthAccessTokens },
     { provide: ReaderRepository, useClass: PrismaReaderRepository },
+    { provide: GroupRepository, useClass: PrismaGroupRepository },
+    { provide: GroupEpoch, useClass: RedisGroupEpoch },
     { provide: CourseAccessRepository, useClass: PrismaCourseAccessRepository },
   ],
   // for AgentGuard and AgentChallengeFilter, wherever a route says

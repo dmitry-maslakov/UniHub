@@ -25,4 +25,5 @@ export const auth = createAuth({
   fetchClientMetadata: fetchClientMetadataResource,
   // it deletes no users
   onUserDeleted: () => {},
+  onUserStandingChanged: async () => {},
 });
