@@ -1,16 +1,15 @@
-import { PluginName, PortalId, type ContentHash } from '@app/kernel';
+import { PluginName, type ContentHash } from '@app/kernel';
 import { FakeBus } from '../../../test/fake-bus.js';
 import { sha256 } from '../../../test/sha256.js';
-import { ViewingAccountsQuery } from '../../accounts/contracts.js';
 import {
   ListCoursesQuery,
   ListVisibleContentQuery,
   ListVisibleItemsQuery,
-  type Viewers,
+  type Reader,
   type VisibleContentDto,
   type VisibleItemDto,
 } from '../../catalog/contracts.js';
-import { ReadScopeQuery } from '../../identity/contracts.js';
+import { HiddenCoursesOfQuery } from '../../connections/contracts.js';
 import {
   ListContainedQuery,
   SearchTextsQuery,
@@ -18,6 +17,7 @@ import {
   type RecordMatch,
   type TextHit,
 } from '../../processing/contracts.js';
+import { courseOf, readableOn, topItem, userOf } from './access.fakes.js';
 import { CourseSearch } from './course-search.js';
 import { NotReadableError } from './errors.js';
 import { searchRequest } from './search-request.js';
@@ -28,80 +28,37 @@ const notes = sha256('notes');
 const secret = sha256('%PDF exam answers');
 const labs = sha256('labs.zip');
 const code = sha256('int main;');
-// empty shows no file with content; each is one portal course, <slug>-pc
-const portal = PortalId.parse('canvas');
-const courses = ['os', 'net', 'exam', 'empty'].map((slug) => ({
-  id: `${slug}-id`,
-  slug,
-  name: slug,
-  portalCourses: [
-    { id: `${slug}-pc`, portal, externalId: slug, name: slug, year: null },
-  ],
-}));
-// what the viewers of a user who reads these courses are
-const viewersReading = (reads: string[]): Viewers => ({
-  accounts: [],
-  shared: { courses: reads, except: [] },
-  open: [],
-});
-// catalog's cut, as the fakes make it: the courses the viewers read, and
-// of those the portal courses asked for
+// empty shows no file with content; each is one top item, <slug>-r
+const rootOf = (slug: string) => `${slug}-r`;
+const courses = ['os', 'net', 'exam', 'empty'].map((slug) =>
+  courseOf(slug, [topItem(rootOf(slug))], `${slug}-id`),
+);
+// catalog's cut, as the fakes make it: of the top items asked for, those
+// the reader reads
 const cut =
-  ({ shared }: Viewers, portalCourseIds: readonly string[] | null) =>
-  ({ courseId }: { courseId: string }) =>
-    (shared.courses?.includes(courseId) ?? true) &&
-    (!portalCourseIds ||
-      portalCourseIds.includes(courseId.replace(/-id$/, '-pc')));
+  (
+    reads: readonly string[],
+    reader: Reader,
+    rootIds: readonly string[] | null,
+  ) =>
+  ({ rootId }: { rootId: string }) =>
+    userOf(reader) === 'ana' &&
+    reads.includes(rootId) &&
+    (!rootIds || rootIds.includes(rootId));
 
 // catalog's order: by folder and name; the slides are in os and net both
 const files: VisibleContentDto[] = [
-  {
-    fileId: 'f1',
-    courseId: 'os-id',
-    portalCourseId: 'os-pc',
-    hash: slides,
-    name: 'l1.pdf',
-    path: 'a',
-  },
-  {
-    fileId: 'f2',
-    courseId: 'os-id',
-    portalCourseId: 'os-pc',
-    hash: notes,
-    name: 'n.txt',
-    path: 'b',
-  },
-  {
-    fileId: 'f3',
-    courseId: 'net-id',
-    portalCourseId: 'net-pc',
-    hash: slides,
-    name: 'l1.pdf',
-    path: 'c',
-  },
-  {
-    fileId: 'f4',
-    courseId: 'exam-id',
-    portalCourseId: 'exam-pc',
-    hash: secret,
-    name: 'x.pdf',
-    path: '',
-  },
+  { fileId: 'f1', rootId: 'os-r', hash: slides, name: 'l1.pdf', path: 'a' },
+  { fileId: 'f2', rootId: 'os-r', hash: notes, name: 'n.txt', path: 'b' },
+  { fileId: 'f3', rootId: 'net-r', hash: slides, name: 'l1.pdf', path: 'c' },
+  { fileId: 'f4', rootId: 'exam-r', hash: secret, name: 'x.pdf', path: '' },
 ];
 // an archive in os holds code, and the notes again; one in exam the answers
 const archives: VisibleContentDto[] = [
-  {
-    fileId: 'f5',
-    courseId: 'os-id',
-    portalCourseId: 'os-pc',
-    hash: labs,
-    name: 'labs.zip',
-    path: 'b',
-  },
+  { fileId: 'f5', rootId: 'os-r', hash: labs, name: 'labs.zip', path: 'b' },
   {
     fileId: 'f6',
-    courseId: 'exam-id',
-    portalCourseId: 'exam-pc',
+    rootId: 'exam-r',
     hash: sha256('x.zip'),
     name: 'x.zip',
     path: '',
@@ -117,19 +74,21 @@ const contained: ContainedMember[] = [
 const posts: VisibleItemDto[] = [
   {
     itemId: 'p1',
-    courseId: 'os-id',
-    kind: 'announcement',
+    rootId: 'os-r',
+    type: 'announcement',
     title: 'Exam',
     url: 'https://portal.example/p1',
     publishedAt: new Date('2026-10-01T09:00:00Z'),
+    textHash: 'post:p1',
   },
   {
     itemId: 'p2',
-    courseId: 'exam-id',
-    kind: 'page',
+    rootId: 'exam-r',
+    type: 'page',
     title: 'Answers',
     url: null,
     publishedAt: null,
+    textHash: 'post:p2',
   },
 ];
 // a post's chunks go by a hash of its own
@@ -164,38 +123,39 @@ const byRecords = (hash: ContentHash, ...records: RecordMatch[]): TextHit => ({
 // then the code, of whatever contents it's asked to look through, unless a
 // spec says what it finds
 function searching(
-  reads = ['os-id', 'net-id'],
+  reads = ['os', 'net'],
   withArchives: VisibleContentDto[] = [],
   members = contained,
   found?: TextHit[],
   hidden: string[] = [],
 ) {
   const visible = [...files, ...withArchives];
+  const roots = reads.map(rootOf);
   const queries = new FakeBus([
-    [ReadScopeQuery, () => ({ granted: reads, ownAccounts: true })],
-    [
-      ViewingAccountsQuery,
-      () => ({
-        portals: [],
-        accounts: [],
-        picks: { portals: [], courses: [], into: new Map() },
-        hidden,
-      }),
-    ],
     [
       ListCoursesQuery,
-      ({ viewers }: ListCoursesQuery) =>
-        courses.filter(({ id }) => cut(viewers, null)({ courseId: id })),
+      ({ reader }: ListCoursesQuery) =>
+        userOf(reader) === 'ana'
+          ? courses.filter(({ slug }) => reads.includes(slug))
+          : [],
+    ],
+    [
+      HiddenCoursesOfQuery,
+      () =>
+        hidden.map((slug) => {
+          const { space, key } = topItem(rootOf(slug));
+          return { space, key };
+        }),
     ],
     [
       ListVisibleContentQuery,
-      ({ viewers, portalCourseIds }: ListVisibleContentQuery) =>
-        visible.filter(cut(viewers, portalCourseIds)),
+      ({ reader, rootIds }: ListVisibleContentQuery) =>
+        visible.filter(cut(roots, reader, rootIds)),
     ],
     [
       ListVisibleItemsQuery,
-      ({ viewers, portalCourseIds }: ListVisibleItemsQuery) =>
-        posts.filter(cut(viewers, portalCourseIds)),
+      ({ reader, rootIds }: ListVisibleItemsQuery) =>
+        posts.filter(cut(roots, reader, rootIds)),
     ],
     [
       ListContainedQuery,
@@ -211,7 +171,10 @@ function searching(
         ),
     ],
   ]);
-  return { queries, search: new CourseSearch(queries.queries) };
+  return {
+    queries,
+    search: new CourseSearch(queries.queries, readableOn(queries)),
+  };
 }
 
 const request = (fields: object) => searchRequest.parse(fields);
@@ -219,6 +182,17 @@ const sentOf = <T extends object>(
   queries: FakeBus,
   kind: new (...args: never[]) => T,
 ) => queries.sent.filter((q): q is T => q instanceof kind);
+// whom catalog was asked for, and of which top items
+const asked = (
+  queries: FakeBus,
+  kind: typeof ListVisibleContentQuery | typeof ListVisibleItemsQuery,
+) =>
+  queries.sent
+    .filter(
+      (q): q is ListVisibleContentQuery | ListVisibleItemsQuery =>
+        q instanceof kind,
+    )
+    .map(({ reader, rootIds }) => ({ user: userOf(reader), rootIds }));
 
 describe('CourseSearch', () => {
   it("looks through the contents of the user's courses' files, each once, their names, and their posts", async () => {
@@ -226,14 +200,10 @@ describe('CourseSearch', () => {
 
     await search.search('ana', request({ q: 'semafor', limit: 5 }));
 
-    // the user's viewers, in every course they read
-    const viewers = viewersReading(['os-id', 'net-id']);
-    expect(sentOf(queries, ListVisibleContentQuery)).toEqual([
-      new ListVisibleContentQuery(viewers, null),
-    ]);
-    expect(sentOf(queries, ListVisibleItemsQuery)).toEqual([
-      new ListVisibleItemsQuery(viewers, null),
-    ]);
+    // the user's reader, of every top item of the courses they read
+    const all = [{ user: 'ana', rootIds: ['os-r', 'net-r'] }];
+    expect(asked(queries, ListVisibleContentQuery)).toEqual(all);
+    expect(asked(queries, ListVisibleItemsQuery)).toEqual(all);
     expect(sentOf(queries, SearchTextsQuery)).toEqual([
       new SearchTextsQuery(
         'semafor',
@@ -250,25 +220,26 @@ describe('CourseSearch', () => {
 
   it('looks through the courses the user hides too, and with `shown` through the others alone', async () => {
     const { queries, search } = searching(undefined, [], contained, undefined, [
-      'net-pc',
+      'net',
     ]);
-    const viewers = viewersReading(['os-id', 'net-id']);
 
     await search.search('ana', request({ q: 'semafor' }));
-    expect(sentOf(queries, ListVisibleContentQuery)).toEqual([
-      new ListVisibleContentQuery(viewers, null),
+    expect(asked(queries, ListVisibleContentQuery)).toEqual([
+      { user: 'ana', rootIds: ['os-r', 'net-r'] },
     ]);
 
     const { results } = await search.search('ana', {
       ...request({ q: 'semafor' }),
       shown: true,
     });
-    expect(sentOf(queries, ListVisibleContentQuery)[1]).toEqual(
-      new ListVisibleContentQuery(viewers, ['os-pc']),
-    );
-    expect(sentOf(queries, ListVisibleItemsQuery)[1]).toEqual(
-      new ListVisibleItemsQuery(viewers, ['os-pc']),
-    );
+    expect(asked(queries, ListVisibleContentQuery)[1]).toEqual({
+      user: 'ana',
+      rootIds: ['os-r'],
+    });
+    expect(asked(queries, ListVisibleItemsQuery)[1]).toEqual({
+      user: 'ana',
+      rootIds: ['os-r'],
+    });
     expect(results.map((r) => r.course)).toEqual(['os', 'os']);
     // the course named is searched, hidden or not
     const inNet = await search.search('ana', {
@@ -315,7 +286,7 @@ describe('CourseSearch', () => {
           path: 'b',
           member: null,
           course: 'os',
-          courseName: 'os',
+          courseName: 'OS',
           pages: [
             {
               page: 4,
@@ -343,10 +314,8 @@ describe('CourseSearch', () => {
       request({ q: 'semafor', course: 'net' }),
     );
 
-    expect(sentOf(queries, ListVisibleContentQuery)).toEqual([
-      new ListVisibleContentQuery(viewersReading(['os-id', 'net-id']), [
-        'net-pc',
-      ]),
+    expect(asked(queries, ListVisibleContentQuery)).toEqual([
+      { user: 'ana', rootIds: ['net-r'] },
     ]);
     expect(results).toEqual([
       expect.objectContaining({ fileId: 'f3', course: 'net' }),
@@ -369,7 +338,7 @@ describe('CourseSearch', () => {
   });
 
   it('asks nothing of processing in courses with neither files nor posts', async () => {
-    const { queries, search } = searching(['empty-id']);
+    const { queries, search } = searching(['empty']);
 
     expect(await search.search('ana', request({ q: 'semafor' }))).toEqual({
       results: [],
@@ -379,7 +348,7 @@ describe('CourseSearch', () => {
   });
 
   it('looks through the members with a text of the archives among them too', async () => {
-    const { queries, search } = searching(['os-id', 'net-id'], archives);
+    const { queries, search } = searching(['os', 'net'], archives);
 
     await search.search('ana', request({ q: 'semafor', limit: 5 }));
 
@@ -394,7 +363,7 @@ describe('CourseSearch', () => {
   });
 
   it('answers a member as its archive and its path, after the files that hold the same', async () => {
-    const { search } = searching(['os-id', 'net-id'], archives);
+    const { search } = searching(['os', 'net'], archives);
 
     const { results } = await search.search('ana', request({ q: 'semafor' }));
 
@@ -418,7 +387,7 @@ describe('CourseSearch', () => {
   });
 
   it("finds no member of an archive in a course the user doesn't read", async () => {
-    const { queries, search } = searching(['os-id', 'net-id'], archives);
+    const { queries, search } = searching(['os', 'net'], archives);
 
     const { results } = await search.search('ana', request({ q: 'answers' }));
 
@@ -435,13 +404,12 @@ describe('CourseSearch', () => {
   it('answers a member found in several archives, or twice in one, as its first place', async () => {
     const copy = sha256('copy.zip');
     const { search } = searching(
-      ['os-id', 'net-id'],
+      ['os', 'net'],
       [
         ...archives,
         {
           fileId: 'f7',
-          courseId: 'net-id',
-          portalCourseId: 'net-pc',
+          rootId: 'net-r',
           hash: copy,
           name: 'c.zip',
           path: '',
@@ -466,7 +434,7 @@ describe('CourseSearch', () => {
   });
 
   it('answers a post found by its text as the post, in its course', async () => {
-    const { search } = searching(['os-id', 'net-id'], [], contained, [
+    const { search } = searching(['os', 'net'], [], contained, [
       byRecords(postHash, match('post', 'p1')),
     ]);
 
@@ -475,12 +443,12 @@ describe('CourseSearch', () => {
         {
           type: 'post',
           itemId: 'p1',
-          kind: 'announcement',
+          itemType: 'announcement',
           title: 'Exam',
           url: 'https://portal.example/p1',
           publishedAt: new Date('2026-10-01T09:00:00Z'),
           course: 'os',
-          courseName: 'os',
+          courseName: 'OS',
           snippet: snippet('p1'),
         },
       ],
@@ -490,7 +458,7 @@ describe('CourseSearch', () => {
   // found by f3's name, a copy of the slides in net: f3 is the result, its
   // pages the slides', with f1 the other file holding them
   it('answers a file found by its name as that file, with its pages and the other files holding the same', async () => {
-    const { search } = searching(['os-id', 'net-id'], [], contained, [
+    const { search } = searching(['os', 'net'], [], contained, [
       { ...hit(slides, 2), records: [match('file', 'f3')] },
     ]);
 
@@ -510,7 +478,7 @@ describe('CourseSearch', () => {
 
   // an image, a zip: nothing but its name
   it('answers a file found by its name alone, without pages', async () => {
-    const { search } = searching(['os-id', 'net-id'], archives, contained, [
+    const { search } = searching(['os', 'net'], archives, contained, [
       byRecords(labs, match('file', 'f5')),
     ]);
 
@@ -524,7 +492,7 @@ describe('CourseSearch', () => {
   // with no text, so in no place of its own: by its archive alone
   it('answers a member found by its path as its archive and that path', async () => {
     const image = sha256('PNG');
-    const { search } = searching(['os-id', 'net-id'], archives, contained, [
+    const { search } = searching(['os', 'net'], archives, contained, [
       byRecords(image, match('tree', labs, 'lab/diagram.png')),
     ]);
 
@@ -545,7 +513,7 @@ describe('CourseSearch', () => {
   // the index a step behind catalog: a name of a file given other content
   // since, a post or an archive no course of the user's shows
   it("answers nothing for a record that isn't where the user reads it, nor a content with nothing else found", async () => {
-    const { search } = searching(['os-id', 'net-id'], [], contained, [
+    const { search } = searching(['os', 'net'], [], contained, [
       byRecords(notes, match('file', 'f1')),
       byRecords(
         sha256('x'),
@@ -563,7 +531,7 @@ describe('CourseSearch', () => {
   });
 
   it('answers at most the limit, however many results a hit makes', async () => {
-    const { search } = searching(['os-id', 'net-id'], [], contained, [
+    const { search } = searching(['os', 'net'], [], contained, [
       { ...hit(slides, 2), records: [match('post', 'p1')] },
     ]);
 
