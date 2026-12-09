@@ -9,6 +9,7 @@ import {
   RETRY,
   type CanvasApiOptions,
 } from './canvas-api.js';
+import { verdictOf } from '@app/plugin-sdk';
 import { CuttingFileStore } from './canvas.fakes.js';
 import {
   CanvasError,
@@ -17,7 +18,6 @@ import {
   NotAReadError,
   NotVisibleError,
   OtherOriginError,
-  skippable,
   TokenRejectedError,
 } from './errors.js';
 
@@ -166,7 +166,7 @@ describe('CanvasApi', () => {
       'message',
       expect.stringMatching(/^no answer from canvas to \/api\/v1\/x: /),
     );
-    expect(skippable(error)).toBe(false);
+    expect(verdictOf(error)).toMatchObject({ kind: 'down' });
     expect(asked).toHaveLength(RETRY.retries + 1);
   });
 
@@ -257,7 +257,7 @@ describe('CanvasApi', () => {
       api().download(`${CANVAS}/files/1/download?verifier=secret`),
     );
     expect(error).toBeInstanceOf(DownloadFailedError);
-    expect(skippable(error)).toBe(true);
+    expect(verdictOf(error)).toMatchObject({ kind: 'down' });
     expect(asked).toBe(RETRY.retries + 1);
     // axios's error would have both, in its config
     expect(inspect(error)).not.toMatch(/the-token|secret/);

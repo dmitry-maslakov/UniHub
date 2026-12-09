@@ -42,7 +42,6 @@ export interface Topic {
   title: string;
   html_url: string;
   posted_at: string | null;
-  is_section_specific?: boolean;
   attachments?: CanvasFile[];
 }
 
@@ -51,6 +50,7 @@ export interface Page {
   // its url name in the course
   url: string;
   title: string;
+  updated_at?: string;
   html_url: string;
 }
 
@@ -58,8 +58,7 @@ export interface Assignment {
   id: number;
   name: string;
   html_url: string;
-  only_visible_to_overrides?: boolean;
-  visible_to_everyone?: boolean;
+  due_at?: string | null;
 }
 
 export interface CanvasFile {

@@ -1,35 +1,6 @@
-import { forEveryone, raw } from './visibility.js';
+import { raw } from './visibility.js';
 
-describe('only what the whole course sees', () => {
-  it('leaves out announcements for some sections', () => {
-    const topic = { id: 1, title: 't', html_url: '', posted_at: null };
-    expect(forEveryone.announcement(topic)).toBe(true);
-    expect(
-      forEveryone.announcement({ ...topic, is_section_specific: true }),
-    ).toBe(false);
-  });
-
-  it('leaves out assignments only some students have', () => {
-    const assignment = { id: 1, name: 'a', html_url: '' };
-    expect(forEveryone.assignment(assignment)).toBe(true);
-    expect(
-      forEveryone.assignment({
-        ...assignment,
-        only_visible_to_overrides: false,
-        visible_to_everyone: true,
-      }),
-    ).toBe(true);
-    expect(
-      forEveryone.assignment({
-        ...assignment,
-        only_visible_to_overrides: true,
-      }),
-    ).toBe(false);
-    expect(
-      forEveryone.assignment({ ...assignment, visible_to_everyone: false }),
-    ).toBe(false);
-  });
-
+describe("a thing's meta", () => {
   it("keeps the user's own state out of raw, at any depth", () => {
     const topic = {
       id: 1,
