@@ -49,18 +49,27 @@ async function modelsPending() {
   }
 }
 
+// A command run beside the app, in its pod (connector-key,
+// connections-seed): the app's context, serving nothing. The ports are the
+// running app's, so the metrics and the connectors' server stay off
+function commandContext() {
+  process.env.METRICS_PORT = '';
+  process.env.GRPC_URL = '';
+  return NestFactory.createApplicationContext(AppModule);
+}
+
 async function bootstrap() {
   // APP_ROLE may come from .env, which ConfigModule loads
   await ConfigModule.envVariablesLoaded;
   if (process.argv[2] === MODELS_PENDING) return modelsPending();
   if (process.argv[2] === CONNECTOR_KEY) {
-    const app = await NestFactory.createApplicationContext(AppModule);
+    const app = await commandContext();
     await issueConnectorKey(app, process.argv[3]);
     await app.close();
     return;
   }
   if (process.argv[2] === CONNECTIONS_SEED) {
-    const app = await NestFactory.createApplicationContext(AppModule);
+    const app = await commandContext();
     await seedConnections(app, process.argv[3]);
     await app.close();
     return;
