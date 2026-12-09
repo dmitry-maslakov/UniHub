@@ -72,8 +72,9 @@ describe('linkVisible', () => {
     const text = flat(sql);
     expect(text).toContain('l."rootId" = ANY($1::text[])');
     // once for the link's connection, once for a connection using its set
-    expect(text.match(/"ownerType" = 'group' AND grant_c.status = 'active'/g))
-      .toHaveLength(2);
+    expect(
+      text.match(/"ownerType" = 'group' AND grant_c.status = 'active'/g),
+    ).toHaveLength(2);
     expect(text).toContain('grant_cs."setId" = l."setId"');
     expect(sql.values).toEqual([['root'], at, at]);
   });

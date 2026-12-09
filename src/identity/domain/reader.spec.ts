@@ -5,8 +5,7 @@ const now = new Date('2026-11-04T12:00:00Z');
 const tomorrow = new Date('2026-11-05T12:00:00Z');
 const yesterday = new Date('2026-11-03T12:00:00Z');
 
-const standing = (reader: Reader, at = now) =>
-  reader.standing(['granted'], at);
+const standing = (reader: Reader, at = now) => reader.standing(['granted'], at);
 
 describe('Reader', () => {
   it('reads the courses granted to them', () => {
