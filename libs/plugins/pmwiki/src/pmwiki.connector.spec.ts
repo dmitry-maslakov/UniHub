@@ -197,6 +197,24 @@ describe('PmwikiConnector', () => {
       expect(keys().filter((k) => k.includes('Algebra'))).toEqual([]);
     });
 
+    it('have their own links confirmed by each read of the index, and its Complete is of the top level', async () => {
+      const id = ana();
+      await synced(id);
+      const second = await synced(id);
+      // the index is not read: nothing to confirm, nothing to close
+      expect(second.completes).toEqual([]);
+
+      later(7 * DAY);
+      const third = await synced(id);
+      const tops = third.items
+        .filter((i) => i.type === 'course')
+        .map((i) => i.key);
+      expect(tops).toEqual(
+        expect.arrayContaining([keyOf(ALGEBRA), keyOf(CALCULUS)]),
+      );
+      expect(third.completes).toContain('');
+    });
+
     it('are not asked of again for a link they were told by', async () => {
       const id = ana();
       await synced(id);
@@ -480,6 +498,29 @@ describe('PmwikiConnector', () => {
       expect(keys()).toContain(
         fileKey(ALGEBRA, '/ana/uploads/Algebra/tasks.pdf'),
       );
+    });
+
+    it('reads a course again whose Complete the hub ignored, the run ending partial', async () => {
+      const id = ana();
+      await synced(id);
+      const files = () =>
+        keys().filter((k) => k.startsWith(`${keyOf(ALGEBRA)}|`));
+      expect(files()).toContain(fileKey(ALGEBRA, '/books/theory.pdf'));
+
+      // Algebra drops its files, then Calculus is limited
+      changed(ALGEBRA, CALCULUS);
+      site.set(
+        ALGEBRA,
+        wikiPage('Ana Anić', ALGEBRA, '<p>No files any more.</p>'),
+      );
+      site.set(CALCULUS, 429);
+      const limited = await synced(id);
+      expect(limited.status).toBe('partial');
+      expect(files()).toContain(fileKey(ALGEBRA, '/books/theory.pdf'));
+
+      site.set(CALCULUS, wikiPage('Ana Anić', CALCULUS, '<p>Limits.</p>'));
+      await synced(id);
+      expect(files()).toEqual([]);
     });
 
     it("leaves the wiki as it was when robots.txt can't be read, and ends on its 503", async () => {

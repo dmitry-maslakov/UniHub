@@ -101,6 +101,9 @@ export class Sync {
   private readonly changes = new Map<string, string>();
   // course pages read this run as the index's links were looked into
   private readonly pages = new Map<string, SitePage>();
+  // courses whose list was told whole this run: the hub ignores that when
+  // the run ends partial, so they are due again then
+  private readonly completed = new Set<string>();
   private read = 0;
   private stored = 0;
   private left = 0;
@@ -124,7 +127,13 @@ export class Sync {
     } catch (error) {
       if (error instanceof OutOfBudgetError)
         this.logger.warn('out of requests: the next run goes on');
-      else throw error;
+      else {
+        // the run may end partial, and the hub then keeps what these
+        // courses dropped: they are read again the next run
+        for (const id of this.completed)
+          if (this.state.courses[id]) this.state.courses[id].d = 0;
+        throw error;
+      }
     } finally {
       this.run.state = fitted(this.state) as unknown as Json;
       this.logger.log(
@@ -166,7 +175,9 @@ export class Sync {
         );
         s.index = null;
         s.d = this.today;
-        await this.forget(Object.keys(s.courses));
+        this.forget(Object.keys(s.courses));
+        // no index lists a course: all the top level goes
+        await this.run.complete('');
         return;
       }
     }
@@ -228,20 +239,43 @@ export class Sync {
         n: courseName(name, s.title),
       };
     }
+    // each course is told again, so that its own link is confirmed with
+    // every read of the index: Complete confirms only what is under a scope
+    await this.run.upsert(
+      ...[...found].map(([url, name]) =>
+        this.courseItem(
+          { url, id: idOf(url), name: courseName(name, s.title) },
+          this.changes.get(url) ?? null,
+        ),
+      ),
+    );
     // a link that couldn't be told may be one of those not seen: nothing
     // is dropped till all are
-    if (!untold)
-      await this.forget(Object.keys(s.courses).filter((id) => !ids.has(id)));
+    if (!untold) {
+      this.forget(Object.keys(s.courses).filter((id) => !ids.has(id)));
+      await this.run.complete('');
+    }
     Object.assign(s, { m: change, d: this.today });
     if (untold) s.a = this.today;
     else delete s.a;
   }
 
-  // courses no index links any longer: with all that's under them, they go
-  private async forget(ids: string[]) {
-    if (!ids.length) return;
+  // courses no index links any longer, out of the state: the hub closes
+  // them, and all under them, by the Complete of the top level
+  private forget(ids: string[]) {
     for (const id of ids) delete this.state.courses[id];
-    await this.run.remove(ids);
+  }
+
+  // a course's own link
+  private courseItem(course: Course, change: string | null): RunItem {
+    const at = change ? timeOf(change) : null;
+    return {
+      key: course.id,
+      type: 'course',
+      title: course.name,
+      url: course.url,
+      ...(at && { updatedAt: at }),
+    };
   }
 
   // The course page a link is: its own address, when it's a page of the
@@ -409,30 +443,24 @@ export class Sync {
 
     const change = this.changes.get(course.url) ?? null;
     const at = change ? timeOf(change) : null;
-    await run.upsert(
-      {
-        key: course.id,
-        type: 'course',
-        title: course.name,
-        url: course.url,
-        ...(at && { updatedAt: at }),
-      },
-      {
-        key: `${course.id}#wikitext`,
-        parent: course.id,
-        type: 'post',
-        title: course.name,
-        url: course.url,
-        ...(at && { publishedAt: at }),
-        text: read.page.body,
-      },
-    );
+    await run.upsert(this.courseItem(course, change), {
+      key: `${course.id}#wikitext`,
+      parent: course.id,
+      type: 'post',
+      title: course.name,
+      url: course.url,
+      ...(at && { publishedAt: at }),
+      text: read.page.body,
+    });
     for (const doc of files) {
       const outcome = await this.file(course, doc);
       if (outcome === 'unknown') whole = false;
       if (outcome === 'unknown' || outcome === 'failed') soft = true;
     }
-    if (whole) await run.complete(course.id);
+    if (whole) {
+      await run.complete(course.id);
+      this.completed.add(course.id);
+    }
 
     this.read++;
     this.state.courses[course.id] = {
