@@ -119,6 +119,10 @@ export class InMemoryUnpackings extends UnpackingRepository {
     this.saved.set(unpacking.hash, unpacking);
   }
 
+  async removeOf(hashes: readonly ContentHash[]) {
+    for (const hash of hashes) this.saved.delete(hash);
+  }
+
   async *trees() {
     for (const { members: _, cutShort: __, ...made } of this.saved.values())
       yield made;
@@ -188,6 +192,12 @@ export class InMemoryRepresentations extends RepresentationRepository {
 
   async save(representation: Representation) {
     this.saved.push(representation);
+  }
+
+  async removeOf(hashes: readonly ContentHash[]) {
+    const gone = this.saved.filter(({ hash }) => hashes.includes(hash));
+    for (const representation of gone)
+      this.saved.splice(this.saved.indexOf(representation), 1);
   }
 }
 

@@ -8,6 +8,7 @@ import { whenSearchOn } from '../platform/search/opensearch.config.js';
 import { PluginsModule } from '../plugins/contracts.js';
 import { StorageModule } from '../storage/contracts.js';
 import { ListWaiting } from './application/list-waiting.js';
+import { DropDerivedContentHandler } from './application/drop-derived.handler.js';
 import { PostTextHandler } from './application/post-text.handler.js';
 import { DeliverMessage } from './application/deliver-message.js';
 import { Dispatch } from './application/dispatch.js';
@@ -90,6 +91,7 @@ const JOB_OPTIONS: DefaultJobOptions = {
     ListContainedHandler,
     ListContainersHandler,
     PostTextHandler,
+    DropDerivedContentHandler,
     ListWaiting,
     SearchTexts,
     Dispatch,
