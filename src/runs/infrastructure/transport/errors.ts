@@ -1,7 +1,6 @@
 import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError, type Interceptor } from '@connectrpc/connect';
-import { ERROR_DOMAIN, ErrorReason } from '@app/connector-kit';
-import { ErrorInfoSchema } from '@app/connector-kit/gen/google/rpc/error_details_pb.js';
+import { ERROR_DOMAIN, ErrorInfoSchema, ErrorReason } from '@app/connector-kit';
 import { DomainError, type DomainErrorKind } from '@app/kernel';
 import { Logger } from '@nestjs/common';
 
