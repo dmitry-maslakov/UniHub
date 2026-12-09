@@ -1,11 +1,15 @@
+import { SourceDownError, SourceError, type FailKind } from '@app/plugin-sdk';
+
 // The path a message names, never the url: a download's query has the
 // file's verifier, a key to the file. Nor a token's hint, the start of the
 // token, by which Canvas finds it (/users/self/tokens/{hint}).
 const shown = (url: string | URL) =>
   new URL(url).pathname.replace(/(\/users\/[^/]+\/tokens\/)[^/]+/, '$1{hint}');
 
-// What Canvas answered instead of the data, naming the path it showed.
-export class CanvasError extends Error {
+// What Canvas answered instead of the data, naming the path it showed. A
+// SourceError: run.scope() tells the hub what Canvas said of the scope it
+// was reading, in the contract's words.
+export class CanvasError extends SourceError {
   constructor(
     readonly status: number,
     url: string,
@@ -13,18 +17,34 @@ export class CanvasError extends Error {
     readonly transient = status === 429 || status >= 500,
   ) {
     super(`canvas answered ${status} to ${shown(url)}`);
-    this.name = new.target.name;
+  }
+
+  // a throttled token comes back later; any other answer is the source
+  // failing, which leaves access as it was
+  get kind(): FailKind {
+    return this.status === 429 || (this.status === 403 && this.transient)
+      ? 'rate_limited'
+      : 'down';
   }
 }
 
 // Refused or not there for this account: a hidden tab, a locked page.
-// Never taken for gone, so nothing is removed for it.
-export class NotVisibleError extends CanvasError {}
+// Taken for the thing gone or closed to the connection, never for the
+// connection's token gone.
+export class NotVisibleError extends CanvasError {
+  override get kind(): FailKind {
+    return this.status === 404 ? 'not_found' : 'forbidden';
+  }
+}
 
 // Canvas no longer takes the token (a 401 that asks to authenticate)
 export class TokenRejectedError extends CanvasError {
   override message =
-    'canvas token expired or was revoked: make a new one and set CANVAS_TOKEN';
+    'canvas token expired or was revoked: connect the account again with a new one';
+
+  override get kind(): FailKind {
+    return 'auth';
+  }
 }
 
 // No Canvas at a user's address shows the token's user: what answered
@@ -41,20 +61,18 @@ export class NotCanvasError extends Error {
 // failed, nothing came in time, or what came isn't the JSON asked for. The
 // path shown and the reason only, as above: axios's own error holds the
 // token.
-export class NoAnswerError extends Error {
+export class NoAnswerError extends SourceDownError {
   constructor(url: string, reason: string) {
     super(`no answer from canvas to ${shown(url)}: ${reason}`);
-    this.name = new.target.name;
   }
 }
 
 // A download with no answer after the retries, or cut off partway (the
 // connection dropped, or a minute went by without a byte read): that
 // file's failure, tried again the next run
-export class DownloadFailedError extends Error {
+export class DownloadFailedError extends SourceDownError {
   constructor(url: string, reason: string) {
     super(`download of ${shown(url)} failed: ${reason}`);
-    this.name = new.target.name;
   }
 }
 
@@ -86,12 +104,3 @@ export const visible = <T>(read: Promise<T>) =>
     if (error instanceof NotVisibleError) return null;
     throw error;
   });
-
-// What fails one request, not the run: anything Canvas answered but a
-// token it no longer takes, which every request would get, and a download
-// that failed short of an answer.
-export const skippable = (
-  error: unknown,
-): error is CanvasError | DownloadFailedError =>
-  (error instanceof CanvasError && !(error instanceof TokenRejectedError)) ||
-  error instanceof DownloadFailedError;
