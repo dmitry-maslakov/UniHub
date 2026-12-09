@@ -211,7 +211,7 @@ describe('search index', { timeout: 120_000 }, () => {
 
   // a text is one for its hash: an edit is another text, and the one no
   // link names any longer goes at the next reconcile
-  it("writes an item's text by its hash as it's first named, with its chunks' vectors, and takes it out once no link names it", async () => {
+  it("writes an item's text and title by its hash as it's first named, the text with its chunks' vectors, and takes them out once no link names it", async () => {
     const html = '<p>search index: a post</p>';
     const hash = sha256(html);
     await post('notice', html);
@@ -233,6 +233,17 @@ describe('search index', { timeout: 120_000 }, () => {
       },
     });
 
+    // and its title, by the same hash, as bytes' names are
+    await recorded('title', hash, {
+      [`title__${hash}`]: expect.objectContaining({ chunks: 1 }),
+      [`title__${hash}__0`]: expect.objectContaining({
+        kind: 'title',
+        hash,
+        text: 'Notice',
+        member: 'Notice',
+      }),
+    });
+
     const edited = '<p>search index: the post, edited</p>';
     await post('notice', edited);
     await recorded('text', sha256(edited), {
@@ -246,6 +257,7 @@ describe('search index', { timeout: 120_000 }, () => {
     await app.get(ReconcileIndex).run();
     await recorded('text', hash, {});
     await recorded('text', sha256(edited), {});
+    await recorded('title', hash, {});
   });
 
   // the tree's after the processors' and the unpacker's jobs
