@@ -17,7 +17,7 @@ import {
 } from './responses.js';
 
 // What admins read to set the courses up: the courses they made with what
-// they link and who reads them, and the portal courses they may link
+// they link and who reads them, and the top items they may link
 @ApiTags('admin')
 @ApiBearerAuth()
 @ApiForbiddenResponse({ description: 'for admins only' })
@@ -47,11 +47,11 @@ export class HubCoursesController {
     return this.courses.readers(courseId);
   }
 
-  @Get('portal-courses')
+  @Get('top-items')
   @ApiOkResponse({
     type: LinkableResponse,
     description:
-      "a page of the courses of the shared and public portals whose names have the words, by name: those a course can link (never a portal read with users' own accounts)",
+      "a page of the sources' courses of groups' connections whose titles have the words, by title: those a course can link (never what users' own connections hold)",
   })
   linkable(
     @Query({ schema: linkableSchema }) page: z.output<typeof linkableSchema>,

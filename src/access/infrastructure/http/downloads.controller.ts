@@ -45,7 +45,7 @@ export class DownloadsController {
   @ApiCreatedResponse({
     type: DownloadResponse,
     description:
-      'the zip is ready to fetch from `url` for ten minutes, as often as needed',
+      'the zip is ready to fetch from `url` for five minutes, as often as needed',
   })
   @ApiNotFoundResponse({
     description:

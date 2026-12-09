@@ -1,109 +1,69 @@
 import { Injectable } from '@nestjs/common';
 import { QueryBus } from '@nestjs/cqrs';
-import type { LinkMode, PortalId } from '@app/kernel';
 import {
   CountCourseReadersQuery,
   ListCourseReadersQuery,
   type CourseReaderDto,
 } from '../../identity/contracts.js';
-import { nameHas, PortalLinksQuery } from '../../accounts/contracts.js';
 import {
-  ConfiguredInstanceQuery,
   FindCourseQuery,
   ListHubCoursesQuery,
-  ListSharedPortalCoursesQuery,
+  ListLinkableTopItemsQuery,
   UnknownCourseError,
   type CourseRef,
+  type HubLinkDto,
+  type LinkableTopItemDto,
 } from '../../catalog/contracts.js';
 import type { Page } from './page.js';
 
-export interface HubLinkView {
-  portal: PortalId;
-  label: string;
-  mode: LinkMode;
-  // the school's site, for a portal that is a site per school
-  instance: string | null;
-  externalId: string;
-  year: number | null;
-  // whether an unlink reaches this link: it names the portal course of the
-  // site the portal's settings read now
-  unlinkable: boolean;
-  // none for a portal read with users' own accounts: what they hold is
-  // theirs
-  name: string | null;
-}
+export type HubLinkView = HubLinkDto;
 
 export interface HubCourseView extends CourseRef {
   readers: number;
   links: HubLinkView[];
 }
 
-export interface LinkablePortalCourseView {
-  portal: PortalId;
-  label: string;
-  mode: 'shared' | 'public';
-  externalId: string;
-  name: string;
-  course: CourseRef | null;
-}
+export type LinkableTopItemView = LinkableTopItemDto;
 
 export interface LinkableView {
   total: number;
-  portalCourses: LinkablePortalCourseView[];
+  topItems: LinkableTopItemView[];
 }
 
 const byName = new Intl.Collator('und', { numeric: true });
 
-// a portal's mode and label; shared, and its id, for one nothing answered
-type Links = ReadonlyMap<PortalId, { mode: LinkMode; label: string }>;
-const linksOf = (links: Links, portal: PortalId) =>
-  links.get(portal) ?? { mode: 'shared' as const, label: portal };
+// Text as a name is matched by: lower case, without diacritics (đ as d
+// too, which has none to take off)
+const folded = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase();
 
-// What admins see of the courses they made, and of the portal courses to
-// link to them: read from catalog, accounts (how each portal is read, and
-// its label) and identity (who is granted what). An admin learns nothing of
-// what users' own accounts hold: a link of a portal read with them shows
-// by its id alone.
+// whether a name has every word of `q`, in any case, with or without
+// diacritics
+export function nameHas(name: string, q: string) {
+  const words = folded(q).split(/\s+/).filter(Boolean);
+  const text = folded(name);
+  return words.every((word) => text.includes(word));
+}
+
+// What admins see of the courses they made, and of the top items to link
+// to them: read from catalog and identity (who is granted what). An admin
+// learns nothing of what users' own connections hold: a link names a top
+// item by a group's connection alone (catalog's queries).
 @Injectable()
 export class HubCourses {
   constructor(private readonly queries: QueryBus) {}
 
   async list(): Promise<HubCourseView[]> {
     const courses = await this.queries.execute(new ListHubCoursesQuery());
-    const portals = [
-      ...new Set(courses.flatMap(({ links }) => links.map((l) => l.portal))),
-    ];
-    const [modes, readers, sites] = await Promise.all([
-      this.queries.execute(new PortalLinksQuery(portals)),
-      this.queries.execute(
-        new CountCourseReadersQuery(courses.map(({ id }) => id)),
-      ),
-      Promise.all(
-        portals.map(
-          async (p) =>
-            [
-              p,
-              await this.queries.execute(new ConfiguredInstanceQuery(p)),
-            ] as const,
-        ),
-      ).then((all) => new Map(all)),
-    ]);
+    const readers = await this.queries.execute(
+      new CountCourseReadersQuery(courses.map(({ id }) => id)),
+    );
     return courses
-      .map(({ links, ...course }) => ({
-        ...course,
-        readers: readers.get(course.id) ?? 0,
-        links: links.map(({ instance, name, ...link }) => {
-          const { mode, label } = linksOf(modes, link.portal);
-          return {
-            ...link,
-            label,
-            mode,
-            instance: instance || null,
-            unlinkable: instance === sites.get(link.portal),
-            name: mode === 'token' ? null : name,
-          };
-        }),
-      }))
+      .map((course) => ({ ...course, readers: readers.get(course.id) ?? 0 }))
       .sort(
         (a, b) =>
           byName.compare(a.name, b.name) || byName.compare(a.slug, b.slug),
@@ -119,35 +79,25 @@ export class HubCourses {
     return this.queries.execute(new ListCourseReadersQuery(courseId));
   }
 
-  // the portal courses of the shared and public portals whose names have
-  // `q`, by name: those an admin can link, as the shared account reads them
+  // the top items of groups' connections whose titles have `q`, by title
   async linkable({
     q,
     offset,
     limit,
   }: Page & { q?: string }): Promise<LinkableView> {
-    const all = await this.queries.execute(new ListSharedPortalCoursesQuery());
-    const modes = await this.queries.execute(
-      new PortalLinksQuery([...new Set(all.map(({ portal }) => portal))]),
-    );
+    const all = await this.queries.execute(new ListLinkableTopItemsQuery());
     const found = all
-      .flatMap(({ portal, externalId, name, course }) => {
-        const { mode, label } = linksOf(modes, portal);
-        // users' own accounts' are theirs: no admin links them
-        return (mode !== 'shared' && mode !== 'public') ||
-          (q && !nameHas(name, q))
-          ? []
-          : [{ portal, label, mode, externalId, name, course }];
-      })
+      .filter(({ title }) => !q || nameHas(title, q))
       .sort(
         (a, b) =>
-          byName.compare(a.name, b.name) ||
-          byName.compare(a.label, b.label) ||
-          byName.compare(a.externalId, b.externalId),
+          byName.compare(a.title, b.title) ||
+          byName.compare(a.connectorId ?? '', b.connectorId ?? '') ||
+          byName.compare(a.space, b.space) ||
+          byName.compare(a.key, b.key),
       );
     return {
       total: found.length,
-      portalCourses: found.slice(offset, offset + limit),
+      topItems: found.slice(offset, offset + limit),
     };
   }
 }

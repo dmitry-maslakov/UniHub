@@ -50,7 +50,7 @@ export class CoursesController {
   @ApiOkResponse({
     type: [CourseResponse],
     description:
-      "your courses, those you hide too (`hidden`). You read every public portal's course as well, by its slug and by search: one is here once you pick it",
+      "the courses you read, those you hide too (`hidden`): your connections' sources' courses, your groups', and those granted you",
   })
   list(@CurrentUserId() userId: string): Promise<CourseResponse[]> {
     return this.reader.courses(userId);
@@ -60,8 +60,7 @@ export class CoursesController {
   @Limited('api')
   @ApiOkResponse({
     type: CourseResponse,
-    description:
-      "one course you read, yours or not: a public portal's you didn't pick too",
+    description: 'one course you read, hidden or not',
   })
   @ApiNotFoundResponse()
   course(
@@ -73,11 +72,11 @@ export class CoursesController {
 
   @Put(':slug/hidden')
   @Limited('picks')
-  @ApiTooManyRequestsResponse({ description: '30 a minute, with the picks' })
+  @ApiTooManyRequestsResponse({ description: '30 a minute' })
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiNoContentResponse({
     description:
-      'hidden: left out of your courses, and read as before by every route, search and MCP',
+      'hidden: marked `hidden` among your courses, and read as before by every route, search and MCP',
   })
   @ApiNotFoundResponse()
   async hide(
@@ -89,12 +88,9 @@ export class CoursesController {
 
   @Delete(':slug/hidden')
   @Limited('picks')
-  @ApiTooManyRequestsResponse({ description: '30 a minute, with the picks' })
+  @ApiTooManyRequestsResponse({ description: '30 a minute' })
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiNoContentResponse({
-    description:
-      "shown among your courses: one you hid, or a public portal's you didn't pick, which picks it",
-  })
+  @ApiNoContentResponse({ description: 'shown among your courses again' })
   @ApiNotFoundResponse()
   async show(
     @CurrentUserId() userId: string,
@@ -120,7 +116,11 @@ export class CoursesController {
 
   @Get(':slug/items')
   @Limited('api')
-  @ApiOkResponse({ type: [ItemResponse], description: 'newest first' })
+  @ApiOkResponse({
+    type: [ItemResponse],
+    description:
+      'the items of the course without bytes (posts, pages, folders, events), newest first',
+  })
   @ApiNotFoundResponse()
   items(
     @CurrentUserId() userId: string,
@@ -135,7 +135,7 @@ export class CoursesController {
   @ApiOkResponse({
     type: [FileResponse],
     description:
-      'by folder and name; with `item`, only the files attached to that post',
+      'by path and name; with `item`, only the files right under that item (a post, a folder)',
   })
   @ApiNotFoundResponse()
   files(

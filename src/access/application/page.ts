@@ -15,12 +15,14 @@ export const pageSchema = z.object({
 });
 export type Page = z.output<typeof pageSchema>;
 
-// A course's files: a page of them, or those attached to one post
+// A course's files: a page of them, or those right under one item
 export const courseFilesSchema = pageSchema.extend({
   item: z
     .uuid()
     .optional()
-    .describe('only the files attached to this post, by its id'),
+    .describe(
+      'only the files right under this item (a post, a folder), by its id',
+    ),
 });
 export type FilesAt = z.output<typeof courseFilesSchema>;
 

@@ -7,8 +7,9 @@ import {
   type DownloadRequest,
 } from '../domain/download-requests.js';
 
-// ten minutes: long enough for a browser to retry the link
-const KEPT_MS = 600_000;
+// Five minutes: long enough for a browser to retry the link, short enough
+// that a link copied elsewhere soon reads nothing (connectors-v3.md, §7)
+export const KEPT_MS = 300_000;
 
 // A request is a key holding it as JSON, set with an expiry (SET PX) and
 // never released: it's read again by a retry, then runs out. Its id is 128

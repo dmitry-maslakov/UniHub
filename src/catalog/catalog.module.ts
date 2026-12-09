@@ -12,16 +12,14 @@ import {
 import { PrismaRunStore } from './infrastructure/prisma-run.store.js';
 import {
   CreateCourseHandler,
-  LinkPortalCourseHandler,
-  UnlinkPortalCourseHandler,
+  LinkTopItemHandler,
+  UnlinkTopItemHandler,
 } from './application/course.handlers.js';
 import { CourseLinkRepository } from './domain/course-link/course-link.repository.js';
 import { CourseRepository } from './domain/course/course.repository.js';
-import { PortalCourseRepository } from './domain/portal-course/portal-course.repository.js';
 import { CoursesAdminController } from './infrastructure/http/courses-admin.controller.js';
 import { PrismaCourseLinkRepository } from './infrastructure/prisma-course-link.repository.js';
 import { PrismaCourseRepository } from './infrastructure/prisma-course.repository.js';
-import { PrismaPortalCourseRepository } from './infrastructure/prisma-portal-course.repository.js';
 import {
   CourseRootsHandler,
   GrantSourcesHandler,
@@ -29,32 +27,33 @@ import {
   VisibleHashesHandler,
 } from './infrastructure/read/access.read.js';
 import {
-  ListPortalCatalogHandler,
-  ListSharedPortalCoursesHandler,
-} from './infrastructure/read/catalog.read.js';
+  ListHubCoursesHandler,
+  ListLinkableTopItemsHandler,
+} from './infrastructure/read/admin.read.js';
 import {
   FindCourseHandler,
-  GetPortalCourseHandler,
   ListCoursesHandler,
-  ListHubCoursesHandler,
 } from './infrastructure/read/courses.read.js';
 import {
-  FindFileHandler,
   GetCourseFileHandler,
-  GetFileHandler,
+  ListCourseContentsHandler,
   ListCourseFilesHandler,
-  ListFilesOfContentHandler,
-  ListFilesWithContentHandler,
   ListVisibleContentHandler,
-  ListVisibleKeysHandler,
 } from './infrastructure/read/files.read.js';
 import {
   GetCourseItemHandler,
-  GetItemHandler,
+  GetTextHandler,
   ListCourseItemsHandler,
-  ListItemsHandler,
   ListVisibleItemsHandler,
 } from './infrastructure/read/items.read.js';
+import {
+  GetFileHandler,
+  GetItemHandler,
+  GetPortalCourseHandler,
+  ListFilesOfContentHandler,
+  ListFilesWithContentHandler,
+  ListItemsHandler,
+} from './infrastructure/read/records.read.js';
 
 // What connectors report, as items and the links connections have to
 // them (connectors-v3.md, §2-§4), and the courses admins make of it. Runs
@@ -68,31 +67,29 @@ import {
     { provide: RunStore, useClass: PrismaRunStore },
     { provide: ConnectionFacts, useClass: PrismaConnectionFacts },
     { provide: RunLog, useClass: PrismaRunLog },
-    { provide: PortalCourseRepository, useClass: PrismaPortalCourseRepository },
     { provide: CourseRepository, useClass: PrismaCourseRepository },
     { provide: CourseLinkRepository, useClass: PrismaCourseLinkRepository },
     CreateCourseHandler,
-    LinkPortalCourseHandler,
-    UnlinkPortalCourseHandler,
+    LinkTopItemHandler,
+    UnlinkTopItemHandler,
     ListCoursesHandler,
-    ListHubCoursesHandler,
     FindCourseHandler,
-    GetPortalCourseHandler,
     ListCourseItemsHandler,
     GetCourseItemHandler,
     ListVisibleItemsHandler,
-    GetItemHandler,
-    ListItemsHandler,
+    GetTextHandler,
     ListCourseFilesHandler,
     GetCourseFileHandler,
+    ListCourseContentsHandler,
     ListVisibleContentHandler,
-    ListVisibleKeysHandler,
+    ListHubCoursesHandler,
+    ListLinkableTopItemsHandler,
+    GetPortalCourseHandler,
+    GetItemHandler,
     GetFileHandler,
-    FindFileHandler,
     ListFilesOfContentHandler,
+    ListItemsHandler,
     ListFilesWithContentHandler,
-    ListPortalCatalogHandler,
-    ListSharedPortalCoursesHandler,
     SetsInUseHandler,
     CourseRootsHandler,
     GrantSourcesHandler,

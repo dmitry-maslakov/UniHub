@@ -1,93 +1,67 @@
-import type { QueryBus } from '@nestjs/cqrs';
+import { Injectable } from '@nestjs/common';
+import { QueryBus } from '@nestjs/cqrs';
 import {
   GetCourseFileQuery,
   GetCourseItemQuery,
   ListCoursesQuery,
   type CourseSlug,
-  type Viewers,
+  type Reader,
 } from '../../catalog/contracts.js';
+import { HiddenCoursesOfQuery } from '../../connections/contracts.js';
 import { NotReadableError } from './errors.js';
-import { regroup } from './grouping.js';
-import { readingOf, viewersOfUser } from './viewers.js';
+import { grouped } from './grouping.js';
+import { AccessScopes } from './scope.js';
 
-// What a user may read, for each use case of access. The rules are the
-// owners': identity's ReadScope and accounts' accounts say whose views the
-// user reads (viewers.ts), catalog finds only what those views show. Here
-// they are asked together, and whatever the user can't read is a
-// NotReadableError, so a caller can't tell "not yours" from "doesn't
-// exist".
+// What a user may read, for each use case of access. The rule is
+// AccessScope's (connectors-v3.md, §3): catalog finds only the links the
+// user's scope reads, and whatever they can't read is a NotReadableError,
+// so a caller can't tell "not yours" from "doesn't exist". The scope is
+// worked out afresh on every call: a group left or a grant taken back
+// counts from the next request on.
+@Injectable()
+export class Readable {
+  constructor(
+    private readonly queries: QueryBus,
+    private readonly scopes: AccessScopes,
+  ) {}
 
-// The courses the user reads, as they see them (grouping.ts), each with
-// its portal courses in their view: their own (`listed`), and the public
-// portals' they didn't pick
-export async function readableCourses(queries: QueryBus, userId: string) {
-  const { viewers, into, showing } = await readingOf(queries, userId);
-  const courses = await queries.execute(new ListCoursesQuery(viewers));
-  return {
-    viewers,
-    into,
-    showing,
-    courses: regroup(courses, viewers, into, showing),
-  };
-}
+  // what catalog's queries take for the user now
+  async reader(userId: string): Promise<Reader> {
+    return (await this.scopes.of(userId)).reader();
+  }
 
-// the user's own courses of them: what a list of their courses shows,
-// those they hide too
-export async function listedCourses(queries: QueryBus, userId: string) {
-  const { courses, ...reading } = await readableCourses(queries, userId);
-  return { ...reading, courses: courses.filter(({ listed }) => listed) };
-}
+  // The courses the user reads, as they see them (grouping.ts), those they
+  // hide too, by name
+  async courses(userId: string) {
+    const reader = await this.reader(userId);
+    const [courses, hidden] = await Promise.all([
+      this.queries.execute(new ListCoursesQuery(reader)),
+      this.queries.execute(new HiddenCoursesOfQuery(userId)),
+    ]);
+    return { reader, courses: grouped(courses, hidden) };
+  }
 
-// One of them by its slug. A pick shown with another course moves out of
-// its own, so with one the courses are all regrouped; else the one of that
-// slug is found alone.
-export async function readableCourse(
-  queries: QueryBus,
-  userId: string,
-  slug: CourseSlug,
-) {
-  const { viewers, into, showing } = await readingOf(queries, userId);
-  const courses = await queries.execute(
-    new ListCoursesQuery(viewers, into.size ? undefined : slug),
-  );
-  const course = regroup(courses, viewers, into, showing).find(
-    (c) => c.slug === slug,
-  );
-  if (!course) throw new NotReadableError('course');
-  return {
-    viewers,
-    showing,
-    course,
-    portalCourseIds: course.portalCourses.map(({ id }) => id),
-  };
-}
+  // one of them by its slug, with the ids of its top items
+  async course(userId: string, slug: CourseSlug) {
+    const { reader, courses } = await this.courses(userId);
+    const course = courses.find((c) => c.slug === slug);
+    if (!course) throw new NotReadableError('course');
+    return { reader, course, rootIds: course.tops.map(({ itemId }) => itemId) };
+  }
 
-export async function readableItem(
-  queries: QueryBus,
-  userId: string,
-  itemId: string,
-) {
-  const viewers = await viewersOfUser(queries, userId);
-  const item = await queries.execute(new GetCourseItemQuery(viewers, itemId));
-  if (!item) throw new NotReadableError('item');
-  return item;
-}
+  async item(reader: Reader, itemId: string) {
+    const item = await this.queries.execute(
+      new GetCourseItemQuery(reader, itemId),
+    );
+    if (!item) throw new NotReadableError('item');
+    return item;
+  }
 
-export async function readableFile(
-  queries: QueryBus,
-  userId: string,
-  fileId: string,
-) {
-  return fileOf(queries, await viewersOfUser(queries, userId), fileId);
-}
-
-// the same for viewers asked for already, when many files are read at once
-export async function fileOf(
-  queries: QueryBus,
-  viewers: Viewers,
-  fileId: string,
-) {
-  const file = await queries.execute(new GetCourseFileQuery(viewers, fileId));
-  if (!file) throw new NotReadableError('file');
-  return file;
+  async file(reader: Reader, fileId: string) {
+    const file = await this.queries.execute(
+      new GetCourseFileQuery(reader, fileId),
+    );
+    if (!file) throw new NotReadableError('file');
+    return file;
+  }
 }

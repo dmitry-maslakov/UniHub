@@ -1,50 +1,68 @@
 import { Readable } from 'node:stream';
-import { MediaType, PluginName, PortalId } from '@app/kernel';
+import { MediaType, PluginName } from '@app/kernel';
 import { FakeBus } from '../../../test/fake-bus.js';
 import { InMemoryBlobs } from '../../../test/in-memory-blobs.js';
 import { sha256 } from '../../../test/sha256.js';
 import {
-  UserPortalsQuery,
-  ViewingAccountsQuery,
-} from '../../accounts/contracts.js';
-import {
   CourseSlug,
   GetCourseFileQuery,
   GetCourseItemQuery,
+  GetTextQuery,
   ListCourseFilesQuery,
   ListCourseItemsQuery,
   ListCoursesQuery,
   type CourseFileDto,
   type CourseItemDto,
-  type CourseRef,
-  type Viewers,
+  type Reader,
 } from '../../catalog/contracts.js';
-import { ReadScopeQuery } from '../../identity/contracts.js';
+import {
+  AccessibleConnectionsQuery,
+  HiddenCoursesOfQuery,
+} from '../../connections/contracts.js';
 import {
   FindMemberQuery,
-  GetPostTextQuery,
   GetPageTextsQuery,
   GetTextPageQuery,
   ListMembersQuery,
   ListTextsQuery,
 } from '../../processing/contracts.js';
+import {
+  connectionOf,
+  courseOf,
+  NOW,
+  topItem,
+  userOf,
+} from './access.fakes.js';
 import { CourseReader, MAX_WAITING, VIEW_SLOTS } from './course-reader.js';
 import { NotReadableError, NotViewableError, ViewBusyError } from './errors.js';
+import { Readable as ReadableItems } from './readable.js';
 import { PageRenderer } from './renderer.js';
+import { AccessScope, type AccessScopes } from './scope.js';
 
-const portal = PortalId.parse('canvas');
 const content = '%PDF slides of f1';
 const hash = sha256(content);
-const os: CourseRef = { id: 'os-id', slug: 'os', name: 'OS' };
-const net: CourseRef = { id: 'net-id', slug: 'net', name: 'Networks' };
 
-const file = (id: string, courseId: string, content = true): CourseFileDto => ({
+// ana reads the course os, of two top items; bo reads net
+const os = courseOf(
+  'os',
+  [
+    topItem('os-2026', { year: 2026, url: 'https://canvas.example/os' }),
+    topItem('os-wiki', { tier: 2, connectorId: 'pmwiki', space: 'pmwiki' }),
+  ],
+  'os-id',
+);
+const net = courseOf('net', [topItem('net-top')]);
+const readsOf: Record<string, string[]> = { ana: ['os'], bo: ['net'] };
+const rootsOf = (user: string | null) =>
+  [os, net]
+    .filter(({ slug }) => readsOf[user ?? '']?.includes(slug))
+    .flatMap(({ tops }) => tops.map(({ itemId }) => itemId));
+
+const file = (id: string, rootId: string, content = true): CourseFileDto => ({
   id,
-  courseId,
-  portal,
-  externalId: `x-${id}`,
-  portalCourseId: 'pc',
-  itemId: null,
+  rootId,
+  parentId: null,
+  type: 'file',
   name: `${id}.pdf`,
   path: '',
   url: null,
@@ -52,15 +70,14 @@ const file = (id: string, courseId: string, content = true): CourseFileDto => ({
   mime: MediaType.parse('application/pdf'),
   sourceUpdatedAt: new Date('2026-11-03T09:00:00Z'),
   contentHash: content ? hash : null,
-  removed: false,
 });
 const picture = 'png bytes';
 const files = [
-  file('f1', os.id),
-  file('f2', net.id),
-  file('f3', os.id, false),
+  file('f1', 'os-2026'),
+  file('f2', 'net-top'),
+  file('f3', 'os-2026', false),
   {
-    ...file('f4', os.id),
+    ...file('f4', 'os-wiki'),
     name: 'plot.png',
     mime: MediaType.parse('image/png'),
     contentHash: sha256(picture),
@@ -80,25 +97,24 @@ class FakeRenderer extends PageRenderer {
     };
   }
 }
-const item = (id: string, courseId: string): CourseItemDto => ({
+const item = (id: string, rootId: string): CourseItemDto => ({
   id,
-  courseId,
-  portal,
-  externalId: `x-${id}`,
-  portalCourseId: 'pc',
-  kind: 'announcement',
+  rootId,
+  parentId: null,
+  type: 'announcement',
   title: 'Exam',
   url: null,
   publishedAt: null,
-  raw: { message: 'on Monday' },
-  removed: false,
-  updatedAt: new Date('2026-10-01T09:00:00Z'),
+  sourceUpdatedAt: null,
+  meta: { message: 'on Monday' },
+  attrs: null,
+  textHash: 'text-of-exam',
 });
-// i3 is not open to her view yet
+// i3 has no text
 const items = [
-  item('i1', os.id),
-  item('i2', net.id),
-  { ...item('i3', os.id), raw: null },
+  item('i1', 'os-2026'),
+  item('i2', 'net-top'),
+  { ...item('i3', 'os-2026'), textHash: null },
 ];
 const text = {
   processor: PluginName.parse('office-text'),
@@ -122,83 +138,62 @@ const main = {
   texts: [text],
 };
 
-// ana is granted os, and has an account of moodle, a portal read with
-// users' own accounts: those are her viewers
-const viewers: Viewers = {
-  accounts: ['ana-moodle'],
-  shared: { courses: [os.id], except: [PortalId.parse('moodle')] },
-  open: [],
-};
-// catalog's cut, as the fake makes it: the courses granted
-const seen =
-  ({ shared }: Viewers) =>
-  ({ courseId }: { courseId: string }) =>
-    shared.courses?.includes(courseId) ?? true;
+// each user's scope their own connection: catalog's cut, as the fake makes
+// it, is the top items of the courses they read
+const visible =
+  (reader: Reader) =>
+  ({ rootId }: { rootId: string }) =>
+    rootsOf(userOf(reader)).includes(rootId);
 
-// catalog has os and net, three files and a text of f1
 function reader(renderer: PageRenderer = new FakeRenderer()) {
-  const queries = new FakeBus([
-    [ReadScopeQuery, () => ({ granted: [os.id], ownAccounts: true })],
-    [
-      ViewingAccountsQuery,
-      () => ({
-        portals: viewers.shared.except,
-        accounts: viewers.accounts,
-        picks: { portals: [], courses: [], into: new Map() },
-        hidden: [],
+  const scopes = {
+    of: vi.fn(async (userId: string) =>
+      AccessScope.of({
+        userId,
+        admin: false,
+        connections: [
+          {
+            id: connectionOf(userId),
+            ownerType: 'user',
+            status: 'active',
+            expiresAt: null,
+            epoch: 0,
+          },
+        ],
+        subscribed: [],
+        sets: [],
+        grantRoots: [],
+        at: NOW,
       }),
-    ],
+    ),
+  };
+  const queries = new FakeBus([
     [
       ListCoursesQuery,
-      ({ viewers }: ListCoursesQuery) =>
-        [os, net]
-          .filter(({ id }) => seen(viewers)({ courseId: id }))
-          .map((c) => ({
-            ...c,
-            portalCourses: [
-              {
-                id: 'pc',
-                portal,
-                externalId: 'c1',
-                name: c.name,
-                url: 'https://canvas.example.edu/courses/c1',
-                year: 2026,
-              },
-            ],
-          })),
+      ({ reader }: ListCoursesQuery) =>
+        [os, net].filter(({ slug }) =>
+          readsOf[userOf(reader) ?? '']?.includes(slug),
+        ),
     ],
+    [HiddenCoursesOfQuery, () => [{ space: 'pmwiki', key: 'nope' }]],
     [ListCourseItemsQuery, () => []],
     [ListCourseFilesQuery, () => [files[0]]],
     [
-      UserPortalsQuery,
-      () => [
-        {
-          portal,
-          label: 'Canvas',
-          mode: 'token',
-          linked: true,
-          instance: null,
-          status: 'linked',
-          expiresAt: null,
-          picked: null,
-          firstSync: true,
-        },
-      ],
+      AccessibleConnectionsQuery,
+      ({ userId }: AccessibleConnectionsQuery) =>
+        userId === 'ana' ? [{ readable: true }] : [],
     ],
     [
       GetCourseFileQuery,
-      ({ viewers, fileId }: GetCourseFileQuery) =>
-        files.filter(seen(viewers)).find((f) => f.id === fileId) ?? null,
+      ({ reader, itemId }: GetCourseFileQuery) =>
+        files.filter(visible(reader)).find((f) => f.id === itemId) ?? null,
     ],
     [
       GetCourseItemQuery,
-      ({ viewers, itemId }: GetCourseItemQuery) =>
-        items.filter(seen(viewers)).find((i) => i.id === itemId) ?? null,
+      ({ reader, itemId }: GetCourseItemQuery) =>
+        items.filter(visible(reader)).find((i) => i.id === itemId) ?? null,
     ],
-    [
-      GetPostTextQuery,
-      ({ raw }: GetPostTextQuery) => `read ${JSON.stringify(raw)}`,
-    ],
+    [GetTextQuery, ({ hash }: GetTextQuery) => `the text ${hash}`],
     [ListTextsQuery, () => [text]],
     [ListMembersQuery, () => [main]],
     [
@@ -228,46 +223,78 @@ function reader(renderer: PageRenderer = new FakeRenderer()) {
     ],
   ]);
   const blobs = new InMemoryBlobs({ holding: [content, code, picture] });
+  const readable = new ReadableItems(
+    queries.queries,
+    scopes as unknown as AccessScopes,
+  );
   return {
     queries,
     blobs,
-    reader: new CourseReader(queries.queries, blobs, renderer),
+    scopes,
+    reader: new CourseReader(queries.queries, readable, blobs, renderer),
   };
 }
 
+const anaReads = async () => (await reader().scopes.of('ana')).reader();
+
 describe('CourseReader', () => {
-  it("lists the courses the user's viewers read, without catalog's ids", async () => {
+  it('lists the courses the user reads, by the links they read their top items through', async () => {
     const { reader: r, queries } = reader();
     expect(await r.courses('ana')).toEqual([
       {
         slug: 'os',
         name: 'OS',
-        sources: [portal],
-        portalCourses: [
+        sources: ['canvas', 'pmwiki'],
+        sourceCourses: [
           {
-            portal,
-            externalId: 'c1',
-            name: 'OS',
-            url: 'https://canvas.example.edu/courses/c1',
+            space: 'canvas',
+            key: 'canvas.example/course:os-2026',
+            title: 'os-2026',
+            url: 'https://canvas.example/os',
             year: 2026,
-            via: 'link',
+            connector: 'canvas',
+            via: 'own',
+          },
+          {
+            space: 'pmwiki',
+            key: 'canvas.example/course:os-wiki',
+            title: 'os-wiki',
+            url: null,
+            year: null,
+            connector: 'pmwiki',
+            via: 'group',
           },
         ],
         hidden: false,
       },
     ]);
-    expect(queries.sent).toContainEqual(new ListCoursesQuery(viewers));
+    expect(queries.sent).toContainEqual(new ListCoursesQuery(await anaReads()));
   });
 
-  it('tells why she reads no course by how her own sources stand', async () => {
+  it('marks a course hidden when the user hid all its top items, and reads it as any other', async () => {
     const { reader: r, queries } = reader();
-    expect(await r.noCourses('ana', 'https://hub.example.edu/sources')).toMatch(
-      /^No courses yet: the user's Canvas account was just linked/,
+    queries.execute = async (q: object) =>
+      q instanceof HiddenCoursesOfQuery
+        ? os.tops.map(({ space, key }) => ({ space, key }))
+        : FakeBus.prototype.execute.call(queries, q);
+    expect((await r.course('ana', CourseSlug.parse('os'))).hidden).toBe(true);
+    await r.items('ana', CourseSlug.parse('os'), { offset: 0, limit: 5 });
+    expect(queries.sent).toContainEqual(
+      new ListCourseItemsQuery(await anaReads(), ['os-2026', 'os-wiki'], 0, 5),
     );
-    expect(queries.sent).toContainEqual(new UserPortalsQuery('ana'));
   });
 
-  it('pages a course it may read, and finds none of the others', async () => {
+  it('tells why she reads no course: no connection she reads through', async () => {
+    const { reader: r } = reader();
+    expect(await r.noCourses('bo', 'https://hub.example.edu/sources')).toMatch(
+      /^No courses: the user hasn't connected a source yet/,
+    );
+    expect(
+      await r.noCourses('ana', 'https://hub.example.edu/sources'),
+    ).toBeNull();
+  });
+
+  it('pages a course it may read, of all its top items, and finds none of the others', async () => {
     const { reader: r, queries } = reader();
     const page = { offset: 10, limit: 5 };
 
@@ -278,13 +305,8 @@ describe('CourseReader', () => {
         changedAt: new Date('2026-11-03T09:00:00Z'),
       }),
     ]);
-    // the course of that slug alone, of its portal courses in the user's
-    // view, as the viewers see them
     expect(queries.sent).toContainEqual(
-      new ListCoursesQuery(viewers, CourseSlug.parse('os')),
-    );
-    expect(queries.sent).toContainEqual(
-      new ListCourseFilesQuery(viewers, ['pc'], 10, 5),
+      new ListCourseFilesQuery(await anaReads(), ['os-2026', 'os-wiki'], 10, 5),
     );
     for (const slug of ['net', 'nope'])
       await expect(
@@ -292,18 +314,14 @@ describe('CourseReader', () => {
       ).rejects.toThrowError(new NotReadableError('course'));
   });
 
-  it("asks for the user's scope and accounts at once, then for the file as their viewers see it", async () => {
+  it('finds a file as her scope reads it now', async () => {
     const { reader: r, queries } = reader();
-    const reading = r.file('ana', 'f1');
-    // both asked before either answered
-    expect(queries.sent.map((q) => q.constructor)).toEqual([
-      ReadScopeQuery,
-      ViewingAccountsQuery,
-    ]);
-    expect(await reading).toEqual(
+    expect(await r.file('ana', 'f1')).toEqual(
       expect.objectContaining({ id: 'f1', texts: [text] }),
     );
-    expect(queries.sent).toContainEqual(new GetCourseFileQuery(viewers, 'f1'));
+    expect(queries.sent).toContainEqual(
+      new GetCourseFileQuery(await anaReads(), 'f1'),
+    );
   });
 
   it("answers the same for a file of someone else's course and none", async () => {
@@ -319,17 +337,20 @@ describe('CourseReader', () => {
   });
 
   // as search finds it
-  it('opens a post of a course it may read, as the course lists it, and none of the others', async () => {
+  it('opens an item of a course it may read, and none of the others', async () => {
     const { reader: r } = reader();
 
     expect(await r.item('ana', 'i1')).toEqual({
       id: 'i1',
-      portal,
-      kind: 'announcement',
+      parentId: null,
+      type: 'announcement',
       title: 'Exam',
       url: null,
       publishedAt: null,
-      raw: { message: 'on Monday' },
+      changedAt: null,
+      meta: { message: 'on Monday' },
+      attrs: null,
+      hasText: true,
     });
     for (const id of ['i2', 'nope'])
       await expect(r.item('ana', id)).rejects.toThrowError(
@@ -337,26 +358,23 @@ describe('CourseReader', () => {
       );
   });
 
-  it("reads a post's text once its view opens it, and not before", async () => {
+  it("reads an item's text, and none of one without", async () => {
     const { reader: r, queries } = reader();
 
     expect(await r.itemText('ana', 'i1')).toEqual({
-      text: 'read {"message":"on Monday"}',
+      text: 'the text text-of-exam',
     });
-    expect(queries.sent).toContainEqual(
-      new GetPostTextQuery({ message: 'on Monday' }),
-    );
-    // locked, someone else's, none: one answer, and nothing read
+    // no text, someone else's, none: one answer, and nothing read
     for (const id of ['i3', 'i2', 'nope'])
       await expect(r.itemText('ana', id)).rejects.toThrowError(
         new NotReadableError('item'),
       );
-    expect(
-      queries.sent.filter((q) => q instanceof GetPostTextQuery),
-    ).toHaveLength(1);
+    expect(queries.sent.filter((q) => q instanceof GetTextQuery)).toEqual([
+      new GetTextQuery('text-of-exam'),
+    ]);
   });
 
-  it('lists the files of one post', async () => {
+  it('lists the files right under one item', async () => {
     const { reader: r, queries } = reader();
 
     await r.files('ana', CourseSlug.parse('os'), {
@@ -365,7 +383,13 @@ describe('CourseReader', () => {
       item: 'i1',
     });
     expect(queries.sent).toContainEqual(
-      new ListCourseFilesQuery(viewers, ['pc'], 0, 200, 'i1'),
+      new ListCourseFilesQuery(
+        await anaReads(),
+        ['os-2026', 'os-wiki'],
+        0,
+        200,
+        'i1',
+      ),
     );
   });
 
@@ -530,14 +554,14 @@ describe('CourseReader', () => {
       name: 'f1.pdf',
       path: '',
       size: content.length,
-      course: os.id,
+      course: 'os-2026',
       archive: undefined,
     });
     expect(await r.entry('ana', 'f1', 'lab/main.c')).toEqual({
       name: 'main.c',
       path: '',
       size: code.length,
-      course: os.id,
+      course: 'os-2026',
       archive: 'f1.pdf',
     });
     // as content() refuses
@@ -552,23 +576,21 @@ describe('CourseReader', () => {
     );
   });
 
-  it('asks for her viewers once when it reads several files', async () => {
-    const { reader: r, queries } = reader();
+  it('asks for her scope once when it reads several files', async () => {
+    const { reader: r, scopes } = reader();
 
     const reading = await r.readingFiles('ana');
     await reading.entry('f1');
     await reading.content('f1');
     await reading.entry('f1', 'lab/main.c');
 
-    expect(
-      queries.sent.filter((q) => q instanceof ReadScopeQuery),
-    ).toHaveLength(1);
+    expect(scopes.of).toHaveBeenCalledTimes(1);
     await expect(reading.entry('f2')).rejects.toThrowError(
       new NotReadableError('file'),
     );
   });
 
-  it('sizes a file by what is stored, whatever its portal reported', async () => {
+  it('sizes a file by what is stored, whatever its source reported', async () => {
     const { reader: r } = reader();
     const blank = { ...files[0]!, size: null };
     files.splice(0, 1, blank);
@@ -577,16 +599,16 @@ describe('CourseReader', () => {
         size: content.length,
       });
     } finally {
-      files.splice(0, 1, file('f1', os.id));
+      files.splice(0, 1, file('f1', 'os-2026'));
     }
   });
 
-  it("names the courses she reads by catalog's id", async () => {
+  it('names the courses she reads by the ids of their top items', async () => {
     const { reader: r } = reader();
     expect(await r.courseNames('ana')).toEqual(
       new Map([
-        ['pc', { id: os.id, name: 'OS' }],
-        [os.id, { id: os.id, name: 'OS' }],
+        ['os-2026', { slug: 'os', name: 'OS' }],
+        ['os-wiki', { slug: 'os', name: 'OS' }],
       ]),
     );
   });
@@ -603,163 +625,5 @@ describe('CourseReader', () => {
     expect(
       queries.sent.filter((q) => q instanceof FindMemberQuery),
     ).toHaveLength(1);
-  });
-
-  // ana reads moodle~m1 through her account, and picked catalog~os, shown
-  // with it
-  it('shows a pick with the course of her own it goes with, and reads its posts there alone', async () => {
-    const [moodle, catalog] = ['moodle', 'catalog'].map((p) =>
-      PortalId.parse(p),
-    );
-    const picker: Viewers = {
-      accounts: ['ana-moodle'],
-      shared: { courses: [], except: [moodle, catalog] },
-      open: [catalog],
-    };
-    const own = (id: string, portal: PortalId, externalId: string) => ({
-      id,
-      slug: `${portal}~${externalId}`,
-      name: externalId,
-      portalCourses: [
-        { id, portal, externalId, name: externalId, url: null, year: null },
-      ],
-    });
-    const queries = new FakeBus([
-      [ReadScopeQuery, () => ({ granted: [], ownAccounts: true })],
-      [
-        ViewingAccountsQuery,
-        () => ({
-          portals: [moodle],
-          accounts: picker.accounts,
-          picks: {
-            portals: picker.open,
-            courses: ['pc-os'],
-            into: new Map([['pc-os', 'pc-m1']]),
-          },
-          hidden: [],
-        }),
-      ],
-      [
-        ListCoursesQuery,
-        () => [own('pc-os', catalog, 'os'), own('pc-m1', moodle, 'm1')],
-      ],
-      [ListCourseItemsQuery, () => []],
-    ]);
-    const r = new CourseReader(
-      queries.queries,
-      new InMemoryBlobs(),
-      new FakeRenderer(),
-    );
-
-    expect(await r.courses('ana')).toEqual([
-      {
-        slug: 'moodle~m1',
-        name: 'm1',
-        sources: [catalog, moodle],
-        portalCourses: [
-          expect.objectContaining({ portal: moodle, via: 'account' }),
-          expect.objectContaining({ portal: catalog, via: 'public' }),
-        ],
-        hidden: false,
-      },
-    ]);
-    const page = { offset: 0, limit: 5 };
-    await r.items('ana', CourseSlug.parse('moodle~m1'), page);
-    // every course regrouped, the pick's posts read in its course
-    expect(queries.sent).toContainEqual(
-      new ListCourseItemsQuery(picker, ['pc-m1', 'pc-os'], 0, 5),
-    );
-    expect(queries.sent.filter((q) => q instanceof ListCoursesQuery)).toEqual([
-      new ListCoursesQuery(picker),
-      new ListCoursesQuery(picker),
-    ]);
-    await expect(
-      r.items('ana', CourseSlug.parse('catalog~os'), page),
-    ).rejects.toThrowError(new NotReadableError('course'));
-    // the pick's own id is of the course it is shown in
-    expect(await r.courseNames('ana')).toEqual(
-      new Map(
-        ['pc-m1', 'pc-os'].map(
-          (id) => [id, { id: 'pc-m1', name: 'm1' }] as const,
-        ),
-      ),
-    );
-  });
-
-  // ana reads moodle~m1 through her account, and hides it; of the public
-  // catalog she picked os, not db
-  it("lists the user's courses, those they hide too, and not a public portal's they didn't pick, which is read by its slug", async () => {
-    const [moodle, catalog] = ['moodle', 'catalog'].map((p) =>
-      PortalId.parse(p),
-    );
-    const anyone: Viewers = {
-      accounts: ['ana-moodle'],
-      shared: { courses: [], except: [moodle, catalog] },
-      open: [catalog],
-    };
-    const own = (id: string, portal: PortalId, externalId: string) => ({
-      id,
-      slug: `${portal}~${externalId}`,
-      name: externalId,
-      portalCourses: [
-        { id, portal, externalId, name: externalId, url: null, year: null },
-      ],
-    });
-    const all = [
-      own('pc-db', catalog, 'db'),
-      own('pc-os', catalog, 'os'),
-      own('pc-m1', moodle, 'm1'),
-    ];
-    const queries = new FakeBus([
-      [ReadScopeQuery, () => ({ granted: [], ownAccounts: true })],
-      [
-        ViewingAccountsQuery,
-        () => ({
-          portals: [moodle],
-          accounts: anyone.accounts,
-          picks: { portals: anyone.open, courses: ['pc-os'], into: new Map() },
-          hidden: ['pc-m1'],
-        }),
-      ],
-      [
-        ListCoursesQuery,
-        ({ slug }: ListCoursesQuery) =>
-          all.filter((c) => slug === undefined || c.slug === slug),
-      ],
-      [ListCourseItemsQuery, () => []],
-    ]);
-    const r = new CourseReader(
-      queries.queries,
-      new InMemoryBlobs(),
-      new FakeRenderer(),
-    );
-
-    expect(
-      (await r.courses('ana')).map(({ slug, hidden }) => [slug, hidden]),
-    ).toEqual([
-      ['catalog~os', false],
-      ['moodle~m1', true],
-    ]);
-    const db = CourseSlug.parse('catalog~db');
-    expect(await r.course('ana', db)).toMatchObject({
-      slug: 'catalog~db',
-      hidden: true,
-      portalCourses: [{ via: 'public' }],
-    });
-    await r.items('ana', db, { offset: 0, limit: 5 });
-    expect(queries.sent).toContainEqual(
-      new ListCourseItemsQuery(anyone, ['pc-db'], 0, 5),
-    );
-    // a hidden course is read as any other
-    await r.items('ana', CourseSlug.parse('moodle~m1'), {
-      offset: 0,
-      limit: 5,
-    });
-    expect(queries.sent).toContainEqual(
-      new ListCourseItemsQuery(anyone, ['pc-m1'], 0, 5),
-    );
-    await expect(
-      r.course('ana', CourseSlug.parse('catalog~gone')),
-    ).rejects.toThrowError(new NotReadableError('course'));
   });
 });

@@ -1,28 +1,22 @@
-import { NO_INSTANCE, PortalId } from '@app/kernel';
 import { CourseSlugTakenError, UnknownCourseError } from '../domain/errors.js';
 import { AcademicYear, CourseName, Slug } from '../domain/values.js';
 import {
   CreateCourseCommand,
-  LinkPortalCourseCommand,
-  UnlinkPortalCourseCommand,
+  LinkTopItemCommand,
+  UnlinkTopItemCommand,
 } from './commands.js';
-import { onFakes } from './handlers.fakes.js';
+import { keyOf, onFakes } from './handlers.fakes.js';
 
-const portalCourse = {
-  portal: PortalId.parse('canvas'),
-  instance: NO_INSTANCE,
-  externalId: '1388',
-};
+const top = { space: 'canvas', key: 'canvas.example/course:1388' };
 const year = AcademicYear.parse(2026);
 
 async function catalog() {
   const fakes = await onFakes();
-  const id = await fakes.portalCourses.keep(portalCourse);
   const create = (slug: string) =>
     fakes.commands.execute(
       new CreateCourseCommand(Slug.parse(slug), CourseName.parse(slug)),
     );
-  return { ...fakes, portalCourseId: id, create };
+  return { ...fakes, create };
 }
 
 describe('course commands', () => {
@@ -35,49 +29,54 @@ describe('course commands', () => {
     await expect(create('os')).rejects.toBeInstanceOf(CourseSlugTakenError);
   });
 
-  it('link a portal course to one course, moving it when linked again', async () => {
-    const { commands, create, links, portalCourseId } = await catalog();
+  it('link a top item to one course, moving it when linked again', async () => {
+    const { commands, create, links } = await catalog();
     const os = await create('os');
     await create('os-old');
 
     for (const slug of ['os-old', 'os'])
       await commands.execute(
-        new LinkPortalCourseCommand(Slug.parse(slug), portalCourse, year),
+        new LinkTopItemCommand(Slug.parse(slug), top, year),
       );
 
-    expect([...links.byPortalCourse.values()]).toEqual([
-      { portalCourseId, courseId: os.id, year },
-    ]);
+    expect([...links.byTop.values()]).toEqual([{ top, courseId: os.id, year }]);
   });
 
-  it('refuse an unknown course, and link a portal course the hub has nothing of all the same', async () => {
-    const { commands, create, links, portalCourses } = await catalog();
+  it('refuse an unknown course, and link a top item no connector reported all the same', async () => {
+    const { commands, create, links } = await catalog();
     const os = await create('os');
-    const unsent = { ...portalCourse, externalId: 'unsent' };
+    const unsent = { ...top, key: 'unsent' };
 
     await expect(
-      commands.execute(
-        new LinkPortalCourseCommand(Slug.parse('nope'), portalCourse, null),
-      ),
+      commands.execute(new LinkTopItemCommand(Slug.parse('nope'), top, null)),
     ).rejects.toBeInstanceOf(UnknownCourseError);
     await commands.execute(
-      new LinkPortalCourseCommand(Slug.parse('os'), unsent, null),
+      new LinkTopItemCommand(Slug.parse('os'), unsent, null),
     );
-    const id = await portalCourses.recordId(unsent);
-    expect(links.byPortalCourse.get(id!)).toMatchObject({ courseId: os.id });
+    expect(links.byTop.get(keyOf(unsent))).toMatchObject({ courseId: os.id });
   });
 
-  it('unlink a portal course, saying whether it was linked, an unknown one too', async () => {
+  it('keep the space and the key apart: the same key in another space is another item', async () => {
+    const { commands, create, links } = await catalog();
+    await create('os');
+
+    await commands.execute(new LinkTopItemCommand(Slug.parse('os'), top, year));
+
+    expect(
+      await commands.execute(
+        new UnlinkTopItemCommand({ space: 'p:1', key: top.key }),
+      ),
+    ).toEqual({ changed: false });
+    expect(links.byTop.size).toBe(1);
+  });
+
+  it('unlink a top item, saying whether it was linked, an unknown one too', async () => {
     const { commands, create } = await catalog();
     await create('os');
-    await commands.execute(
-      new LinkPortalCourseCommand(Slug.parse('os'), portalCourse, year),
-    );
+    await commands.execute(new LinkTopItemCommand(Slug.parse('os'), top, year));
 
-    const unlink = (externalId = portalCourse.externalId) =>
-      commands.execute(
-        new UnlinkPortalCourseCommand({ ...portalCourse, externalId }),
-      );
+    const unlink = (key = top.key) =>
+      commands.execute(new UnlinkTopItemCommand({ ...top, key }));
     expect(await unlink()).toEqual({ changed: true });
     expect(await unlink()).toEqual({ changed: false });
     expect(await unlink('nope')).toEqual({ changed: false });

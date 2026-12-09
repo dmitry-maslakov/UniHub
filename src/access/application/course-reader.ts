@@ -2,44 +2,36 @@ import { basename } from 'node:path';
 import { Injectable } from '@nestjs/common';
 import { QueryBus } from '@nestjs/cqrs';
 import pLimit from 'p-limit';
+import { readUpTo } from '@app/plugin-sdk';
 import {
+  GetTextQuery,
   ListCourseFilesQuery,
   ListCourseItemsQuery,
   type CourseSlug,
-  type Viewers,
+  type Reader,
 } from '../../catalog/contracts.js';
+import { AccessibleConnectionsQuery } from '../../connections/contracts.js';
 import {
   FindMemberQuery,
   GetPageTextsQuery,
-  GetPostTextQuery,
   GetTextPageQuery,
   ListMembersQuery,
   ListTextsQuery,
 } from '../../processing/contracts.js';
-import { readUpTo } from '@app/plugin-sdk';
-import { UserPortalsQuery } from '../../accounts/contracts.js';
 import { BlobStore } from '../../storage/contracts.js';
 import { NotReadableError, NotViewableError, ViewBusyError } from './errors.js';
 import { noCoursesNote } from './no-courses.js';
 import type { FilesAt, Page, TextAt, ViewAt } from './page.js';
+import { Readable } from './readable.js';
 import { PageRenderer } from './renderer.js';
 import { VIEW_LIMITS, viewKind } from './viewable.js';
-import {
-  fileOf,
-  listedCourses,
-  readableCourse,
-  readableCourses,
-  readableFile,
-  readableItem,
-} from './readable.js';
-import { viewersOfUser } from './viewers.js';
 import { courseView, fileView, itemView } from './views.js';
 
 export const VIEW_SLOTS = 2;
 export const MAX_WAITING = 8;
 
-// What a user reads, for every way in (REST, MCP): each course or file
-// checked as readable.ts says, then read from its owner.
+// What a user reads, for every way in (REST, MCP): each course, item or
+// file checked as readable.ts says, then read from its owner.
 @Injectable()
 export class CourseReader {
   // pictures drawn at once: each can hold a PDF's bytes three times over and
@@ -48,73 +40,73 @@ export class CourseReader {
 
   constructor(
     private readonly queries: QueryBus,
+    private readonly readable: Readable,
     private readonly blobs: BlobStore,
     private readonly renderer: PageRenderer,
   ) {}
 
   // the user's courses, those they hide too
   async courses(userId: string) {
-    const { courses } = await listedCourses(this.queries, userId);
+    const { courses } = await this.readable.courses(userId);
     return courses.map(courseView);
   }
 
-  // one course the user reads, theirs or not: a public portal's they
-  // didn't pick too
   async course(userId: string, slug: CourseSlug) {
-    const { course } = await readableCourse(this.queries, userId, slug);
+    const { course } = await this.readable.course(userId, slug);
     return courseView(course);
   }
 
-  // why the user reads no course, for an agent to tell them, by how their
-  // own sources stand; `sourcesUrl` is where they connect one
+  // why the user reads no course, for an agent to tell them: no connection
+  // they read through yet; `sourcesUrl` is where they connect one
   async noCourses(userId: string, sourcesUrl: string) {
-    const sources = await this.queries.execute(new UserPortalsQuery(userId));
-    return noCoursesNote(sources, sourcesUrl);
+    const connections = await this.queries.execute(
+      new AccessibleConnectionsQuery(userId),
+    );
+    return noCoursesNote(connections, sourcesUrl);
   }
 
   async items(userId: string, slug: CourseSlug, { offset, limit }: Page) {
-    const { viewers, portalCourseIds } = await readableCourse(
-      this.queries,
-      userId,
-      slug,
-    );
+    const { reader, rootIds } = await this.readable.course(userId, slug);
     const items = await this.queries.execute(
-      new ListCourseItemsQuery(viewers, portalCourseIds, offset, limit),
+      new ListCourseItemsQuery(reader, rootIds, offset, limit),
     );
     return items.map(itemView);
   }
 
-  // one post, as a search finds it
+  // one item, as a search finds it
   async item(userId: string, itemId: string) {
-    return itemView(await readableItem(this.queries, userId, itemId));
+    const reader = await this.readable.reader(userId);
+    return itemView(await this.readable.item(reader, itemId));
   }
 
-  // a post's text, once its view opens it
+  // an item's text, as its connector sent it
   async itemText(userId: string, itemId: string) {
-    const item = await readableItem(this.queries, userId, itemId);
-    if (item.raw === null) throw new NotReadableError('item');
-    return { text: await this.queries.execute(new GetPostTextQuery(item.raw)) };
+    const reader = await this.readable.reader(userId);
+    const { textHash } = await this.readable.item(reader, itemId);
+    const text =
+      textHash === null
+        ? null
+        : await this.queries.execute(new GetTextQuery(textHash));
+    if (text === null) throw new NotReadableError('item');
+    return { text };
   }
 
-  // a page of a course's files, or those of the post named
+  // a page of a course's files, or those right under the item named
   async files(
     userId: string,
     slug: CourseSlug,
     { offset, limit, item }: Page & Pick<FilesAt, 'item'>,
   ) {
-    const { viewers, portalCourseIds } = await readableCourse(
-      this.queries,
-      userId,
-      slug,
-    );
+    const { reader, rootIds } = await this.readable.course(userId, slug);
     const files = await this.queries.execute(
-      new ListCourseFilesQuery(viewers, portalCourseIds, offset, limit, item),
+      new ListCourseFilesQuery(reader, rootIds, offset, limit, item),
     );
     return files.map(fileView);
   }
 
   async file(userId: string, fileId: string) {
-    const file = await readableFile(this.queries, userId, fileId);
+    const reader = await this.readable.reader(userId);
+    const file = await this.readable.file(reader, fileId);
     const texts = file.contentHash
       ? await this.queries.execute(new ListTextsQuery(file.contentHash))
       : [];
@@ -124,7 +116,8 @@ export class CourseReader {
   // a page of the members of an archive (or another container) the file
   // holds, none if it holds none, or no content yet
   async members(userId: string, fileId: string, { offset, limit }: Page) {
-    const file = await readableFile(this.queries, userId, fileId);
+    const reader = await this.readable.reader(userId);
+    const file = await this.readable.file(reader, fileId);
     return file.contentHash
       ? this.queries.execute(
           new ListMembersQuery(file.contentHash, offset, limit),
@@ -140,7 +133,7 @@ export class CourseReader {
     { page, processor, member }: TextAt,
   ) {
     const { hash } = await this.readableContent(
-      await viewersOfUser(this.queries, userId),
+      await this.readable.reader(userId),
       fileId,
       member,
     );
@@ -159,7 +152,7 @@ export class CourseReader {
     { page, member }: Omit<TextAt, 'processor'>,
   ) {
     const { hash } = await this.readableContent(
-      await viewersOfUser(this.queries, userId),
+      await this.readable.reader(userId),
       fileId,
       member,
     );
@@ -178,11 +171,7 @@ export class CourseReader {
 
   // the file's bytes, or a member's, with its name and media type
   async content(userId: string, fileId: string, member?: string) {
-    return this.contentOf(
-      await viewersOfUser(this.queries, userId),
-      fileId,
-      member,
-    );
+    return this.contentOf(await this.readable.reader(userId), fileId, member);
   }
 
   // the file as a picture, read as content() is: a JPEG of an image, or of a
@@ -190,7 +179,7 @@ export class CourseReader {
   // too large, is not viewable; a page past the last is not found.
   async view(userId: string, fileId: string, { page, member }: ViewAt) {
     const { hash, name, mime } = await this.readableContent(
-      await viewersOfUser(this.queries, userId),
+      await this.readable.reader(userId),
       fileId,
       member,
     );
@@ -225,74 +214,66 @@ export class CourseReader {
 
   // What content() would open, without opening it: the name, the folder
   // (the archive's, for a member), the size of the bytes kept, and catalog's
-  // id of the course. For a member, `archive` is its archive file's name.
+  // id of its top item. For a member, `archive` is its archive file's name.
   // Both check through readableContent, so they can't drift apart.
   async entry(userId: string, fileId: string, member?: string) {
-    return this.entryOf(
-      await viewersOfUser(this.queries, userId),
-      fileId,
-      member,
-    );
+    return this.entryOf(await this.readable.reader(userId), fileId, member);
   }
 
-  // entry() and content() for many files, the user's viewers asked once
+  // entry() and content() for many files, the user's scope asked once
   async readingFiles(userId: string) {
-    const viewers = await viewersOfUser(this.queries, userId);
+    const reader = await this.readable.reader(userId);
     return {
       entry: (fileId: string, member?: string) =>
-        this.entryOf(viewers, fileId, member),
+        this.entryOf(reader, fileId, member),
       content: (fileId: string, member?: string) =>
-        this.contentOf(viewers, fileId, member),
+        this.contentOf(reader, fileId, member),
     };
   }
 
-  // Each course the user reads as they see it, theirs or not (a pick shown
-  // with a course of theirs is in it), by catalog's id of the course and
-  // of each portal course in it, which a file's `course` may be.
+  // Each course the user reads, by the id of each of its top items, which
+  // a file's `course` is
   async courseNames(userId: string) {
-    const { courses } = await readableCourses(this.queries, userId);
+    const { courses } = await this.readable.courses(userId);
     return new Map(
-      courses.flatMap(({ id, name, portalCourses }) =>
-        [...portalCourses.map((pc) => pc.id), id].map(
-          (key) => [key, { id, name }] as const,
-        ),
+      courses.flatMap(({ slug, name, tops }) =>
+        tops.map(({ itemId }) => [itemId, { slug, name }] as const),
       ),
     );
   }
 
-  private async contentOf(viewers: Viewers, fileId: string, member?: string) {
+  private async contentOf(reader: Reader, fileId: string, member?: string) {
     const { hash, name, mime } = await this.readableContent(
-      viewers,
+      reader,
       fileId,
       member,
     );
     return { name, mime, stream: await this.blobs.get(hash) };
   }
 
-  private async entryOf(viewers: Viewers, fileId: string, member?: string) {
+  private async entryOf(reader: Reader, fileId: string, member?: string) {
     const { hash, name, path, size, course, archive } =
-      await this.readableContent(viewers, fileId, member);
+      await this.readableContent(reader, fileId, member);
     return {
       name,
       path,
-      // what is stored: a portal's size may be rounded, stale or none
+      // what is stored: a source's size may be rounded, stale or none
       size: size ?? (await this.blobs.size(hash)),
       course,
       archive,
     };
   }
 
-  // A file without content yet, or whose content the user's view doesn't
-  // open yet, has nothing to read; a member is read only inside a file the
+  // A file whose bytes the hub doesn't have yet has nothing to read; a member is read only inside a file the
   // user may read, and only if it was kept.
   private async readableContent(
-    viewers: Viewers,
+    reader: Reader,
     fileId: string,
     member?: string,
   ) {
-    const file = await fileOf(this.queries, viewers, fileId);
+    const file = await this.readable.file(reader, fileId);
     if (!file.contentHash) throw new NotReadableError('file');
-    const at = { path: file.path, course: file.courseId };
+    const at = { path: file.path, course: file.rootId };
     if (member === undefined)
       return {
         ...at,
