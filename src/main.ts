@@ -8,18 +8,12 @@ import { AppModule } from './app.module.js';
 import { appOptions, configureApp } from './app.setup.js';
 import { redisConfig } from './platform/redis/redis.config.js';
 import { roleConfig } from './platform/role/role.config.js';
-import { InstanceAdoption } from './plugins/contracts.js';
 import {
   exitCodeFor,
   MODELS_QUEUE,
   ModelsWorker,
   pendingJobs,
 } from './processing/contracts.js';
-
-// npm run instances:adopt: what a worker does first as it starts, giving
-// rows from before portals' sites were told apart theirs (README, Canvas),
-// and nothing else; with APP_ROLE=api, so nothing else runs meanwhile
-const ADOPT_INSTANCES = 'adopt-instances';
 
 // npm run models:pending: prints how many jobs the heavy processors' queue
 // has to do and exits 0 when there are some, 3 when there are none, so a
@@ -49,12 +43,6 @@ async function bootstrap() {
   // APP_ROLE may come from .env, which ConfigModule loads
   await ConfigModule.envVariablesLoaded;
   if (process.argv[2] === MODELS_PENDING) return modelsPending();
-  if (process.argv[2] === ADOPT_INSTANCES) {
-    const app = await NestFactory.createApplicationContext(AppModule);
-    await app.get(InstanceAdoption).done();
-    await app.close();
-    return;
-  }
   // either way with shutdown hooks: without them nothing closes on SIGTERM
   // (workers, outbox relay, db pools)
   if (roleConfig().models) {
