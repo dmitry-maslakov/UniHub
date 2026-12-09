@@ -27,6 +27,10 @@ export class RedisOpenedLeases extends OpenedLeases {
     return (await this.redis.pexpire(key(runId), this.config.leaseMs)) === 1;
   }
 
+  async held(runId: string) {
+    return (await this.redis.exists(key(runId))) === 1;
+  }
+
   async release(runId: string) {
     await this.redis.del(key(runId));
   }

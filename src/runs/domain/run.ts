@@ -178,8 +178,9 @@ export abstract class RunRepository {
   abstract save(run: Run, was: RunStatus): Promise<boolean>;
   // runs going with no job, the ones connectors opened
   abstract opened(): Promise<Run[]>;
-  // queued ones, to queue their jobs again
-  abstract queued(): Promise<Run[]>;
+  // runs of a queue's job, waiting or going: to queue the ones whose job
+  // is gone again
+  abstract ofJobs(): Promise<Run[]>;
 }
 
 // A connection's state as a run is given it and its Finish is checked

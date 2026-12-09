@@ -53,6 +53,10 @@ export abstract class RunQueue {
     jobId: string,
     lockToken: string,
   ): Promise<void>;
+  // Whether the job is out of its queue's work: none there (Redis lost
+  // it), or one that ended (the queue failed it), cleared so the run's job
+  // can be added again
+  abstract gone(connectorId: string, jobId: string): Promise<boolean>;
   // runs the connector's queue has going now
   abstract running(connectorId: string): Promise<number>;
 }
@@ -72,8 +76,11 @@ export abstract class RunSchedules {
 // hub keeps its lease apart, renewed by the run's calls
 export abstract class OpenedLeases {
   abstract hold(runId: string): Promise<void>;
-  // whether it's held, renewing it when it is
+  // whether it's held, renewing it when it is: the run's own calls
   abstract renew(runId: string): Promise<boolean>;
+  // whether it's held, as it stands: the reaper's look, which keeps no run
+  // alive
+  abstract held(runId: string): Promise<boolean>;
   abstract release(runId: string): Promise<void>;
 }
 

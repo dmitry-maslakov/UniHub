@@ -23,7 +23,11 @@ export {
 } from './application/queries.js';
 export type { ConnectionView } from './application/views.js';
 export type { CourseKey } from './domain/hidden-courses.js';
-export { ConnectionRemovedEvent, RunRequestedEvent } from './domain/events.js';
+export {
+  ConnectionRemovedEvent,
+  ConnectorAnnouncedEvent,
+  RunRequestedEvent,
+} from './domain/events.js';
 export { NoSuchConnectionError } from './domain/errors.js';
 export {
   BuiltinConnector,

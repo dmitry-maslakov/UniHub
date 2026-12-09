@@ -119,9 +119,11 @@ export class PrismaRunRepository extends RunRepository {
     return rows.map(toRun);
   }
 
-  async queued() {
+  async ofJobs() {
     const rows = await this.txHost.tx.run.findMany({
-      where: { status: 'queued' },
+      where: {
+        OR: [{ status: 'queued' }, { status: 'running', jobId: { not: null } }],
+      },
     });
     return rows.map(toRun);
   }

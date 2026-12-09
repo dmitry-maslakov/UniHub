@@ -414,7 +414,7 @@ export function setup(
   const adminsPort = new FakeAdmins(admins);
   const events = new FakeEvents();
   const builtinFound = new FakeBuiltin();
-  const registry = new Connectors(connectorRows, builtinFound);
+  const registry = new Connectors(connectorRows, builtinFound, events.bus);
   const owned = new Connections(
     connections,
     connectorRows,

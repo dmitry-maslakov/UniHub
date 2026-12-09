@@ -122,9 +122,12 @@ export class InMemoryRuns extends RunRepository {
       .map((r) => Run.restore(r));
   }
 
-  async queued() {
+  async ofJobs() {
     return [...this.rows.values()]
-      .filter((r) => r.status === 'queued')
+      .filter(
+        (r) =>
+          r.status === 'queued' || (r.status === 'running' && r.jobId !== null),
+      )
       .map((r) => Run.restore(r));
   }
 
@@ -176,6 +179,22 @@ export class FakeQueue extends RunQueue {
     this.done_.push(jobId);
   }
 
+  async gone(connectorId: string, jobId: string) {
+    return (
+      !this.held.has(jobId) &&
+      !this.waiting.get(connectorId)?.some((j) => j.jobId === jobId)
+    );
+  }
+
+  // Redis lost the job, or the queue failed it
+  lose(jobId: string) {
+    this.held.delete(jobId);
+    for (const jobs of this.waiting.values()) {
+      const at = jobs.findIndex((j) => j.jobId === jobId);
+      if (at >= 0) jobs.splice(at, 1);
+    }
+  }
+
   async running(connectorId: string) {
     return [...this.held.values()].filter((h) => h.connectorId === connectorId)
       .length;
@@ -189,19 +208,39 @@ export class FakeQueue extends RunQueue {
   }
 }
 
+// leases as Redis keeps them: each lives `leaseMs` from its last renewal,
+// on a clock the spec moves
 export class FakeLeases extends OpenedLeases {
-  readonly held = new Set<string>();
+  readonly expiry = new Map<string, number>();
+  now = 0;
+
+  constructor(readonly leaseMs = 600_000) {
+    super();
+  }
+
+  // the clock moved on: leases that ran out are gone
+  advance(ms: number) {
+    this.now += ms;
+    for (const [id, at] of this.expiry)
+      if (at <= this.now) this.expiry.delete(id);
+  }
 
   async hold(runId: string) {
-    this.held.add(runId);
+    this.expiry.set(runId, this.now + this.leaseMs);
   }
 
   async renew(runId: string) {
-    return this.held.has(runId);
+    if (!this.expiry.has(runId)) return false;
+    this.expiry.set(runId, this.now + this.leaseMs);
+    return true;
+  }
+
+  async held(runId: string) {
+    return this.expiry.has(runId);
   }
 
   async release(runId: string) {
-    this.held.delete(runId);
+    this.expiry.delete(runId);
   }
 }
 

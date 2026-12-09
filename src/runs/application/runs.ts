@@ -198,14 +198,20 @@ export class Runs {
       await this.queue.done(connectorId, jobId, tokenHash);
   }
 
-  // Queued runs whose jobs aren't in their queues (Redis lost them, or the
-  // hub stopped between the row and the job): queued again
-  async requeue() {
-    for (const run of await this.runs.queued()) {
-      const connection = await this.connections.connection(
-        run.snapshot.connectionId,
-      );
-      if (!connection) continue;
+  // Runs of a queue whose jobs are out of their queues' work (Redis lost
+  // them, the hub stopped between the row and the job, the queue failed
+  // one while its row went on): waiting again, their jobs queued again. A
+  // run going with no job would hold its connection for good
+  async recover() {
+    for (const run of await this.runs.ofJobs()) {
+      const { connectionId, jobId, status } = run.snapshot;
+      const connection = await this.connections.connection(connectionId);
+      if (!connection || !jobId) continue;
+      if (!(await this.queue.gone(connection.connectorId, jobId))) continue;
+      if (status === 'running') {
+        run.lost();
+        if (!(await this.runs.save(run, status))) continue;
+      }
       await this.queue.add(
         connection.connectorId,
         { runId: run.id, connectionId: connection.id },
@@ -215,16 +221,19 @@ export class Runs {
   }
 
   // runs connectors opened that called the hub for none of their lease:
-  // failed, as the connector will open another when it decides to
+  // failed, as the connector will open another when it decides to. The
+  // reaper only looks at a lease: renewing it would keep a silent run
+  // going, and its connection blocked, for good
   async reapOpened() {
     for (const run of await this.runs.opened()) {
-      if (await this.leases.renew(run.id)) continue;
+      if (await this.leases.held(run.id)) continue;
       const connection = await this.connections.connection(
         run.snapshot.connectionId,
       );
       const was = run.snapshot.status;
       run.fail('it called the hub for none of its lease', new Date());
       await this.saveEnded(connection?.connectorId ?? '', run, was);
+      await this.leases.release(run.id);
     }
   }
 

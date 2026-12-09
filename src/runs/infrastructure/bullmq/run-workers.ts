@@ -25,16 +25,20 @@ const REFRESH_MS = 60_000;
 
 // The background work of runs, in a process that runs it (APP_ROLE; the
 // scheduler's intervals and timeouts run nowhere else): a worker per
-// connector's queue. A built-in connector's runs its jobs in process; a
-// push connector's hands them out; and each checks its queue for jobs
-// whose lock ran out (the stalled check), which wait to be taken again.
-// At start the schedules are set as the connections are, queued runs whose
-// jobs Redis lost queued again; runs connectors opened and let lapse are
-// failed every minute.
+// connector's queue. A built-in connector's runs its jobs in process; an
+// external one's, once it described itself, checks its queue for jobs
+// whose lock ran out (the stalled check), which wait to be taken again;
+// and a push connector's runs are handed out for as long as its manifest
+// says push. At start the schedules are set as the connections are, runs
+// whose jobs Redis lost or the queue failed queued again; runs connectors
+// opened and let lapse are failed every minute.
 @Injectable()
 export class RunWorkers implements OnModuleDestroy {
   private readonly logger = new Logger(RunWorkers.name);
   private readonly started = new Map<string, Worker<RunJob>>();
+  // the push connectors' runs being handed out, each stopped on its own
+  // once its connector says otherwise or is gone
+  private readonly dispatching = new Map<string, AbortController>();
   private readonly shutdown = new AbortController();
 
   constructor(
@@ -53,18 +57,29 @@ export class RunWorkers implements OnModuleDestroy {
   async atStart() {
     await this.refresh();
     await this.scheduler.reconcile();
-    await this.runs.requeue();
+    await this.runs.recover();
   }
 
-  // the built-in connectors found here, and the external ones registered
-  // or described since
+  // The built-in connectors found here, and the external ones as they
+  // described themselves since: one with no manifest yet has no way to
+  // run, and one whose manifest changed runs its new way
   @Interval('runs-workers', REFRESH_MS)
   async refresh() {
     for (const id of this.builtin.names())
       if (!this.started.has(id)) this.start(id, 'in-process');
-    for (const runner of await this.connections.runners())
-      if (!this.started.has(runner.id) && wayOf(runner) !== 'in-process')
-        this.start(runner.id, wayOf(runner));
+    const pushing = new Set<string>();
+    for (const runner of await this.connections.runners()) {
+      if (runner.transport === 'builtin' || !runner.manifest) continue;
+      const way = wayOf(runner);
+      if (!this.started.has(runner.id)) this.start(runner.id, way);
+      if (way === 'push') pushing.add(runner.id);
+    }
+    for (const id of pushing) this.dispatch(id);
+    for (const [id, dispatch] of this.dispatching)
+      if (!pushing.has(id)) {
+        dispatch.abort();
+        this.dispatching.delete(id);
+      }
   }
 
   @Interval('runs-opened', REFRESH_MS)
@@ -88,19 +103,35 @@ export class RunWorkers implements OnModuleDestroy {
         for (const id of ids) worker.cancelJob(id, 'its lock was lost');
       })
       .on('error', this.warn)
-      .on('failed', (job, error) =>
+      // the queue gave up on the job (it broke, it stalled too often): its
+      // run ends too, or it would hold its connection for good
+      .on('failed', (job, error) => {
         this.logger.error(
           `a run of ${connectorId} broke: ${error.message}`,
           error.stack,
-        ),
-      );
+        );
+        if (job)
+          void this.runs
+            .broke(connectorId, job.data.runId, error.message)
+            .catch(this.warn);
+      });
     if (way !== 'in-process') void worker.startStalledCheckTimer();
-    if (way === 'push')
-      void this.push.dispatch(connectorId, this.shutdown.signal);
   }
 
-  // A run let go of at shutdown waits again, taken by the next worker up
-  // (BullMQ's way to put a job back: moveToDelayed and DelayedError)
+  // a push connector's runs handed out, till it says otherwise
+  private dispatch(connectorId: string) {
+    if (this.dispatching.has(connectorId)) return;
+    const stop = new AbortController();
+    this.dispatching.set(connectorId, stop);
+    void this.push.dispatch(
+      connectorId,
+      AbortSignal.any([this.shutdown.signal, stop.signal]),
+    );
+  }
+
+  // A run let go of (at shutdown, or its lock lost) waits again, taken by
+  // the next worker up (BullMQ's way to put a job back: moveToDelayed and
+  // DelayedError). One that broke fails, and the 'failed' handler ends it
   private async process(
     connectorId: string,
     job: Job<RunJob>,
@@ -114,7 +145,7 @@ export class RunWorkers implements OnModuleDestroy {
     try {
       await this.executor.execute(connectorId, job.data, stop);
     } catch (error) {
-      if (!this.shutdown.signal.aborted || !token) throw error;
+      if (!stop.aborted || !token) throw error;
       await this.runs.lost(job.data.runId);
       await job.moveToDelayed(Date.now(), token);
       throw new DelayedError();

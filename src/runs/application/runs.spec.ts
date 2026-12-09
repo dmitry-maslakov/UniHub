@@ -182,7 +182,7 @@ describe('Runs', () => {
         jobId: null,
         tokenHash: hashOfToken(grant.token),
       });
-      expect(leases.held.has(grant.runId)).toBe(true);
+      expect(await leases.held(grant.runId)).toBe(true);
       await expect(runs.open('own', 'o1')).rejects.toThrow(RunActiveError);
     });
 
@@ -206,13 +206,41 @@ describe('Runs', () => {
       await runs.reapOpened();
       expect(repo.rows.get(grant.runId)!.status).toBe('running');
 
-      leases.held.clear();
+      leases.advance(leases.leaseMs);
       await runs.reapOpened();
       expect(repo.rows.get(grant.runId)).toMatchObject({
         status: 'failed',
         failMessage: 'it called the hub for none of its lease',
       });
       expect(metrics.ended_).toEqual([['own', 'failed']]);
+      expect(await leases.held(grant.runId)).toBe(false);
+      // its connection may open another
+      await expect(runs.open('own', 'o1')).resolves.toBeTruthy();
+    });
+
+    it("keeps no silent run alive by the reaper's looks", async () => {
+      const { runs, repo, leases } = setup();
+      const grant = await runs.open('own', 'o1');
+      const tick = leases.leaseMs / 4;
+      for (let i = 0; i < 3; i++) {
+        leases.advance(tick);
+        await runs.reapOpened();
+        expect(repo.rows.get(grant.runId)!.status).toBe('running');
+      }
+      leases.advance(tick);
+      await runs.reapOpened();
+      expect(repo.rows.get(grant.runId)!.status).toBe('failed');
+    });
+
+    it('keeps a run going that calls the hub', async () => {
+      const { runs, repo, leases } = setup();
+      const grant = await runs.open('own', 'o1');
+      for (let i = 0; i < 4; i++) {
+        leases.advance(leases.leaseMs / 2);
+        await leases.renew(grant.runId);
+        await runs.reapOpened();
+      }
+      expect(repo.rows.get(grant.runId)!.status).toBe('running');
     });
   });
 
@@ -238,11 +266,43 @@ describe('Runs', () => {
     expect(queue.done_).toEqual([run.id]);
   });
 
-  it('queues again the jobs of queued runs', async () => {
-    const { runs, queue } = setup();
-    const run = (await runs.request('c1', 'schedule'))!;
-    queue.waiting.clear();
-    await runs.requeue();
-    expect(queue.waiting.get('acs')!.map((j) => j.runId)).toEqual([run.id]);
+  describe('recovered at start', () => {
+    it('queues again the jobs of queued runs, once', async () => {
+      const { runs, queue } = setup();
+      const run = (await runs.request('c1', 'schedule'))!;
+      await runs.recover();
+      expect(queue.waiting.get('acs')!.map((j) => j.runId)).toEqual([run.id]);
+
+      queue.waiting.clear();
+      await runs.recover();
+      expect(queue.waiting.get('acs')!.map((j) => j.runId)).toEqual([run.id]);
+    });
+
+    it('lets a run going wait again once its job is gone, so its connection is free', async () => {
+      const { runs, repo, queue } = setup();
+      const run = (await runs.request('c1', 'schedule'))!;
+      await runs.next('acs', 0, never);
+      await runs.recover();
+      expect(repo.rows.get(run.id)!.status).toBe('running');
+
+      queue.lose(run.id);
+      await runs.recover();
+      expect(repo.rows.get(run.id)).toMatchObject({
+        status: 'queued',
+        tokenHash: null,
+      });
+      expect(queue.waiting.get('acs')!.map((j) => j.runId)).toEqual([run.id]);
+      expect(await runs.next('acs', 0, never)).toMatchObject({
+        runId: run.id,
+      });
+    });
+
+    it('leaves the runs connectors opened to their leases', async () => {
+      const { runs, repo, queue } = setup();
+      const grant = await runs.open('own', 'o1');
+      await runs.recover();
+      expect(repo.rows.get(grant.runId)!.status).toBe('running');
+      expect(queue.waiting.size).toBe(0);
+    });
   });
 });

@@ -135,7 +135,7 @@ describe('RunSessions', () => {
     expect(session.lease).toEqual({ kind: 'opened', runId: grant.runId });
 
     await s.sessions.finish(session, { state: null });
-    expect(s.leases.held.has(grant.runId)).toBe(false);
+    expect(await s.leases.held(grant.runId)).toBe(false);
     expect(s.repo.rows.get(grant.runId)!.status).toBe('succeeded');
   });
 });

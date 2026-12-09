@@ -7,6 +7,7 @@ import { roleConfig } from '../platform/role/role.config.js';
 import { Executor } from './application/executor.js';
 import {
   ConnectionRemovedHandler,
+  ConnectorAnnouncedHandler,
   RunRequestedHandler,
 } from './application/handlers.js';
 import { RunViews } from './application/history.js';
@@ -84,6 +85,7 @@ import { runsConfig } from './runs.config.js';
     RunViews,
     RunRequestedHandler,
     ConnectionRemovedHandler,
+    ConnectorAnnouncedHandler,
     RunScheduleTicks,
     RunWorkers,
   ],

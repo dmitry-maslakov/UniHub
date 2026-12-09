@@ -135,6 +135,16 @@ export class BullmqRunQueues extends RunQueue implements OnApplicationShutdown {
     await job?.moveToCompleted(null, lockToken, false).catch(() => undefined);
   }
 
+  async gone(connectorId: string, jobId: string) {
+    const queue = this.queue(connectorId);
+    const state = await queue.getJobState(jobId);
+    if (state === 'completed' || state === 'failed') {
+      await queue.remove(jobId);
+      return true;
+    }
+    return state === 'unknown';
+  }
+
   running(connectorId: string) {
     return this.queue(connectorId).getActiveCount();
   }
