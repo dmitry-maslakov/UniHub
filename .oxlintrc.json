@@ -703,8 +703,8 @@
                 "message": "the sdk and plugins never import the hub"
               },
               {
-                "group": ["@app/plugin-sdk/*"],
-                "message": "plugins use the sdk's index; host.ts is the hub's side of it"
+                "group": ["@app/plugin-sdk/*", "!@app/plugin-sdk/testing"],
+                "message": "plugins use the sdk's index (and its test kit, @app/plugin-sdk/testing, in specs); host.ts is the hub's side of it"
               },
               {
                 "group": ["@app/kernel", "@app/kernel/*"],

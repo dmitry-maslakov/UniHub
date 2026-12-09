@@ -39,6 +39,9 @@
       "@app/plugin-sdk": [
         "./libs/plugin-sdk/src/index.ts"
       ],
+      "@app/plugin-sdk/testing": [
+        "./libs/plugin-sdk/src/testing/index.ts"
+      ],
       "@app/plugin-sdk/*": [
         "./libs/plugin-sdk/src/*"
       ],
