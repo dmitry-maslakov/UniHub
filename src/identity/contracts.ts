@@ -8,11 +8,11 @@ export {
   CountCourseReadersQuery,
   IsAdminQuery,
   ListCourseReadersQuery,
-  ReadScopeQuery,
+  StandingQuery,
   type CourseReaderDto,
 } from './application/queries.js';
 export { UserDeletedEvent } from './domain/events.js';
-export type { ReadScope } from './domain/read-scope.js';
+export type { Standing } from './domain/standing.js';
 export { UnknownUserError } from './domain/errors.js';
 export { ADMIN_ROLE } from './domain/reader.js';
 export { McpAuth } from './infrastructure/http/agent.guard.js';

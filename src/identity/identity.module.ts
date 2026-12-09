@@ -10,7 +10,7 @@ import {
   RevokeCourseAccessHandler,
 } from './application/course-access.handlers.js';
 import { IsAdminHandler } from './application/is-admin.handler.js';
-import { ReadScopeHandler } from './application/read-scope.handler.js';
+import { StandingHandler } from './application/standing.handler.js';
 import { AccessTokens } from './domain/access-tokens.js';
 import { ApiKeys } from './domain/api-keys.js';
 import { CourseAccessRepository } from './domain/course-access.js';
@@ -93,7 +93,7 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
   providers: [
     GrantCourseAccessHandler,
     RevokeCourseAccessHandler,
-    ReadScopeHandler,
+    StandingHandler,
     IsAdminHandler,
     CountCourseReadersHandler,
     ListCourseReadersHandler,
