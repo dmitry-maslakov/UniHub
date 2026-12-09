@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
+  ALL_GROUP,
   CreateGroupCommand,
+  GroupsOfUserQuery,
   IsAdminQuery,
   ListGroupsQuery,
   UpdateGroupCommand,
@@ -13,8 +15,8 @@ import {
   type DeclaredGroup,
 } from '../application/ports.js';
 
-// the group everyone is in, with no rows (connectors-v3-plan.md, step 2)
-export const ALL_GROUP = 'all';
+// the group everyone is in, with no rows (identity's)
+export { ALL_GROUP };
 
 @Injectable()
 export class IdentityAdmins extends AdminsPort {
@@ -27,18 +29,24 @@ export class IdentityAdmins extends AdminsPort {
   }
 }
 
-// A stand-in for identity's groups (connectors-v3-plan.md, step 3), which
-// come in parallel: everyone is in the implicit group alone, and it's the
-// only one there is. Replaced by an adapter on identity's queries
-// (GroupsOfUserQuery) once they're there.
+// identity's groups (connectors-v3.md, §2): the ones a user is in now, the
+// manual list and the email rule both (GroupsOfUserQuery), and whether a
+// group is there. Identity alone keeps who is in which.
 @Injectable()
-export class StubGroups extends GroupsPort {
-  async groupsOf() {
-    return [ALL_GROUP];
+export class IdentityGroups extends GroupsPort {
+  constructor(private readonly queries: QueryBus) {
+    super();
+  }
+
+  // `all` among them; none for a banned user
+  groupsOf(userId: string) {
+    return this.queries.execute(new GroupsOfUserQuery(userId));
   }
 
   async exists(groupId: string) {
-    return groupId === ALL_GROUP;
+    if (groupId === ALL_GROUP) return true;
+    const groups = await this.queries.execute(new ListGroupsQuery());
+    return groups.some((group) => group.id === groupId);
   }
 }
 

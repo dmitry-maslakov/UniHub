@@ -4,33 +4,12 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import type { PrismaTxHost } from '../../platform/database/prisma.service.js';
 import {
   OwnedConnections,
-  UserGroups,
   type ConnectionStanding,
 } from '../application/scope.js';
 
-// Stand-ins until identity's groups (GroupsOfUserQuery) and connections'
-// own queries are there: they read those modules' tables straight, which
-// modules otherwise never do. Each goes once its module answers a query
-// for it, an adapter over the bus in its place.
-
-// The groups a user is a member of (by hand or by an email rule, as
-// GroupMember rows). The group of everyone has no rows: the scope adds it
-// (ALL_GROUP)
-@Injectable()
-export class PrismaUserGroups extends UserGroups {
-  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {
-    super();
-  }
-
-  async groupIdsOf(userId: string) {
-    const rows = await this.txHost.tx.groupMember.findMany({
-      where: { userId },
-      select: { groupId: true },
-      orderBy: { groupId: 'asc' },
-    });
-    return rows.map(({ groupId }) => groupId);
-  }
-}
+// A stand-in until connections answer queries for it: it reads that
+// module's tables straight, which modules otherwise never do; an adapter
+// over the bus goes in its place once they do.
 
 const STANDING = {
   id: true,

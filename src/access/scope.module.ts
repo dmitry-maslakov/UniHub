@@ -9,10 +9,8 @@ import {
   VisibleHashCache,
   VisibleHashes,
 } from './application/visible-hashes.js';
-import {
-  PrismaOwnedConnections,
-  PrismaUserGroups,
-} from './infrastructure/prisma-scope-owners.js';
+import { IdentityUserGroups } from './infrastructure/identity-user-groups.js';
+import { PrismaOwnedConnections } from './infrastructure/prisma-scope-owners.js';
 import { RedisVisibleHashCache } from './infrastructure/redis-visible-hashes.js';
 
 // Who reads what (AccessScopes), what they read through it (Readable) and
@@ -23,7 +21,7 @@ import { RedisVisibleHashCache } from './infrastructure/redis-visible-hashes.js'
     AccessScopes,
     Readable,
     VisibleHashes,
-    { provide: UserGroups, useClass: PrismaUserGroups },
+    { provide: UserGroups, useClass: IdentityUserGroups },
     { provide: OwnedConnections, useClass: PrismaOwnedConnections },
     { provide: VisibleHashCache, useClass: RedisVisibleHashCache },
   ],

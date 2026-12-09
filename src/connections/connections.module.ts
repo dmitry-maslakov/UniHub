@@ -52,7 +52,7 @@ import { SubscriptionsController } from './infrastructure/http/subscriptions.con
 import {
   IdentityAdmins,
   IdentityGroupDirectory,
-  StubGroups,
+  IdentityGroups,
 } from './infrastructure/identity.adapters.js';
 import { InProcessTransport } from './infrastructure/in-process/in-process.transport.js';
 import { NestBuiltinConnectors } from './infrastructure/in-process/nest-builtin-connectors.js';
@@ -103,7 +103,7 @@ import { PrismaSubscriptionRepository } from './infrastructure/prisma-subscripti
     { provide: BuiltinConnectors, useExisting: NestBuiltinConnectors },
     InProcessTransport,
     { provide: ConnectorTransport, useClass: TransportRouter },
-    { provide: GroupsPort, useClass: StubGroups },
+    { provide: GroupsPort, useClass: IdentityGroups },
     { provide: AdminsPort, useClass: IdentityAdmins },
     { provide: GroupDirectory, useClass: IdentityGroupDirectory },
     Connectors,
