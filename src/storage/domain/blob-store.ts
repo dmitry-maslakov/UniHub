@@ -24,4 +24,7 @@ export abstract class BlobStore {
   abstract get(hash: ContentHash): Promise<Readable>;
   // the bytes kept, which get() would read
   abstract size(hash: ContentHash): Promise<number>;
+  // Takes the bytes away; one that isn't there is no error, so a delete
+  // that was cut short can be done again
+  abstract delete(hash: ContentHash): Promise<void>;
 }

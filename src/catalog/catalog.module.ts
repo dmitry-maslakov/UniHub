@@ -2,7 +2,11 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { StorageModule } from '../storage/contracts.js';
 import { catalogConfig } from './catalog.config.js';
+import { Lifecycle } from './application/lifecycle.js';
 import { RunWriter } from './application/run-writer.js';
+import { LifecycleStore } from './domain/lifecycle/lifecycle.store.js';
+import { LifecycleSchedule } from './infrastructure/lifecycle.schedule.js';
+import { PrismaLifecycleStore } from './infrastructure/prisma-lifecycle.store.js';
 import { ConnectionFacts, RunLog } from './application/run.ports.js';
 import { RunStore } from './domain/run/run.store.js';
 import {
@@ -32,6 +36,7 @@ import {
 } from './infrastructure/read/admin.read.js';
 import {
   ContentNamesHandler,
+  HeldContentsHandler,
   LinkedTextHandler,
   ListFindingsHandler,
   ListLinkedContentsHandler,
@@ -67,6 +72,9 @@ import {
   controllers: [CoursesAdminController],
   providers: [
     RunWriter,
+    Lifecycle,
+    LifecycleSchedule,
+    { provide: LifecycleStore, useClass: PrismaLifecycleStore },
     { provide: RunStore, useClass: PrismaRunStore },
     { provide: ConnectionFacts, useClass: PrismaConnectionFacts },
     { provide: RunLog, useClass: PrismaRunLog },
@@ -79,26 +87,27 @@ import {
     FindCourseHandler,
     ListCourseItemsHandler,
     GetCourseItemHandler,
-      GetTextHandler,
+    GetTextHandler,
     ListCourseFilesHandler,
     GetCourseFileHandler,
     ListCourseContentsHandler,
-      ListHubCoursesHandler,
+    ListHubCoursesHandler,
     ListLinkableTopItemsHandler,
     GetPortalCourseHandler,
     GetItemHandler,
     GetFileHandler,
-          SetsInUseHandler,
+    SetsInUseHandler,
     CourseRootsHandler,
     GrantSourcesHandler,
     VisibleHashesHandler,
     ContentNamesHandler,
+    HeldContentsHandler,
     ListLinkedContentsHandler,
     LinkedTextHandler,
     ListLinkedTextsHandler,
     TextNamesHandler,
     ListFindingsHandler,
-    ],
+  ],
   exports: [RunWriter],
 })
 export class CatalogModule {}

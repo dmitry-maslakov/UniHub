@@ -65,6 +65,12 @@ export class PrismaRepresentationRepository extends RepresentationRepository {
     }
   }
 
+  async removeOf(hashes: readonly ContentHash[]) {
+    await this.txHost.tx.representation.deleteMany({
+      where: { hash: { in: [...hashes] } },
+    });
+  }
+
   async save({ parts, ...key }: Representation) {
     await this.txHost.tx.representation.upsert({
       where: byKey(key),

@@ -8,6 +8,7 @@ import { whenSearchOn } from '../platform/search/opensearch.config.js';
 import { PluginsModule } from '../plugins/contracts.js';
 import { StorageModule } from '../storage/contracts.js';
 import { ListWaiting } from './application/list-waiting.js';
+import { ReleaseContent } from './application/release-content.js';
 import { PostTextHandler } from './application/post-text.handler.js';
 import { DeliverMessage } from './application/deliver-message.js';
 import { Dispatch } from './application/dispatch.js';
@@ -16,6 +17,7 @@ import { IndexMessages } from './application/index-messages.js';
 import {
   ContentFacts,
   PluginJobQueue,
+  ReleasedAnnouncer,
   SearchMetrics,
 } from './application/ports.js';
 import { ProcessContent } from './application/process-content.js';
@@ -33,6 +35,7 @@ import { MODELS_QUEUE } from './infrastructure/models.queue.js';
 import { PLUGINS_QUEUE } from './infrastructure/plugins.queue.js';
 import { PluginsWorker } from './infrastructure/plugins.worker.js';
 import { QueuesController } from './infrastructure/queues.controller.js';
+import { OutboxReleasedAnnouncer } from './infrastructure/outbox-released.announcer.js';
 import { PrismaRepresentationRepository } from './infrastructure/prisma-representation.repository.js';
 import { PrismaUnpackingRepository } from './infrastructure/prisma-unpacking.repository.js';
 import {
@@ -90,6 +93,7 @@ const JOB_OPTIONS: DefaultJobOptions = {
     ListContainedHandler,
     ListContainersHandler,
     PostTextHandler,
+    ReleaseContent,
     ListWaiting,
     SearchTexts,
     Dispatch,
@@ -108,11 +112,12 @@ const JOB_OPTIONS: DefaultJobOptions = {
     },
     { provide: UnpackingRepository, useClass: PrismaUnpackingRepository },
     { provide: ContentFacts, useClass: CatalogContentFacts },
+    { provide: ReleasedAnnouncer, useClass: OutboxReleasedAnnouncer },
     { provide: PluginJobQueue, useClass: BullmqPluginJobQueue },
     { provide: SearchMetrics, useClass: OtelSearchMetrics },
   ],
   // for PluginsOutboxTransport: the outbox makes it, with this module's
   // exports (AppModule wires it into messaging)
-  exports: [Dispatch, PluginJobQueue, IndexMessages],
+  exports: [Dispatch, PluginJobQueue, IndexMessages, ReleaseContent],
 })
 export class ProcessingModule {}

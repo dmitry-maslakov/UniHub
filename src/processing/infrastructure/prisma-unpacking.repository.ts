@@ -61,6 +61,13 @@ export class PrismaUnpackingRepository extends UnpackingRepository {
     });
   }
 
+  // the members go with a tree (onDelete: Cascade)
+  async removeOf(hashes: readonly ContentHash[]) {
+    await this.txHost.tx.unpacking.deleteMany({
+      where: { hash: { in: [...hashes] } },
+    });
+  }
+
   // a page at a time, after the last hash of the page before
   async *trees() {
     let after = '';

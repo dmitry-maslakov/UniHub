@@ -42,4 +42,6 @@ export abstract class RepresentationRepository {
   abstract newestKeys(): AsyncIterable<RepresentationKey>;
   // saving the same one again is harmless
   abstract save(representation: Representation): Promise<void>;
+  // every version of every processor's, of these contents
+  abstract removeOf(hashes: readonly ContentHash[]): Promise<void>;
 }

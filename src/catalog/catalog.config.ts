@@ -13,10 +13,22 @@ export const catalogSettings = z
       .int()
       .positive()
       .default(2 * GIB),
+    // the hourly cleaning (lifecycle.ts) is off until it's turned on: the
+    // first days after the switch it would delete what a mistake in the
+    // links would have lost, so it waits for them to be checked
+    GC_ENABLED: z.enum(['true', 'false']).default('false'),
+    // a link no full list has confirmed for this long is closed
+    INSURANCE_DAYS: z.coerce.number().int().positive().default(30),
+    // what nothing names is kept this long yet (bytes a run is about to
+    // name, a connection that reports again)
+    GC_GRACE_HOURS: z.coerce.number().int().positive().default(24),
   })
   .transform((env) => ({
     personalMaxItems: env.PERSONAL_MAX_ITEMS,
     personalMaxBytes: env.PERSONAL_MAX_BYTES,
+    gcEnabled: env.GC_ENABLED === 'true',
+    insuranceDays: env.INSURANCE_DAYS,
+    gcGraceHours: env.GC_GRACE_HOURS,
   }));
 
 export const catalogConfig = settings('catalog', catalogSettings);

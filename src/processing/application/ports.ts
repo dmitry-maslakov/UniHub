@@ -28,6 +28,8 @@ export abstract class ContentFacts {
   // the names and types, each pair once, in order; none once no link holds
   // the bytes
   abstract holding(hash: ContentHash): Promise<FileFact[]>;
+  // those of these hashes that catalog still holds, linked or in its grace
+  abstract held(hashes: readonly ContentHash[]): Promise<Set<ContentHash>>;
   // every hash a link holds, with its names as holding() gives them
   abstract withContent(): AsyncIterable<{
     hash: ContentHash;
@@ -192,4 +194,12 @@ export type UnrankedReason = 'busy' | 'away' | 'timeout' | 'failed';
 export abstract class SearchMetrics {
   abstract searched(outcome: SearchOutcome, seconds: number): void;
   abstract unranked(reason: UnrankedReason): void;
+}
+
+// What catalog is told when bytes are let go: the hashes of the members of
+// an archive that went, in the transaction of the one that drops its tree,
+// so they follow it once it commits (they may still be held elsewhere, which
+// each one's own handling finds out)
+export abstract class ReleasedAnnouncer {
+  abstract unreferenced(hashes: readonly ContentHash[]): Promise<void>;
 }

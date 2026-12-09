@@ -3,6 +3,7 @@ import { QueryBus } from '@nestjs/cqrs';
 import type { ContentHash } from '@app/kernel';
 import {
   ContentNamesQuery,
+  HeldContentsQuery,
   LinkedTextQuery,
   ListLinkedContentsQuery,
   ListLinkedTextsQuery,
@@ -25,6 +26,16 @@ export class CatalogContentFacts extends ContentFacts {
 
   holding(hash: ContentHash) {
     return this.queries.execute(new ContentNamesQuery(hash, NAMES));
+  }
+
+  async held(hashes: readonly ContentHash[]) {
+    const found = new Set<ContentHash>();
+    for (let i = 0; i < hashes.length; i += PAGE)
+      for (const hash of await this.queries.execute(
+        new HeldContentsQuery(hashes.slice(i, i + PAGE)),
+      ))
+        found.add(hash);
+    return found;
   }
 
   async *withContent() {

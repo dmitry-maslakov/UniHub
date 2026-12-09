@@ -214,6 +214,17 @@ A run is one pass of one connection (connectors-v3.md, §8), a row of the `Run` 
 - each connector's runs wait in a BullMQ queue of their own (`runs-<connector>`), and a job's lock is its run's lease. A built-in connector's run goes in the worker's process, `RUN_CONCURRENCY` (4) at once per connector, each stopped and failed past `RUN_TIMEOUT_MINUTES` (60), and one stopped at shutdown waits again. A pull connector takes its runs (`NextRun`, which waits up to `RUN_LONG_POLL_SECONDS`, 50); the hub hands a push connector's to it (`Sync`), `RUN_CONCURRENCY` going at once. A run outside the hub gets a token (`rt_…`, kept by its sha256) that writes to its connection alone, and each of its calls renews its lease of `RUN_LEASE_SECONDS` (600): a run that calls for none of it is taken again, up to `RUN_MAX_ATTEMPTS` (3) times, then failed
 - a connector that decides itself when to go opens its runs (`OpenRun`), in the same table, and lists its connections (`Connections`)
 
+### Lifecycle
+
+Once an hour, in the worker, with `GC_ENABLED` (off by default; in production it stays off for the first 7 days after the switch, while the links are checked), the hub lets go of what nothing needs (connectors-v3.md, §7), in one transaction, in this order:
+
+- the links of connections, and their sets (`ConnectionSet`), that no full list has confirmed for `INSURANCE_DAYS` (30) are closed; sets no connection has, items no link has
+- a `ContentRef` no link names, and nothing has seen for `GC_GRACE_HOURS` (24) or a download holds the lease of; a run that says `have` about bytes is that sight, so the grace keeps what a run is about to name
+- a text no link names (its records leave the index at the next hourly reconcile)
+- bytes that no `ContentRef` holds: the outbox says `catalog.content-unreferenced` in the same transaction, and nothing is deleted there, so a rollback loses no bytes. After the commit, at least once, processing looks again (a `ContentRef` that took hold since, or a member of an archive some `ContentRef` holds, keeps them and nothing goes out), drops their texts and tree in one transaction, announcing the tree's members the same way, tells the plugins and the index (the title and tree records leave it), and then deletes the bytes. A failure in either leaves bytes, never a text or a tree with none, and the message is published again. A text of a processor stays in the search index till the next hourly reconcile finds postgres has none
+
+A run that names bytes in the moment between the last look and the delete keeps them only if its ref commits before it; what is lost that way is made again by the daily reconcile.
+
 ### OCR
 
 `ocr` (`libs/plugins/ocr`, on in `PLUGINS`) reads text off pictures with Tesseract, run as a child process in the worker (no network, no service, nothing written to disk), and gives it as another text of the file, a page asked for without a processor being the longest of the texts. It reads:
