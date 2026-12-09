@@ -4,10 +4,10 @@ import type { ConfigType } from '@nestjs/config';
 import type { ConnectorContext, PushesFromPortal } from '@app/plugin-sdk';
 import {
   catalogOf,
-  directoryOf,
   pluginSettings,
   push,
 } from '../../../test/discovered-plugins.js';
+import { directoryOf } from '../../../test/connection-directories.js';
 import type { pluginsConfig } from '../plugins.config.js';
 import type { ConnectorRuns } from './connector-runs.js';
 import { PushConnections } from './push-connections.js';

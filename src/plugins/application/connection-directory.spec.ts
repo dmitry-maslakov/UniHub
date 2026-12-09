@@ -1,10 +1,10 @@
 import { Instance, PortalId, Secret } from '@app/plugin-sdk';
 import {
   catalogOf,
-  directoryOf,
   pluginSettings,
   poll,
 } from '../../../test/discovered-plugins.js';
+import { directoryOf } from '../../../test/connection-directories.js';
 import { Connection, type IngestService } from '../../ingest/contracts.js';
 import type { InstanceAdoption } from './instance-adoption.js';
 

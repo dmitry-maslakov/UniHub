@@ -14,8 +14,8 @@ import {
   type PluginName,
   type PortalId,
 } from '@app/kernel';
-import { ConnectorTokens } from '../../ingest/contracts.js';
 import { PluginSet } from '../domain/plugin-set.js';
+import { ExternalPortals } from './external-portals.js';
 import { PluginDiscovery, type Found } from './plugin-discovery.js';
 
 // The enabled plugins, by what the hub looks them up by.
@@ -27,7 +27,7 @@ export class PluginCatalog implements OnModuleInit {
 
   constructor(
     private readonly discovery: PluginDiscovery,
-    private readonly tokens: ConnectorTokens,
+    private readonly tokens: ExternalPortals,
   ) {}
 
   // once every provider exists; a broken plugin stops the app at startup

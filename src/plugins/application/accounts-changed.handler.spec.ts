@@ -1,11 +1,8 @@
 import type { CommandBus } from '@nestjs/cqrs';
 import { PortalId } from '@app/kernel';
 import { FakeBus } from '../../../test/fake-bus.js';
-import {
-  catalogOf,
-  directoryOf,
-  poll,
-} from '../../../test/discovered-plugins.js';
+import { catalogOf, poll } from '../../../test/discovered-plugins.js';
+import { directoryOf } from '../../../test/connection-directories.js';
 import { ForgetAccountCommand } from '../../catalog/contracts.js';
 import type { Connection, IngestService } from '../../ingest/contracts.js';
 import { AccountsChangedCommand } from './accounts.js';

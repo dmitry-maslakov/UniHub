@@ -10,10 +10,10 @@ import {
 import { FakeBus } from '../../../test/fake-bus.js';
 import {
   catalogOf,
-  directoryOf,
   pluginSettings,
   poll,
 } from '../../../test/discovered-plugins.js';
+import { directoryOf } from '../../../test/connection-directories.js';
 import type { IngestService } from '../../ingest/contracts.js';
 import { roleSettings } from '../../platform/role/role.config.js';
 import { AccountRejectedCommand } from '../application/accounts.js';

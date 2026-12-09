@@ -1,10 +1,6 @@
 import { Logger } from '@nestjs/common';
-import {
-  catalogOf,
-  directoryOf,
-  poll,
-  push,
-} from '../../../test/discovered-plugins.js';
+import { catalogOf, poll, push } from '../../../test/discovered-plugins.js';
+import { directoryOf } from '../../../test/connection-directories.js';
 import type { Connection } from '../../ingest/contracts.js';
 import type { ConnectionDirectory } from './connection-directory.js';
 import type { ConnectorSchedules, Schedule } from './connector-schedules.js';
