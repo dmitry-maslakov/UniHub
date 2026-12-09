@@ -42,3 +42,43 @@ export class ListCourseReadersQuery extends Query<CourseReaderDto[]> {
     super();
   }
 }
+
+// the groups the user is in now, by id, `all` among them: the manual ones
+// and those whose email rule takes them; none for a banned user;
+// UnknownUserError for an id no user has
+export class GroupsOfUserQuery extends Query<string[]> {
+  constructor(public readonly userId: string) {
+    super();
+  }
+}
+
+// the number of the access cache's key that changes with any membership
+export class GroupEpochQuery extends Query<number> {}
+
+export interface GroupDto {
+  id: string;
+  slug: string;
+  name: string;
+  emailDomains: string[];
+}
+
+// the groups made, by name; `all` isn't one of them
+export class ListGroupsQuery extends Query<GroupDto[]> {}
+
+export interface GroupMemberDto {
+  userId: string;
+  name: string;
+  email: string;
+  source: 'manual' | 'rule';
+}
+
+// a page of a group's members by email; GroupNotFoundError for no such group
+export class ListGroupMembersQuery extends Query<GroupMemberDto[]> {
+  constructor(
+    public readonly groupId: string,
+    public readonly limit: number,
+    public readonly offset: number,
+  ) {
+    super();
+  }
+}
