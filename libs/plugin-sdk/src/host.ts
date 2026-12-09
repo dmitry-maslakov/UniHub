@@ -1,12 +1,8 @@
 import { DiscoveryService, type DiscoverableDecorator } from '@nestjs/core';
 import type { InstanceWrapper } from '@nestjs/core/injector/instance-wrapper.js';
 import type { AggregatorOptions, HandlesMessages } from './aggregators.js';
-import type {
-  PollConnectorOptions,
-  PollsPortal,
-  PushConnectorOptions,
-  PushesFromPortal,
-} from './connectors.js';
+import type { Manifest } from '@app/connector-kit';
+import type { ConnectsSource } from './connector.js';
 import type {
   ContentProcessorOptions,
   ProcessesContent,
@@ -17,10 +13,13 @@ import type { ContentUnpackerOptions, UnpacksContent } from './unpackers.js';
 // exported from index.ts; plugins never need it, and a lint rule keeps them
 // out of it.
 
-export const PollConnectorMark =
-  DiscoveryService.createDecorator<PollConnectorOptions>();
-export const PushConnectorMark =
-  DiscoveryService.createDecorator<PushConnectorOptions>();
+// what @Connector leaves on a class: its manifest, checked
+export interface ConnectorMarkOptions {
+  manifest: Manifest;
+}
+
+export const ConnectorMark =
+  DiscoveryService.createDecorator<ConnectorMarkOptions>();
 export const ContentProcessorMark =
   DiscoveryService.createDecorator<ContentProcessorOptions>();
 export const ContentUnpackerMark =
@@ -45,8 +44,7 @@ export function discover(discovery: DiscoveryService) {
       wrapper,
     }));
   return {
-    polls: find<PollConnectorOptions, PollsPortal>(PollConnectorMark),
-    pushes: find<PushConnectorOptions, PushesFromPortal>(PushConnectorMark),
+    connectors: find<ConnectorMarkOptions, ConnectsSource>(ConnectorMark),
     processors: find<ContentProcessorOptions, ProcessesContent>(
       ContentProcessorMark,
     ),
