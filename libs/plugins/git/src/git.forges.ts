@@ -248,11 +248,21 @@ export class ForgeRepos extends Repos {
     const forge = this.forges.get(repo.host);
     if (!forge) return this.clones.clone(repo, signal);
     const at = oid ?? (await this.clones.head(repo, signal)).oid;
-    const listing = await forge.list(
-      repo,
-      at,
-      AbortSignal.any([signal, AbortSignal.timeout(2 * LIST_MS)]),
-    );
+    // Only the branch's head (ls-remote) says a repository is gone: a
+    // commit or tree it just announced that the API doesn't find is the
+    // forge lagging or a replica behind, never the repository away
+    const listing = await forge
+      .list(
+        repo,
+        at,
+        AbortSignal.any([signal, AbortSignal.timeout(2 * LIST_MS)]),
+      )
+      .catch((error: unknown) => {
+        if (!(error instanceof SourceNotFoundError)) throw error;
+        throw new SourceDownError(`${repo.host} lost the listing of ${at}`, {
+          cause: error,
+        });
+      });
     const file = this.fileOf(repo, at);
     await mkdir(join(file, '..'), { recursive: true });
     // whole or not at all: another run reads it meanwhile

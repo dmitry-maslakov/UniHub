@@ -1,7 +1,13 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
 import { FakeHub } from '@app/plugin-sdk/testing';
 import { gitSettings } from './git.config.js';
 import { GitConnector } from './git.connector.js';
 import { FakeForge, oidOf } from './git.fakes.js';
+import { ForgeRepos } from './git.forges.js';
 import { fileKeyOf, folderKeyOf, readmeKeyOf, setIdOf } from './git.sync.js';
 
 const LABS = 'https://github.com/ftn/os-labs';
@@ -222,6 +228,42 @@ describe('GitSync', () => {
     const again = await sync(a);
     expect(again.setsUsed).toHaveLength(1);
     expect(again.blobs).toEqual([]);
+  });
+
+  it("keeps what it had when GitHub's API doesn't find a commit the branch was just said at", async () => {
+    forge.push(LABS, 'c1', { 'a.md': 'a' });
+    const a = connect('a', LABS);
+    await sync(a);
+    forge.push(LABS, 'c2', { 'a.md': 'a2' });
+    const server = setupServer(
+      http.get(
+        'https://api.github.com/repos/ftn/os-labs/git/commits/c2',
+        () => new HttpResponse('', { status: 404 }),
+      ),
+    );
+    server.listen();
+    const root = await mkdtemp(join(tmpdir(), 'sync-'));
+    try {
+      const repos = new ForgeRepos(forge, {
+        root,
+        userAgent: 'test agent',
+        maxFileBytes: 1024,
+      });
+      const run = await hub.sync(
+        new GitConnector(
+          gitSettings.parse({ GIT_HOSTS: 'github.com', ...LIMITS }),
+          repos,
+        ),
+        a,
+      );
+
+      expect(run.fails).toMatchObject([{ scope: '', kind: 'down' }]);
+      expect(keys('a')).toContain(fileKeyOf(labs, 'a.md'));
+      expect(hub.bytes('a', fileKeyOf(labs, 'a.md'))?.toString()).toBe('a');
+    } finally {
+      server.close();
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it('closes a repository that is gone or no longer public', async () => {

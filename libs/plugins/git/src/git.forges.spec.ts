@@ -130,16 +130,16 @@ describe('ForgeRepos on GitHub', () => {
     );
   });
 
-  it('says a repository GitHub lists none of is not there', async () => {
+  it('says a commit GitHub lists none of is the forge away, not the repository gone', async () => {
     server.use(
       http.get(
         `${GH}/git/commits/${OID}`,
         () => new HttpResponse('', { status: 404 }),
       ),
     );
-    await expect(repos.clone(ANA, signal, OID)).rejects.toThrow(
-      SourceNotFoundError,
-    );
+    const cloning = repos.clone(ANA, signal, OID);
+    await expect(cloning).rejects.toThrow(SourceDownError);
+    await expect(cloning).rejects.not.toThrow(SourceNotFoundError);
   });
 
   it('says a file of the tree it lost is the forge away, not the repository gone', async () => {
