@@ -5,7 +5,7 @@ import { FakeTextIndexQueue } from './processing.fakes.js';
 const hash = sha256('x');
 
 describe('IndexMessages', () => {
-  it('takes bytes named for their title, bytes no longer named for their title and tree, a text for its record', () => {
+  it('takes bytes named for their title, bytes no longer named for their title and tree, a text for its record and its title', () => {
     expect(
       recordsOf({ topic: 'content.referenced', payload: { hash } }),
     ).toEqual([{ kind: 'title', id: hash }]);
@@ -17,6 +17,7 @@ describe('IndexMessages', () => {
     ]);
     expect(recordsOf({ topic: 'text.referenced', payload: { hash } })).toEqual([
       { kind: 'text', id: hash },
+      { kind: 'title', id: hash },
     ]);
   });
 

@@ -46,6 +46,8 @@ const records = [
   textKey(sha256(body)),
   titleKey(l5, ['l5.pdf']),
   titleKey(tree.hash, ['labs.zip']),
+  // the text's, by the title its link gives it
+  titleKey(sha256(body), ['Exam']),
   treeKey(tree),
 ];
 
@@ -54,6 +56,7 @@ async function reconciling(
   saved: RepresentationKey[],
   indexed: RepresentationKey[],
   indexedRecords: RecordKey[] = records,
+  texts = new FakeTexts().name(sha256(body), body, 'Exam'),
 ) {
   const representations = new InMemoryRepresentations();
   for (const k of saved) await representations.save({ ...k, parts: [] });
@@ -73,7 +76,7 @@ async function reconciling(
     representations,
     queue,
     plugins,
-    new FakeTexts(new Map([[sha256(body), body]])),
+    texts,
     new FakeContents().hold(l5, 'l5.pdf').hold(tree.hash, 'labs.zip'),
     unpackings,
   ).run();
@@ -129,8 +132,13 @@ describe('ReconcileIndex', () => {
   it('queues the texts, titles and trees the index lacks, none of bytes no link holds', async () => {
     const { queue, queued } = await reconciling([], [], [records[1]]);
 
-    expect(queue.requeuedRecords).toEqual([records[0], records[2], records[3]]);
-    expect(queued).toBe(3);
+    expect(queue.requeuedRecords).toEqual([
+      records[0],
+      records[2],
+      records[3],
+      records[4],
+    ]);
+    expect(queued).toBe(4);
   });
 
   // bytes named anew, a tree made anew
@@ -142,7 +150,23 @@ describe('ReconcileIndex', () => {
     );
 
     expect(queue.requeuedRecords).toEqual(records);
-    expect(queued).toBe(4);
+    expect(queued).toBe(5);
+  });
+
+  // as IndexRecord titles it: one record of a hash both bytes and a text
+  it('keys the title of a hash that is both bytes and a text by the names of both', async () => {
+    const both = titleKey(l5, ['Exam', 'l5.pdf']);
+    const { queue, queued } = await reconciling(
+      [],
+      [],
+      [...records.filter((key) => key !== records[1]), both],
+      new FakeTexts()
+        .name(sha256(body), body, 'Exam')
+        .name(l5, 'the same bytes, as a text', 'Exam'),
+    );
+
+    expect(queue.requeuedRecords).toEqual([textKey(l5)]);
+    expect(queued).toBe(1);
   });
 
   it('queues the records the index holds of nothing postgres has, for their jobs to take out', async () => {

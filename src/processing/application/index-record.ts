@@ -4,6 +4,7 @@ import {
   manifestOf,
   textEntry,
   titleEntry,
+  titleNames,
   treeEntry,
   type RecordRef,
 } from '../domain/records.js';
@@ -18,8 +19,11 @@ import {
 } from './ports.js';
 
 // Puts a record into the search index as it is now, or takes it out once
-// nothing names what it is of: a text no link names, bytes no link holds
-// (their title and their tree go), a content without a tree. Whichever
+// nothing names what it is of: a text no link names, a hash no link holds
+// or names (its title goes, and the tree of bytes), a content without a
+// tree. A title is of whatever is keyed by its hash: the names links give
+// bytes and the titles links give a text, so an item is found by its title
+// whether it has bytes or a text. Whichever
 // change a job was queued for, what's there when it runs is indexed, so one
 // queued twice is harmless. A record whose chunks come out as the index has
 // them gets its fingerprint alone written again, nothing embedded. A text's
@@ -66,13 +70,11 @@ export class IndexRecord {
         return textEntry(id, postText(read));
       }
       case 'title': {
-        const names = await this.contents.holding(id);
-        return names.length
-          ? titleEntry(
-              id,
-              names.map(({ name }) => name),
-            )
-          : null;
+        const names = [
+          ...(await this.contents.holding(id)).map(({ name }) => name),
+          ...(await this.texts.titles(id)),
+        ];
+        return titleNames(names).length ? titleEntry(id, names) : null;
       }
       case 'tree': {
         if (!(await this.contents.holding(id)).length) return null;

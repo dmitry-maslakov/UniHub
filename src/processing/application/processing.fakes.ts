@@ -65,18 +65,34 @@ export class FakeContents extends ContentFacts {
   }
 }
 
-// the items' texts links name, by their hash
+// the items' texts links name, by their hash, and the titles they give
+// them
 export class FakeTexts extends TextFacts {
-  constructor(readonly saved = new Map<ContentHash, string>()) {
+  constructor(
+    readonly saved = new Map<ContentHash, string>(),
+    readonly named = new Map<ContentHash, string[]>(),
+  ) {
     super();
+  }
+
+  // a text named by one more link, under this title
+  name(hash: ContentHash, body: string, title: string) {
+    this.saved.set(hash, body);
+    this.named.set(hash, [...(this.named.get(hash) ?? []), title]);
+    return this;
   }
 
   async text(hash: ContentHash) {
     return this.saved.get(hash) ?? null;
   }
 
+  async titles(hash: ContentHash) {
+    return this.saved.has(hash) ? (this.named.get(hash) ?? []) : [];
+  }
+
   async *texts() {
-    yield* this.saved.keys();
+    for (const hash of this.saved.keys())
+      yield { hash, names: await this.titles(hash) };
   }
 }
 

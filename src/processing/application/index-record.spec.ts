@@ -47,14 +47,16 @@ const refs = {
   text: { kind: 'text', id: textHash },
   title: { kind: 'title', id: lecture },
   tree: { kind: 'tree', id: tree.hash },
+  post: { kind: 'title', id: textHash },
 } satisfies Record<string, RecordRef>;
 
-// catalog has the text, the lecture under two names and the archive,
+// catalog has the text under its title, the lecture under two names and the
+// archive,
 // processing the tree, unless told otherwise; BM25 only unless an embedder
 // is given
 async function indexing({
   embedder = null,
-  texts = new FakeTexts(new Map([[textHash, body]])),
+  texts = new FakeTexts().name(textHash, body, 'Exam'),
   contents = new FakeContents()
     .hold(lecture, 'l5.pdf')
     .hold(lecture, 'Lecture 5.pdf')
@@ -90,7 +92,7 @@ const indexed = (entry: ReturnType<typeof textEntry>) => ({
 });
 
 describe('IndexRecord', () => {
-  it("indexes a text, the bytes' names and a tree as they are now, a text read as HTML", async () => {
+  it("indexes a text, the bytes' names, a tree and a text's titles as they are now, a text read as HTML", async () => {
     const { index, indexRecord, html } = await indexing();
 
     for (const ref of Object.values(refs)) await indexRecord.run(ref);
@@ -99,6 +101,7 @@ describe('IndexRecord', () => {
       indexed(textEntry(textHash, text)),
       indexed(titleEntry(lecture, ['l5.pdf', 'Lecture 5.pdf'])),
       indexed(treeEntry(tree)),
+      indexed(titleEntry(textHash, ['Exam'])),
     ]);
     expect(html.read).toEqual([postStrings({ title: null, raw: body })]);
   });
@@ -126,7 +129,24 @@ describe('IndexRecord', () => {
     await indexRecord.run({ kind: 'tree', id: sha256('gone.zip') });
 
     expect([...index.records.keys()]).toEqual([]);
-    expect(index.calls).toEqual(Array(4).fill('removeRecord'));
+    expect(index.calls).toEqual(Array(5).fill('removeRecord'));
+  });
+
+  // an item with no bytes is found by its title, by its text's hash; the
+  // same bytes and text are titled by the names of both
+  it("titles a text's hash by the titles of the links naming it, with the names of bytes of that hash", async () => {
+    const { index, indexRecord } = await indexing({
+      texts: new FakeTexts()
+        .name(textHash, body, 'Exam')
+        .name(textHash, body, 'Exam moved'),
+      contents: new FakeContents().hold(textHash, 'exam.html'),
+    });
+
+    await indexRecord.run(refs.post);
+
+    expect([...index.records.values()]).toEqual([
+      indexed(titleEntry(textHash, ['Exam', 'Exam moved', 'exam.html'])),
+    ]);
   });
 
   it("embeds a text's chunks, with the job's signal, but no name or path", async () => {

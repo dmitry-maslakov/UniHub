@@ -67,6 +67,20 @@ describe('records', () => {
     );
   });
 
+  // an announcement or a page is found by its title, keyed by its text's
+  // hash as bytes are by theirs; a hash both is titled by both, once
+  it("keys an item's title by its text's hash, the names of bytes and the titles of a text alike", () => {
+    const exam = sha256('<p>Exam on Monday</p>');
+
+    expect(titleEntry(exam, ['Exam', 'Exam'])).toEqual({
+      key: titleKey(exam, ['Exam']),
+      chunks: [{ hash: exam, text: 'Exam', member: 'Exam' }],
+    });
+    expect(titleKey(exam, ['notes.txt', 'Exam'])).toEqual(
+      titleKey(exam, ['Exam', 'notes.txt']),
+    );
+  });
+
   it('keeps at most MAX_NAMES names of the bytes, the first in order', () => {
     const names = Array.from({ length: MAX_NAMES + 5 }, (_, i) => `n${i + 10}`);
     expect(titleNames(names)).toEqual(names.slice(0, MAX_NAMES));

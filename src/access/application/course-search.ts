@@ -12,7 +12,12 @@ import {
 } from '../../processing/contracts.js';
 import { NotReadableError } from './errors.js';
 import { AccessScopes } from './scope.js';
-import { hashesOf, searchResults, type SearchView } from './search-views.js';
+import {
+  hashesOf,
+  searchResults,
+  type SearchResultView,
+  type SearchView,
+} from './search-views.js';
 import type { SearchRequest } from './search-request.js';
 import { searchableOf, VisibleHashes } from './visible-hashes.js';
 
@@ -80,8 +85,14 @@ export class CourseSearch {
         { rootIds, hiddenBy },
       ),
     );
+    // a title matched is looked for as either (the index can't tell a
+    // file's name from a post's title): what the reader didn't ask for goes
+    const asked = (result: SearchResultView) =>
+      type === undefined || (type === 'posts') === (result.type === 'post');
     return {
-      results: searchResults(hits, { findings, containers }).slice(0, limit),
+      results: searchResults(hits, { findings, containers })
+        .filter(asked)
+        .slice(0, limit),
     };
   }
 

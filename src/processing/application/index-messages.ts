@@ -9,7 +9,8 @@ import type { RecordRef } from '../domain/records.js';
 import { TextIndexQueue } from './ports.js';
 
 // the records a message changed: bytes named, their title; bytes no link
-// names, their title and tree, which go; a text named, its record
+// names, their title and tree, which go; a text named, its record and its
+// title (the links' titles naming it: an announcement found by its title)
 export function recordsOf(message: Message): RecordRef[] {
   const { hash } = message.payload;
   switch (message.topic) {
@@ -21,7 +22,10 @@ export function recordsOf(message: Message): RecordRef[] {
         { kind: 'tree', id: hash },
       ];
     case TEXT_REFERENCED:
-      return [{ kind: 'text', id: hash }];
+      return [
+        { kind: 'text', id: hash },
+        { kind: 'title', id: hash },
+      ];
   }
 }
 

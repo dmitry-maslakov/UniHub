@@ -6,13 +6,15 @@ import {
   LinkedTextQuery,
   ListLinkedContentsQuery,
   ListLinkedTextsQuery,
+  TextNamesQuery,
   type LinkedContentDto,
+  type LinkedTextDto,
 } from '../../catalog/contracts.js';
 import { ContentFacts, TextFacts } from '../application/ports.js';
 
 const PAGE = 500;
-// names read per content: more than a title record holds (MAX_NAMES), so
-// the ones it keeps are among them
+// names read per content or text: more than a title record holds
+// (MAX_NAMES), so the ones it keeps are among them
 const NAMES = 50;
 
 @Injectable()
@@ -48,15 +50,19 @@ export class CatalogTextFacts extends TextFacts {
     return this.queries.execute(new LinkedTextQuery(hash));
   }
 
+  titles(hash: ContentHash) {
+    return this.queries.execute(new TextNamesQuery(hash, NAMES));
+  }
+
   async *texts() {
     let after: ContentHash | null = null;
     for (;;) {
-      const page: ContentHash[] = await this.queries.execute(
-        new ListLinkedTextsQuery(after, PAGE),
+      const page: LinkedTextDto[] = await this.queries.execute(
+        new ListLinkedTextsQuery(after, PAGE, NAMES),
       );
       yield* page;
       if (page.length < PAGE) return;
-      after = page[page.length - 1];
+      after = page[page.length - 1].hash;
     }
   }
 }

@@ -65,7 +65,7 @@ describe('keywordBody', () => {
     expect(body).not.toHaveProperty('post_filter');
   });
 
-  it("looks through every hash for an admin, and the bytes' or the items' alone when asked", () => {
+  it("looks through every hash for an admin, and the bytes' or the items' alone when asked, titles for both", () => {
     expect(
       keywordBody({ ...words, among: scope(null) }).query.bool.filter,
     ).toEqual(filterOf([], []));
@@ -89,7 +89,13 @@ describe('keywordBody', () => {
             bool: {
               filter: [
                 { terms: { hash: hashes } },
-                { bool: { should: [kind('text')], minimum_should_match: 1 } },
+                // an item's title is keyed by its text's hash
+                {
+                  bool: {
+                    should: [kind('title'), kind('text')],
+                    minimum_should_match: 1,
+                  },
+                },
               ],
             },
           },

@@ -93,8 +93,10 @@ const groupBy = (
 // theirs holds; else, by their text, their first link, or the first member
 // of them in an archive a link holds; with its pages and the other items
 // holding the same bytes. A name matched that no link of the reader's gives
-// is never shown. Of an item's text: the first link of the reader's naming
-// it. Whatever no link of theirs holds is left out.
+// is never shown. Of an item's text, once, by its best match: by its words,
+// the first link of the reader's naming it; by its title, the reader's link
+// naming it under that title (a title no link of theirs gives, as a name,
+// is never shown). Whatever no link of theirs holds is left out.
 export function searchResults(
   hits: readonly TextHit[],
   { findings, containers }: Findable,
@@ -153,9 +155,20 @@ export function searchResults(
           },
         ]
       : [];
-    for (const { kind, record, snippet } of records) {
-      const item = kind === 'text' ? naming.get(record)?.[0] : undefined;
-      if (!item) continue;
+    const post = records
+      .map(({ kind, record, member, snippet }) => {
+        const items = naming.get(record) ?? [];
+        const item =
+          kind === 'text'
+            ? items[0]
+            : kind === 'title'
+              ? items.find(({ title }) => title === member)
+              : undefined;
+        return item && { item, snippet };
+      })
+      .find(Boolean);
+    if (post) {
+      const { item, snippet } = post;
       found.push({
         type: 'post',
         itemId: item.itemId,

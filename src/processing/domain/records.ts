@@ -6,14 +6,16 @@ import { kept, type Made, type Unpacking } from './unpacking.js';
 
 // What the search index keeps besides the processors' texts, each keyed by
 // a sha256 (connectors-v3.md, §4): an item's text (a post, a page) by its
-// own hash, the names links give bytes by the bytes' hash, and the paths of
-// the members an archive's tree kept by its content's hash. A record's
-// chunks go by a hash, as a text's do, so a search answers each hash once:
-// a name or a path by the content it names, with that content's pages, and
-// an item's text by its own. Who may find what is the search's filter, a
+// own hash, the names links give bytes or a text (a file's name, a post's
+// title) by that hash, and the paths of the members an archive's tree kept
+// by its content's hash. A record's chunks go by a hash, as a text's do, so
+// a search answers each hash once: a name or a path by the content it
+// names, with that content's pages, and an item's text and title by its
+// own. Who may find what is the search's filter, a
 // set of hashes, not the index's.
 
-// a text's hash, the bytes' hash, the archive's content hash
+// a text's hash, the hash of the bytes or text named, the archive's
+// content hash
 export type RecordRef = {
   kind: 'text' | 'title' | 'tree';
   id: ContentHash;
@@ -69,17 +71,18 @@ export const textEntry = (hash: ContentHash, text: string): RecordEntry => ({
   chunks: chunksOf([text]).map(({ text }) => ({ hash, text })),
 });
 
-// the names a title record holds, at most: bytes many links hold under as
-// many names are found by the first of them, in their order
+// the names a title record holds, at most: what many links name under as
+// many names is found by the first of them, in their order
 export const MAX_NAMES = 20;
 
-// the names links give the bytes, each once, in order, up to MAX_NAMES
+// the names links give the bytes or text, each once, in order, up to
+// MAX_NAMES
 export const titleNames = (names: readonly string[]) =>
   [...new Set(names.map((name) => name.trim()).filter(Boolean))]
     .sort()
     .slice(0, MAX_NAMES);
 
-// bytes are titled anew when their links' names change
+// bytes or a text are titled anew when their links' names change
 export const titleKey = (
   hash: ContentHash,
   names: readonly string[],
@@ -89,8 +92,8 @@ export const titleKey = (
   fingerprint: digest(titleNames(names)),
 });
 
-// each name in chunks, by the bytes' hash, the chunk saying which name it
-// is of: a reader is shown a name only if a link of theirs gives it
+// each name in chunks, by the hash named, the chunk saying which name it is
+// of: a reader is shown a name only if a link of theirs gives it
 export const titleEntry = (
   hash: ContentHash,
   names: readonly string[],

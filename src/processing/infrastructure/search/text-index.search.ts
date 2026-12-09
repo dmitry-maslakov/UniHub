@@ -149,7 +149,9 @@ const kind = (kind: RecordKind) => ({ term: { kind } });
 // post_filter would cut knn's k nearest down afterwards, to few or none.
 // Of bytes, their texts by the processors on, their names, and the paths of
 // an archive's members (by the archive's hash, its record); of items, their
-// texts. The hashes go twice at most, to the chunks' hash and to a tree's
+// texts and titles. A title is keyed by a hash alone, the index can't tell
+// bytes' from a text's: it is looked through for either, and the reader's
+// links show it as what they name (searchResults), or not at all. The hashes go twice at most, to the chunks' hash and to a tree's
 // record.
 const among = ({
   among: { hashes, contents, texts },
@@ -159,7 +161,7 @@ const among = ({
     ...(contents && processors.length
       ? [{ terms: { processor: [...processors] } }]
       : []),
-    ...(contents ? [kind('title')] : []),
+    ...(contents || texts ? [kind('title')] : []),
     ...(texts ? [kind('text')] : []),
   ];
   return {

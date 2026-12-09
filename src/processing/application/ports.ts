@@ -39,8 +39,11 @@ export abstract class ContentFacts {
 export abstract class TextFacts {
   // null once no link names it
   abstract text(hash: ContentHash): Promise<string | null>;
-  // every text a link names
-  abstract texts(): AsyncIterable<ContentHash>;
+  // the titles the links naming it give it, each once, in order; none once
+  // no link names it
+  abstract titles(hash: ContentHash): Promise<string[]>;
+  // every text a link names, with its titles as titles() gives them
+  abstract texts(): AsyncIterable<{ hash: ContentHash; names: string[] }>;
 }
 
 // HTML as plain text, as office-text reads a page: tags, scripts and styles

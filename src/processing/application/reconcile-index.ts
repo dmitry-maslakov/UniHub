@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
+import type { ContentHash } from '@app/kernel';
 import { PluginCatalog } from '../../plugins/contracts.js';
 import {
   refId,
   textKey,
   titleKey,
+  titleNames,
   treeKey,
   type RecordKey,
 } from '../domain/records.js';
@@ -22,10 +24,11 @@ import { ContentFacts, TextFacts, TextIndex, TextIndexQueue } from './ports.js';
 // turned off is left as it is: searches leave it out (SearchTexts), so one
 // turned back on is found again at once; but one the index lacks waits for
 // its processor, as no search could find it. The records likewise: each
-// text a link names, bytes a link holds (by their names) and tree of such
-// bytes, if the index lacks it or holds it made from something else (bytes
-// named anew: catalog tells nothing of a rename), and those it holds of
-// none (a text or bytes no link names any longer).
+// text a link names, title of a hash a link holds or names (by the names
+// and titles the links give it) and tree of bytes a link holds, if the
+// index lacks it or holds it made from something else (named anew: catalog
+// tells nothing of a rename), and those it holds of none (a text or bytes
+// no link names any longer).
 @Injectable()
 export class ReconcileIndex {
   constructor(
@@ -75,18 +78,27 @@ export class ReconcileIndex {
     return queued + indexed.size;
   }
 
-  // every record there is, keyed as it would be indexed now: a tree only of
-  // bytes a link holds
+  // every record there is, keyed as it would be indexed now: a title of
+  // every hash a link holds or names, by the names of both (as IndexRecord
+  // makes it), a tree only of bytes a link holds
   private async *recordKeys() {
-    for await (const hash of this.itemTexts.texts()) yield textKey(hash);
+    const titled = new Map<ContentHash, string[]>();
+    for await (const { hash, names } of this.itemTexts.texts()) {
+      yield textKey(hash);
+      titled.set(hash, names);
+    }
     const held = new Set<string>();
+    const title = (hash: ContentHash, names: string[]) =>
+      titleNames(names).length ? [titleKey(hash, names)] : [];
     for await (const { hash, names } of this.contents.withContent()) {
       held.add(hash);
-      yield titleKey(
-        hash,
-        names.map(({ name }) => name),
-      );
+      yield* title(hash, [
+        ...names.map(({ name }) => name),
+        ...(titled.get(hash) ?? []),
+      ]);
+      titled.delete(hash);
     }
+    for (const [hash, names] of titled) yield* title(hash, names);
     for await (const tree of this.unpackings.trees())
       if (held.has(tree.hash)) yield treeKey(tree);
   }

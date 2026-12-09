@@ -342,6 +342,49 @@ describe('CourseSearch', () => {
     });
   });
 
+  // an announcement with no bytes is found by its title, keyed by its
+  // text's hash; found by its words too, it is shown once
+  it('shows an item found by its title as her link naming it under that title, once, and no title a link of hers does not give', async () => {
+    const { search } = searching([
+      byRecords(exam, match('title', exam, 'Exam'), match('text', exam)),
+      byRecords(exam, match('title', exam, 'Ispit')),
+    ]);
+
+    expect(await search.search('ana', request({ q: 'exam' }))).toEqual({
+      results: [
+        {
+          type: 'post',
+          itemId: 'p1',
+          kind: 'announcement',
+          title: 'Exam',
+          url: 'https://portal.example/p1',
+          publishedAt: null,
+          course: 'os',
+          courseName: 'Operativni sistemi',
+          snippet: snippet('Exam'),
+        },
+      ],
+    });
+  });
+
+  // the index looks through titles for either: one of what she didn't ask
+  // for goes
+  it('shows the files or the posts alone, by type, whatever title matched', async () => {
+    const found = [
+      byRecords(notes, match('title', notes, 'notes.txt')),
+      byRecords(exam, match('title', exam, 'Exam')),
+    ];
+    const { search } = searching(found);
+
+    const shown = async (type: 'files' | 'posts') =>
+      (await search.search('ana', request({ q: 'xy', type }))).results.map(
+        (r) => r.itemId,
+      );
+
+    expect(await shown('files')).toEqual(['n1']);
+    expect(await shown('posts')).toEqual(['p1']);
+  });
+
   // a link gone since the hashes were kept: what's found is shown by the
   // links she reads now
   it('leaves out what no link of hers holds', async () => {
