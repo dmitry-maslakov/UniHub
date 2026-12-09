@@ -1,6 +1,6 @@
 import { load } from 'cheerio';
 import { z } from 'zod';
-import { settings } from '@app/plugin-sdk';
+import { settings, stableHash } from '@app/plugin-sdk';
 
 const unset = (v: unknown) => (v === '' ? undefined : v);
 
@@ -20,11 +20,18 @@ export const websiteSettings = z
       unset,
       z.coerce.number().int().positive().default(900),
     ),
+    // per run: past it the run ends partial with its state saved, before the
+    // hub's own limit (RUN_TIMEOUT_MINUTES, 60) stops it and loses the state
+    WEBSITE_MAX_MINUTES: z.preprocess(
+      unset,
+      z.coerce.number().int().min(1).max(1440).default(45),
+    ),
   })
   .transform((env) => ({
     userAgent: env.WEBSITE_USER_AGENT,
     delayMs: env.WEBSITE_DELAY_MS,
     maxRequests: env.WEBSITE_MAX_REQUESTS,
+    maxMs: env.WEBSITE_MAX_MINUTES * 60_000,
   }));
 
 // read once the plugin is on
@@ -112,6 +119,19 @@ const sectionSettings = z.strictObject({
   revisitDays: z.coerce.number().int().positive().optional(),
 });
 
+// What defines a section's list of pages: its sitemap and, when it has
+// them, what it includes and excludes of it, so that sections of one sitemap
+// told apart by their patterns are sections of their own. It names the
+// connection and the course.
+export const listOf = ({
+  sitemap,
+  include,
+  exclude,
+}: Pick<SectionSettings, 'sitemap' | 'include' | 'exclude'>) =>
+  include || exclude
+    ? `${sitemap}?${stableHash({ include: include ?? null, exclude: exclude ?? null }).slice(0, 16)}`
+    : sitemap;
+
 // the settings a connection keeps, checked
 export const parseSection = (answers: Record<string, unknown>) =>
   sectionSettings.safeParse(given(answers));
@@ -122,19 +142,20 @@ export interface Section extends Omit<
   SectionSettings,
   'include' | 'exclude' | 'skipFiles'
 > {
+  // listOf(): what the section's list is, for its key
+  list: string;
   include?: RegExp;
   exclude?: RegExp;
   skipFiles?: RegExp;
 }
 
-export const sectionOf = ({
-  include,
-  exclude,
-  skipFiles,
-  ...rest
-}: SectionSettings): Section => ({
-  ...rest,
-  ...(include && { include: new RegExp(include) }),
-  ...(exclude && { exclude: new RegExp(exclude) }),
-  ...(skipFiles && { skipFiles: new RegExp(skipFiles, 'i') }),
-});
+export const sectionOf = (settings: SectionSettings): Section => {
+  const { include, exclude, skipFiles, ...rest } = settings;
+  return {
+    ...rest,
+    list: listOf(settings),
+    ...(include && { include: new RegExp(include) }),
+    ...(exclude && { exclude: new RegExp(exclude) }),
+    ...(skipFiles && { skipFiles: new RegExp(skipFiles, 'i') }),
+  };
+};

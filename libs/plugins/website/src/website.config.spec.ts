@@ -1,4 +1,5 @@
 import {
+  listOf,
   parseSection,
   sectionOf,
   websiteSettings,
@@ -19,6 +20,7 @@ describe('website settings', () => {
       userAgent: 'course-sync',
       delayMs: 1000,
       maxRequests: 900,
+      maxMs: 45 * 60_000,
     });
     expect(
       websiteSettings.parse({
@@ -26,7 +28,12 @@ describe('website settings', () => {
         WEBSITE_DELAY_MS: '0',
         WEBSITE_MAX_REQUESTS: '5',
       }),
-    ).toEqual({ userAgent: 'reader', delayMs: 0, maxRequests: 5 });
+    ).toEqual({
+      userAgent: 'reader',
+      delayMs: 0,
+      maxRequests: 5,
+      maxMs: 45 * 60_000,
+    });
     expect(
       websiteSettings.parse({ WEBSITE_DELAY_MS: '', WEBSITE_MAX_REQUESTS: '' }),
     ).toMatchObject({ delayMs: 1000, maxRequests: 900 });
@@ -37,6 +44,7 @@ describe('website settings', () => {
       { WEBSITE_DELAY_MS: '-1' },
       { WEBSITE_DELAY_MS: 'slow' },
       { WEBSITE_MAX_REQUESTS: '0' },
+      { WEBSITE_MAX_MINUTES: '0' },
       { WEBSITE_USER_AGENT: '' },
     ])
       expect(
@@ -120,5 +128,29 @@ describe('a section’s settings', () => {
   it('refuse a content that is no selector', () => {
     for (const content of ['div[', ':::'])
       expect(refused({ ...section, content }), content).toBe(true);
+  });
+});
+
+describe("a section's list", () => {
+  const list = (rest: Partial<SectionSettings>) =>
+    listOf({ sitemap: '/sitemap.xml', ...rest });
+
+  it('is the sitemap alone for a section that keeps all of it', () => {
+    expect(list({})).toBe('/sitemap.xml');
+  });
+
+  it('tells sections of one sitemap apart by what they include and exclude', () => {
+    const all = [
+      list({}),
+      list({ include: '^/a' }),
+      list({ include: '^/b' }),
+      list({ exclude: '^/a' }),
+      list({ include: '^/a', exclude: '^/b' }),
+    ];
+    expect(new Set(all).size).toBe(all.length);
+    expect(list({ include: '^/a' })).toBe(list({ include: '^/a' }));
+    expect(
+      sectionOf(parseSection({ ...section, include: '^/a' }).data!).list,
+    ).toBe(list({ include: '^/a' }));
   });
 });

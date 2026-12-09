@@ -56,6 +56,9 @@ export interface CrawlOptions {
   // the site's origin, https://faculty.example.edu
   origin: string;
   robots: SiteRobots;
+  // when the run ends by itself (epoch ms), partial and with its state
+  // saved: a run the hub stops loses it
+  deadline: number;
 }
 
 // The key of a page, a document or a section: the site's host and the
@@ -64,9 +67,10 @@ export interface CrawlOptions {
 export const keyOf = (origin: string, pathname: string) =>
   `${new URL(origin).host}${pathname}`;
 
-// A section's own key. A pathname never holds a #, so it can't be a page's
-export const sectionKeyOf = (origin: string, sitemap: string) =>
-  `${keyOf(origin, sitemap)}#section`;
+// A section's own key, by its list (its sitemap and what it includes and
+// excludes of it). A pathname never holds a #, so it can't be a page's
+export const sectionKeyOf = (origin: string, list: string) =>
+  `${keyOf(origin, list)}#section`;
 
 // One run over a section of a site (README, Website). The section is the
 // course, a page a post under it and a document a file under its page; the
@@ -93,7 +97,7 @@ export class Crawl {
   private left = 0;
 
   constructor(private readonly o: CrawlOptions) {
-    this.sectionKey = sectionKeyOf(o.origin, o.section.sitemap);
+    this.sectionKey = sectionKeyOf(o.origin, o.section.list);
   }
 
   async run() {
@@ -104,7 +108,7 @@ export class Crawl {
       await this.crawl();
     } catch (error) {
       if (error instanceof OutOfBudgetError) {
-        this.logger.warn('out of requests: the next run goes on');
+        this.logger.warn('out of requests or time: the next run goes on');
         run.markPartial();
       } else if (error instanceof StopRunError) {
         this.logger.warn(`${error.message}: the next run goes on`);
@@ -159,10 +163,14 @@ export class Crawl {
     if (run.partial) return;
     // what was not due is what the sitemap said it was
     run.facts.unchanged = true;
-    // A run that sent every page the sitemap lists has seen the whole
-    // section: what it didn't confirm is gone, the pages of a state that was
-    // lost included
-    if (sitemap.length && sitemap.every(({ path }) => this.sent.has(path)))
+    // A run that sent every page the section should have a link for has
+    // seen the whole of it: what it didn't confirm is gone, the pages of a
+    // state that was lost included. A page robots.txt disallows, or that was
+    // read and has nothing to keep, has no link to send.
+    const kept = sitemap.filter(
+      (page) => this.allowed(page.url) && !this.notKept(page.path),
+    );
+    if (kept.length && kept.every(({ path }) => this.sent.has(path)))
       await run.complete(this.sectionKey);
   }
 
@@ -204,6 +212,24 @@ export class Crawl {
     for (const path of gone) delete this.state.pages[path];
   }
 
+  // read, and nothing in it to keep (a page that failed or looks gone is not
+  // known to be)
+  private notKept(path: string) {
+    const read = this.state.pages[path];
+    return (
+      !!read &&
+      !!read.d &&
+      !read.k &&
+      read.a === undefined &&
+      read.b === undefined
+    );
+  }
+
+  // the run's time is up: ends it like the request budget does
+  private tick() {
+    if (Date.now() >= this.o.deadline) throw new OutOfBudgetError();
+  }
+
   private pageKey(path: string) {
     return keyOf(this.o.origin, path);
   }
@@ -220,6 +246,7 @@ export class Crawl {
   }
 
   private async page(listing: Listed) {
+    this.tick();
     try {
       await this.readOne(listing);
     } catch (error) {
@@ -322,6 +349,7 @@ export class Crawl {
   private async document(parent: string, doc: Document, dated: Date | null) {
     const { run, client } = this.o;
     if (this.claimed.has(doc.path)) return;
+    this.tick();
     this.claimed.add(doc.path);
     const url = new URL(doc.url);
     const head = await client.head(url).catch((error: unknown) => {

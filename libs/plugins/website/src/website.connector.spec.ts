@@ -69,6 +69,7 @@ const connector = (config: Partial<WebsiteConfig> = {}) =>
     userAgent: 'course-sync',
     delayMs: 0,
     maxRequests: 900,
+    maxMs: 45 * 60_000,
     ...config,
   });
 const run = (config: Partial<WebsiteConfig> = {}, signal?: AbortSignal) =>
@@ -126,6 +127,22 @@ describe('WebsiteConnector', () => {
           identity: `${SITE}/sitemap.xml`,
         },
       });
+    });
+
+    it('names two sections of one sitemap that differ in their patterns as two', async () => {
+      const identity = async (rest: Record<string, unknown>) =>
+        (
+          (await connector().configure({
+            kind: 'section',
+            step: '',
+            answers: { ...answers, ...rest },
+            owner: 'group',
+          })) as { done: { identity: string } }
+        ).done.identity;
+      const programs = await identity({ include: '^/[a-z]' });
+      const news = await identity({ exclude: '^/izvestaj-' });
+      expect(new Set([programs, news, await identity({})]).size).toBe(3);
+      expect(programs).toBe(await identity({ include: '^/[a-z]' }));
     });
 
     it('refuses what is no section as plain text', async () => {
@@ -195,7 +212,14 @@ describe('WebsiteConnector', () => {
       await run();
 
       expect(pagesAsked().sort()).toEqual(['/p/a', '/p/b%20c']);
-      expect(keys()).toEqual([k('/p/a'), k('/p/b%20c'), SECTION]);
+      expect(keys()).toEqual([
+        k('/p/a'),
+        k('/p/b%20c'),
+        // a section with patterns is its own course
+        expect.stringMatching(
+          /^faculty\.example\.edu\/sitemap\.xml\?\w+#section$/,
+        ),
+      ]);
       expect(site.elsewhere).toEqual([]);
     });
 
@@ -370,6 +394,21 @@ describe('WebsiteConnector', () => {
       expect(site.asked).toEqual(['/robots.txt', '/sitemap.xml', '/p/c']);
       expect(second.status).toBe('succeeded');
       expect(keys()).toEqual([k('/p/a'), k('/p/b'), k('/p/c'), SECTION]);
+    });
+
+    it('ends by itself past its time, partial and with its state saved', async () => {
+      listed('/p/a', '/p/b', '/p/c');
+      for (const p of ['/p/a', '/p/b', '/p/c']) serve(p);
+      // each page takes the run's whole time
+      site.onAsk = (path) => {
+        if (path.startsWith('/p/')) later(10_000);
+      };
+      const first = await run({ maxMs: 5_000 });
+
+      expect(first.status).toBe('partial');
+      expect(pagesAsked()).toEqual(['/p/a']);
+      expect(Object.keys(state().pages)).toEqual(['/p/a']);
+      expect(first.completes).toEqual([]);
     });
 
     it('stops on the signal', async () => {
@@ -1047,6 +1086,40 @@ describe('WebsiteConnector', () => {
       const none = await run();
       expect(none.completes).toEqual([]);
       expect(keys()).toHaveLength(3);
+    });
+
+    it('is not held back by a page robots.txt disallows or one with nothing to keep', async () => {
+      site.set('/robots.txt', 'User-agent: *\nDisallow: /p/private/');
+      listed('/p/a', '/p/private/b', '/p/short');
+      serve('/p/a');
+      serve('/p/private/b');
+      serve('/p/short', 'x');
+      const first = await run();
+      expect(first.completes).toEqual([SECTION]);
+      expect(keys()).toEqual([k('/p/a'), SECTION]);
+
+      // the page never kept is known not to be: a later run that sends the
+      // one that changed is still whole
+      listed(['/p/a', '2027-01-01'], '/p/private/b', '/p/short');
+      site.asked = [];
+      const again = await run();
+      expect(pagesAsked()).toEqual(['/p/a']);
+      expect(again.completes).toEqual([SECTION]);
+    });
+
+    it('closes a page that was forgotten and then dropped by the sitemap', async () => {
+      listed('/p/a', '/p/b');
+      serve('/p/a');
+      serve('/p/b');
+      await run();
+      expect(keys()).toContain(k('/p/b'));
+
+      // its state is gone with the page: nothing says it was ever sent
+      state().pages = {};
+      listed('/p/a');
+      const second = await run();
+      expect(second.completes).toEqual([SECTION]);
+      expect(keys()).toEqual([k('/p/a'), SECTION]);
     });
   });
 });

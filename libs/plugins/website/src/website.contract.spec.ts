@@ -45,6 +45,7 @@ connectorContract(
       userAgent: 'course-sync',
       delayMs: 0,
       maxRequests: 900,
+      maxMs: 45 * 60_000,
     }),
   {
     a: connection('A', '/a.xml'),

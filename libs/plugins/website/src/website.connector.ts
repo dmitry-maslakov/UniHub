@@ -12,7 +12,12 @@ import {
   type Json,
   type RunContext,
 } from '@app/plugin-sdk';
-import { parseSection, sectionOf, websiteConfig } from './website.config.js';
+import {
+  listOf,
+  parseSection,
+  sectionOf,
+  websiteConfig,
+} from './website.config.js';
 import { Crawl } from './website.crawl.js';
 
 // A public website as a catalog, a section of it to a connection: the
@@ -124,7 +129,7 @@ export class WebsiteConnector implements ConnectsSource {
           .map((i) => `${i.path.join('.') || 'settings'}: ${i.message}`)
           .join('; '),
       };
-    const { url, name, sitemap } = parsed.data;
+    const { url, name } = parsed.data;
     return {
       done: {
         settings: JSON.parse(JSON.stringify(parsed.data)) as Record<
@@ -133,14 +138,16 @@ export class WebsiteConnector implements ConnectsSource {
         >,
         secrets: {},
         label: name,
-        // a section once: the same site and sitemap are one connection
-        identity: `${url}${sitemap}`,
+        // a section once: the same site and list of pages are one connection
+        // (two sections of a sitemap that differ in what they include or
+        // exclude are two)
+        identity: `${url}${listOf(parsed.data)}`,
       },
     };
   }
 
   async sync(run: RunContext) {
-    const { userAgent, delayMs, maxRequests } = this.config;
+    const { userAgent, delayMs, maxRequests, maxMs } = this.config;
     const parsed = parseSection(run.connection.settings);
     if (!parsed.success)
       throw new Error(
@@ -161,6 +168,13 @@ export class WebsiteConnector implements ConnectsSource {
         throw new SourceDownError(error.message, { cause: error });
       throw error;
     });
-    await new Crawl({ run, client, section, origin, robots }).run();
+    await new Crawl({
+      run,
+      client,
+      section,
+      origin,
+      robots,
+      deadline: Date.now() + maxMs,
+    }).run();
   }
 }
