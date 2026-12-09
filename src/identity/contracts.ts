@@ -13,6 +13,7 @@ export {
 } from './application/queries.js';
 export { UserDeletedEvent } from './domain/events.js';
 export type { Standing } from './domain/standing.js';
+export { ALL_GROUP } from './domain/groups.js';
 export { UnknownUserError } from './domain/errors.js';
 export { ADMIN_ROLE } from './domain/reader.js';
 export { McpAuth } from './infrastructure/http/agent.guard.js';

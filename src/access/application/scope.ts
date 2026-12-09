@@ -3,11 +3,13 @@ import { Injectable } from '@nestjs/common';
 import { QueryBus } from '@nestjs/cqrs';
 import {
   CourseRootsQuery,
+  GrantSourcesQuery,
   SetsInUseQuery,
+  type GrantSource,
   type LinkScope,
   type SetInUse,
 } from '../../catalog/contracts.js';
-import { StandingQuery } from '../../identity/contracts.js';
+import { ALL_GROUP, StandingQuery } from '../../identity/contracts.js';
 
 // Who reads what (connectors-v3.md, §3), the one rule every read, count and
 // search goes through: a user reads a link of a connection they or one of
@@ -36,7 +38,9 @@ export const readableAt = (connection: ConnectionStanding, at: Date) =>
   (connection.expiresAt === null || connection.expiresAt > at);
 
 // The groups a user is in now (identity's, step 3): asked on every scope,
-// so joining or leaving one counts from the next request on
+// so joining or leaving one counts from the next request on. The group of
+// everyone (ALL_GROUP) is implicit: the scope counts everyone in it whether
+// the answer names it or not
 export abstract class UserGroups {
   abstract groupIdsOf(userId: string): Promise<readonly string[]>;
 }
@@ -51,7 +55,16 @@ export abstract class OwnedConnections {
 
   // the connections the user subscribed to
   abstract subscribedBy(userId: string): Promise<readonly string[]>;
+
+  // these connections, whoever owns them (those a grant reads through, an
+  // admin's subscriptions), whatever their status
+  abstract standingsOf(ids: readonly string[]): Promise<ConnectionStanding[]>;
 }
+
+// a connection's part in a cache key: its epoch, and whether it is read
+// through now
+const stampOf = (connection: ConnectionStanding, at: Date) =>
+  `${connection.epoch}${readableAt(connection, at) ? '' : '!'}`;
 
 const EMPTY: readonly never[] = [];
 
@@ -64,15 +77,30 @@ export class AccessScope {
     readonly banned: boolean,
     // read through, an epoch each
     private readonly epochs: ReadonlyMap<string, number>,
+    // every connection the scope depends on, read through or not, its stamp
+    private readonly stamps: ReadonlyMap<string, string>,
     private readonly sets: readonly SetInUse[],
     readonly grantRoots: readonly string[],
+    // what the grants read through now, a line each for the cache key
+    private readonly granting: readonly string[],
     // the user's own connections and those subscribed to that they read
     readonly subscribedOrOwn: readonly string[],
     readonly at: Date,
   ) {}
 
   static banned(userId: string, at: Date) {
-    return new AccessScope(userId, false, true, new Map(), [], [], [], at);
+    return new AccessScope(
+      userId,
+      false,
+      true,
+      new Map(),
+      new Map(),
+      [],
+      [],
+      [],
+      [],
+      at,
+    );
   }
 
   static of({
@@ -82,6 +110,8 @@ export class AccessScope {
     subscribed,
     sets,
     grantRoots,
+    grantSources = EMPTY,
+    others = EMPTY,
     at,
   }: {
     userId: string;
@@ -92,10 +122,35 @@ export class AccessScope {
     // the sets the connections read through use
     sets: readonly SetInUse[];
     grantRoots: readonly string[];
+    // what the grants of grantRoots would read through
+    grantSources?: readonly GrantSource[];
+    // the other connections the scope depends on: those of grantSources,
+    // an admin's subscriptions
+    others?: readonly ConnectionStanding[];
     at: Date;
   }) {
     const read = connections.filter((c) => readableAt(c, at));
     const epochs = new Map(read.map((c) => [c.id, c.epoch]));
+    const known = new Map(
+      [...others, ...connections].map((c) => [c.id, c] as const),
+    );
+    const stamps = new Map(
+      [...known.values()].map((c) => [c.id, stampOf(c, at)] as const),
+    );
+    // a grant reads through a group's connection only while it is read
+    // through; one rejected, expired or with a new epoch is a line of its own
+    const granting = admin
+      ? EMPTY
+      : [
+          ...new Set(
+            grantSources.flatMap(({ connectionId, setId }) => {
+              const c = known.get(connectionId);
+              return c && c.ownerType === 'group' && readableAt(c, at)
+                ? [`${connectionId}:${c.epoch}:${setId ?? ''}`]
+                : [];
+            }),
+          ),
+        ].sort();
     const own = read.filter((c) => c.ownerType === 'user').map((c) => c.id);
     // an admin reads every connection, so any they subscribed to
     const followed = admin
@@ -106,8 +161,10 @@ export class AccessScope {
       admin,
       false,
       epochs,
+      stamps,
       sets.filter(({ connectionId }) => epochs.has(connectionId) || admin),
       admin ? EMPTY : grantRoots,
+      granting,
       [...new Set([...own, ...followed])].sort(),
       at,
     );
@@ -148,16 +205,20 @@ export class AccessScope {
   }
 
   // what a scope of this user's reads, as a key for a cache: the
-  // connections with their epochs, the sets and the granted top items, so
-  // any change to who reads what (a group joined or left, a grant, a
-  // connection rejected, a set replaced) is a key of its own
+  // connections with their epochs and status, the sets, the granted top
+  // items and the groups' connections the grants read through, with their
+  // epochs, so any change to who reads what (a group joined or left, a
+  // grant, a connection rejected or expired, its own or one a grant reads
+  // through, a set replaced) is a key of its own
   fingerprint(scope: LinkScope) {
     if (scope.all) return 'all';
     const hash = createHash('sha256');
     for (const id of scope.connectionIds)
-      hash.update(`c:${id}:${this.epochs.get(id) ?? 0}\n`);
+      hash.update(`c:${id}:${this.stamps.get(id) ?? '?'}\n`);
     for (const id of scope.setIds) hash.update(`s:${id}\n`);
     for (const id of scope.grantRoots) hash.update(`g:${id}\n`);
+    if (scope.grantRoots.length)
+      for (const line of this.granting) hash.update(`x:${line}\n`);
     return hash.digest('base64url');
   }
 
@@ -192,9 +253,10 @@ export class AccessScope {
 
 // A user's scope now, worked out afresh each time (nothing of it is cached:
 // a grant taken back, a group left or a connection rejected counts from the
-// next request on). From identity where they stand, their groups, the
-// connections they and the groups own, the sets those use and the top items
-// of the courses granted them.
+// next request on). From identity where they stand, their groups (the
+// group of everyone among them), the connections they and the groups own,
+// the sets those use, the top items of the courses granted them and the
+// groups' connections those grants read through.
 @Injectable()
 export class AccessScopes {
   constructor(
@@ -206,7 +268,9 @@ export class AccessScopes {
   async of(userId: string, at = new Date()): Promise<AccessScope> {
     const standing = await this.queries.execute(new StandingQuery(userId));
     if (standing.kind === 'banned') return AccessScope.banned(userId, at);
-    const groupIds = await this.groups.groupIdsOf(userId);
+    const groupIds = [
+      ...new Set([ALL_GROUP, ...(await this.groups.groupIdsOf(userId))]),
+    ];
     const [connections, subscribed] = await Promise.all([
       this.connections.ownedBy({ userId, groupIds }),
       this.connections.subscribedBy(userId),
@@ -224,6 +288,20 @@ export class AccessScopes {
         ? this.queries.execute(new CourseRootsQuery(courses))
         : Promise.resolve([]),
     ]);
+    const grantSources =
+      !admin && grantRoots.length
+        ? await this.queries.execute(new GrantSourcesQuery(grantRoots))
+        : [];
+    const owned = new Set(connections.map((c) => c.id));
+    const otherIds = [
+      ...new Set([
+        ...grantSources.map((s) => s.connectionId),
+        ...(admin ? subscribed : []),
+      ]),
+    ].filter((id) => !owned.has(id));
+    const others = otherIds.length
+      ? await this.connections.standingsOf(otherIds.sort())
+      : [];
     return AccessScope.of({
       userId,
       admin,
@@ -231,6 +309,8 @@ export class AccessScopes {
       subscribed,
       sets,
       grantRoots,
+      grantSources,
+      others,
       at,
     });
   }

@@ -39,6 +39,23 @@ export class CourseRootsQuery extends Query<string[]> {
   }
 }
 
+// What a grant of these top items reads through: each group's connection
+// with a link that is one of them or under one, and each group's connection
+// using a set with such a link, with that set. Whatever its status: access
+// tells which of them grant, and keys its caches by them, so a granting
+// connection rejected, expired or changed changes the key at once
+export interface GrantSource {
+  connectionId: string;
+  // the set it grants through, null for its own links
+  setId: string | null;
+}
+
+export class GrantSourcesQuery extends Query<GrantSource[]> {
+  constructor(public readonly rootIds: readonly string[]) {
+    super();
+  }
+}
+
 // the sha256 of the bytes the links a scope reads name, each once: what a
 // search may look through
 export class VisibleHashesQuery extends Query<string[]> {

@@ -5,10 +5,13 @@ import type { LinkScope } from '../../application/access.queries.js';
 // Prisma filter and as SQL for the raw queries: every read, count and
 // search of links goes through one of the two, so nothing is listed that
 // can't be opened, or the other way round. A link is read when it is one of
-// the reader's connections', or of a set they use; or, under a top item of
-// a course granted by hand, when it is a group's connection's, or of a set
-// one uses, that connection active and not expired. A grant never reaches a
-// user's own connection: what someone connected is theirs alone.
+// the reader's connections', or of a set they use; or, when it is a top item
+// of a course granted by hand or under one, when it is a group's
+// connection's, or of a set one uses, that connection active and not
+// expired. A grant never reaches a user's own connection: what someone
+// connected is theirs alone. A top item's own link has no rootId of itself
+// (rootId is the nearest ancestor of the top type), so a grant matches it
+// by its item.
 
 // a group's connection that grants at `at`
 const grantingAt = (at: Date) =>
@@ -29,13 +32,22 @@ export function linkVisible(scope: LinkScope): Prisma.LinkWhereInput {
   if (setIds.length) branches.push({ setId: { in: [...setIds] } });
   if (grantRoots.length)
     branches.push({
-      rootId: { in: [...grantRoots] },
-      OR: [
-        { connection: { is: grantingAt(at) } },
+      AND: [
         {
-          set: {
-            is: { connections: { some: { connection: grantingAt(at) } } },
-          },
+          OR: [
+            { rootId: { in: [...grantRoots] } },
+            { itemId: { in: [...grantRoots] } },
+          ],
+        },
+        {
+          OR: [
+            { connection: { is: grantingAt(at) } },
+            {
+              set: {
+                is: { connections: { some: { connection: grantingAt(at) } } },
+              },
+            },
+          ],
         },
       ],
     });
@@ -62,8 +74,10 @@ export function linkVisibleSql(scope: LinkScope, alias = 'l'): Prisma.Sql {
     branches.push(Prisma.sql`${link}."setId" = ANY(${[...setIds]}::text[])`);
   if (grantRoots.length) {
     const c = Prisma.raw('grant_c');
+    const roots = [...grantRoots];
     branches.push(Prisma.sql`(
-      ${link}."rootId" = ANY(${[...grantRoots]}::text[]) AND (
+      (${link}."rootId" = ANY(${roots}::text[])
+        OR ${link}."itemId" = ANY(${roots}::text[])) AND (
         EXISTS (
           SELECT 1 FROM "Connection" ${c}
           WHERE ${c}.id = ${link}."connectionId" AND ${granting(c)}

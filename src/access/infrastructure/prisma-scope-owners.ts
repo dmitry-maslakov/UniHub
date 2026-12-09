@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectTransactionHost } from '@nestjs-cls/transactional';
+import type { Prisma } from '../../generated/prisma/client.js';
 import type { PrismaTxHost } from '../../platform/database/prisma.service.js';
 import {
   OwnedConnections,
@@ -13,7 +14,8 @@ import {
 // for it, an adapter over the bus in its place.
 
 // The groups a user is a member of (by hand or by an email rule, as
-// GroupMember rows), and the group of everyone, `all`, when there is one
+// GroupMember rows). The group of everyone has no rows: the scope adds it
+// (ALL_GROUP)
 @Injectable()
 export class PrismaUserGroups extends UserGroups {
   constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {
@@ -21,19 +23,36 @@ export class PrismaUserGroups extends UserGroups {
   }
 
   async groupIdsOf(userId: string) {
-    const groups = await this.txHost.tx.group.findMany({
-      where: { OR: [{ slug: 'all' }, { members: { some: { userId } } }] },
-      select: { id: true },
-      orderBy: { id: 'asc' },
+    const rows = await this.txHost.tx.groupMember.findMany({
+      where: { userId },
+      select: { groupId: true },
+      orderBy: { groupId: 'asc' },
     });
-    return groups.map(({ id }) => id);
+    return rows.map(({ groupId }) => groupId);
   }
 }
+
+const STANDING = {
+  id: true,
+  ownerType: true,
+  status: true,
+  expiresAt: true,
+  epoch: true,
+} satisfies Prisma.ConnectionSelect;
 
 @Injectable()
 export class PrismaOwnedConnections extends OwnedConnections {
   constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {
     super();
+  }
+
+  standingsOf(ids: readonly string[]): Promise<ConnectionStanding[]> {
+    if (!ids.length) return Promise.resolve([]);
+    return this.txHost.tx.connection.findMany({
+      where: { id: { in: [...ids] } },
+      select: STANDING,
+      orderBy: { id: 'asc' },
+    });
   }
 
   ownedBy({
@@ -50,13 +69,7 @@ export class PrismaOwnedConnections extends OwnedConnections {
           { ownerType: 'group', ownerId: { in: [...groupIds] } },
         ],
       },
-      select: {
-        id: true,
-        ownerType: true,
-        status: true,
-        expiresAt: true,
-        epoch: true,
-      },
+      select: STANDING,
       orderBy: { id: 'asc' },
     });
   }

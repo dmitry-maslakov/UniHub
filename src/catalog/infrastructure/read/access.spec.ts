@@ -50,7 +50,7 @@ describe('linkVisible', () => {
   it("grants a course's links only through groups' connections active at the time", () => {
     const [grant] = (
       linkVisible(scope({ grantRoots: ['root'] })) as {
-        OR: [{ rootId: unknown; OR: object[] }];
+        OR: [object];
       }
     ).OR;
     const granting = {
@@ -59,24 +59,46 @@ describe('linkVisible', () => {
       OR: [{ expiresAt: null }, { expiresAt: { gt: at } }],
     };
     expect(grant).toEqual({
-      rootId: { in: ['root'] },
-      OR: [
-        { connection: { is: granting } },
-        { set: { is: { connections: { some: { connection: granting } } } } },
+      AND: [
+        { OR: [{ rootId: { in: ['root'] } }, { itemId: { in: ['root'] } }] },
+        {
+          OR: [
+            { connection: { is: granting } },
+            {
+              set: { is: { connections: { some: { connection: granting } } } },
+            },
+          ],
+        },
       ],
     });
+  });
+
+  // rootId is the nearest ancestor of the top type, so the top item's own
+  // link has none of itself: a course granted is listed by its item
+  it("grants the top item's own link, by its item, as well as what's under it", () => {
+    const [grant] = (
+      linkVisible(scope({ grantRoots: ['root'] })) as {
+        OR: [{ AND: [{ OR: object[] }, object] }];
+      }
+    ).OR;
+    expect(grant.AND[0].OR).toContainEqual({ itemId: { in: ['root'] } });
+    const text = flat(linkVisibleSql(scope({ grantRoots: ['root'] })));
+    expect(text).toContain(
+      '(l."rootId" = ANY($1::text[]) OR l."itemId" = ANY($2::text[]))',
+    );
   });
 
   it('grants in SQL as it does in Prisma', () => {
     const sql = linkVisibleSql(scope({ grantRoots: ['root'] }));
     const text = flat(sql);
     expect(text).toContain('l."rootId" = ANY($1::text[])');
+    expect(text).toContain('l."itemId" = ANY($2::text[])');
     // once for the link's connection, once for a connection using its set
     expect(
       text.match(/"ownerType" = 'group' AND grant_c.status = 'active'/g),
     ).toHaveLength(2);
     expect(text).toContain('grant_cs."setId" = l."setId"');
-    expect(sql.values).toEqual([['root'], at, at]);
+    expect(sql.values).toEqual([['root'], ['root'], at, at]);
   });
 
   it('takes nothing but a plain alias into its SQL', () => {

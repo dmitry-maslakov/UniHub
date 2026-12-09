@@ -3,8 +3,10 @@ import { InjectTransactionHost } from '@nestjs-cls/transactional';
 import type { PrismaTxHost } from '../../../platform/database/prisma.service.js';
 import {
   CourseRootsQuery,
+  GrantSourcesQuery,
   SetsInUseQuery,
   VisibleHashesQuery,
+  type GrantSource,
 } from '../../application/access.queries.js';
 import { linkVisibleSql } from './access.js';
 
@@ -40,6 +42,32 @@ export class CourseRootsHandler implements IQueryHandler<CourseRootsQuery> {
       WHERE cl."courseId" = ANY(${[...courseIds]}::text[])
       ORDER BY i.id`;
     return rows.map(({ id }) => id);
+  }
+}
+
+// the same match of a link to the roots as linkVisible's grant branch
+@QueryHandler(GrantSourcesQuery)
+export class GrantSourcesHandler implements IQueryHandler<GrantSourcesQuery> {
+  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
+
+  async execute({ rootIds }: GrantSourcesQuery) {
+    if (!rootIds.length) return [];
+    const roots = [...rootIds];
+    return this.txHost.tx.$queryRaw<GrantSource[]>`
+      SELECT DISTINCT c.id AS "connectionId", NULL::text AS "setId"
+      FROM "Link" l JOIN "Connection" c ON c.id = l."connectionId"
+      WHERE (l."rootId" = ANY(${roots}::text[])
+        OR l."itemId" = ANY(${roots}::text[]))
+        AND c."ownerType" = 'group'
+      UNION
+      SELECT DISTINCT c.id, cs."setId"
+      FROM "Link" l
+      JOIN "ConnectionSet" cs ON cs."setId" = l."setId"
+      JOIN "Connection" c ON c.id = cs."connectionId"
+      WHERE (l."rootId" = ANY(${roots}::text[])
+        OR l."itemId" = ANY(${roots}::text[]))
+        AND c."ownerType" = 'group'
+      ORDER BY 1, 2`;
   }
 }
 

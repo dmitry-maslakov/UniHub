@@ -1,10 +1,16 @@
 import { FakeBus } from '../../../test/fake-bus.js';
 import {
   CourseRootsQuery,
+  GrantSourcesQuery,
   SetsInUseQuery,
+  type GrantSource,
   type SetInUse,
 } from '../../catalog/contracts.js';
-import { StandingQuery, type Standing } from '../../identity/contracts.js';
+import {
+  ALL_GROUP,
+  StandingQuery,
+  type Standing,
+} from '../../identity/contracts.js';
 import {
   AccessScopes,
   OwnedConnections,
@@ -25,7 +31,7 @@ const connection = (
 ): Owned => ({
   id,
   owner,
-  ownerType: owner.startsWith('g:') ? 'group' : 'user',
+  ownerType: owner.startsWith('g:') || owner === ALL_GROUP ? 'group' : 'user',
   status: 'active',
   expiresAt: null,
   epoch: 0,
@@ -41,6 +47,8 @@ class World {
   sets: SetInUse[] = [];
   // course id to its top items' ids
   roots = new Map<string, string[]>();
+  // top item id to what a grant of it reads through
+  grants = new Map<string, GrantSource[]>();
 
   scopes() {
     const bus = new FakeBus([
@@ -59,6 +67,11 @@ class World {
         ({ courseIds }: CourseRootsQuery) =>
           courseIds.flatMap((id) => this.roots.get(id) ?? []),
       ],
+      [
+        GrantSourcesQuery,
+        ({ rootIds }: GrantSourcesQuery) =>
+          rootIds.flatMap((id) => this.grants.get(id) ?? []),
+      ],
     ]);
     const groups = new WorldGroups(this);
     const connections = new WorldConnections(this);
@@ -70,11 +83,20 @@ class World {
   }
 }
 
+const standingOf = ({
+  id,
+  ownerType,
+  status,
+  expiresAt,
+  epoch,
+}: Owned): ConnectionStanding => ({ id, ownerType, status, expiresAt, epoch });
+
 class WorldGroups extends UserGroups {
   constructor(private readonly world: World) {
     super();
   }
 
+  // as the Prisma adapter answers: members' groups, never everyone's
   async groupIdsOf(userId: string) {
     return this.world.groups.get(userId) ?? [];
   }
@@ -94,13 +116,13 @@ class WorldConnections extends OwnedConnections {
   }) {
     return this.world.connections
       .filter((c) => c.owner === userId || groupIds.includes(c.owner))
-      .map(({ id, ownerType, status, expiresAt, epoch }) => ({
-        id,
-        ownerType,
-        status,
-        expiresAt,
-        epoch,
-      }));
+      .map(standingOf);
+  }
+
+  async standingsOf(ids: readonly string[]) {
+    return this.world.connections
+      .filter((c) => ids.includes(c.id))
+      .map(standingOf);
   }
 
   async subscribedBy(userId: string) {
@@ -238,6 +260,12 @@ describe('AccessScope', () => {
     expect((await world.of('ana', now)).connectionIds).toEqual([]);
   });
 
+  it('reads the connections of the group of everyone, which has no members to list', async () => {
+    world.connections.push(connection('site', ALL_GROUP));
+    expect((await world.of('bo')).connectionIds).toEqual(['bo-canvas', 'site']);
+    expect((await world.of('ana')).connectionIds).toContain('site');
+  });
+
   it('counts joining or leaving a group from the next scope on', async () => {
     world.groups.set('ana', []);
     expect((await world.of('ana')).connectionIds).toEqual(['ana-canvas']);
@@ -289,5 +317,71 @@ describe('AccessScope.fingerprint', () => {
       expect(seen.has(next)).toBe(false);
       seen.add(next);
     }
+  });
+
+  // a reader with a grant alone reads through other groups' connections:
+  // their standing is part of what she reads, as much as her own
+  it("changes with the groups' connections a grant reads through", async () => {
+    const world = new World();
+    world.standing.set('ana', { kind: 'reader', courses: ['os'] });
+    world.roots.set('os', ['os-2026']);
+    world.connections = [
+      connection('math-wiki', 'g:math'),
+      connection('ftn-site', 'g:ftn'),
+    ];
+    world.grants.set('os-2026', [
+      { connectionId: 'math-wiki', setId: null },
+      { connectionId: 'ftn-site', setId: 'commit-1' },
+    ]);
+    const scope = await world.of('ana');
+    expect(scope.connectionIds).toEqual([]);
+    const first = scope.fingerprint(scope.links());
+    expect(await fingerprintOf(world)).toBe(first);
+
+    const seen = new Set([first]);
+    const changes = [
+      // its epoch up (links closed by a Complete, a set replaced)
+      () => {
+        world.connections[0] = connection('math-wiki', 'g:math', { epoch: 1 });
+      },
+      // rejected
+      () => {
+        world.connections[1] = connection('ftn-site', 'g:ftn', {
+          status: 'rejected',
+        });
+      },
+      // its credential expired
+      () => {
+        world.connections[0] = connection('math-wiki', 'g:math', {
+          epoch: 1,
+          expiresAt: earlier,
+        });
+      },
+    ];
+    for (const change of changes) {
+      change();
+      const next = await fingerprintOf(world);
+      expect(seen.has(next)).toBe(false);
+      seen.add(next);
+    }
+  });
+
+  it("changes with an admin's subscriptions, in what a search covers by default", async () => {
+    const world = new World();
+    world.standing.set('ana', { kind: 'admin' });
+    world.subscriptions.set('ana', ['math-wiki']);
+    world.connections = [connection('math-wiki', 'g:math')];
+    const keyOf = async () => {
+      const scope = await world.of('ana');
+      return scope.fingerprint(scope.searchedByDefault());
+    };
+    const first = await keyOf();
+    world.connections = [connection('math-wiki', 'g:math', { epoch: 1 })];
+    const bumped = await keyOf();
+    expect(bumped).not.toBe(first);
+    world.connections = [
+      connection('math-wiki', 'g:math', { epoch: 1, status: 'rejected' }),
+    ];
+    expect(await keyOf()).not.toBe(bumped);
   });
 });

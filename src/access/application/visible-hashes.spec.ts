@@ -1,6 +1,7 @@
 import { FakeBus } from '../../../test/fake-bus.js';
 import {
   CourseRootsQuery,
+  GrantSourcesQuery,
   SetsInUseQuery,
   VisibleHashesQuery,
 } from '../../catalog/contracts.js';
@@ -37,12 +38,15 @@ function setUp() {
   const state = {
     standing: { kind: 'reader', courses: [] } as Standing,
     connections: [active('mine')],
+    // a group's connection a grant of course os reads through
+    granting: { ...active('wiki'), ownerType: 'group' } as ConnectionStanding,
     hashes: ['h1'],
   };
   const bus = new FakeBus([
     [StandingQuery, () => state.standing],
     [SetsInUseQuery, () => []],
-    [CourseRootsQuery, () => []],
+    [CourseRootsQuery, () => ['os-2026']],
+    [GrantSourcesQuery, () => [{ connectionId: 'wiki', setId: null }]],
     [VisibleHashesQuery, () => state.hashes],
   ]);
   const scopes = new AccessScopes(
@@ -58,6 +62,9 @@ function setUp() {
       }
       async subscribedBy() {
         return [];
+      }
+      async standingsOf() {
+        return [state.granting];
       }
     })(),
   );
@@ -87,6 +94,19 @@ describe('VisibleHashes', () => {
     state.connections = [active('mine', 1)];
     state.hashes = ['h1', 'h2'];
     expect(await of()).toEqual(new Set(['h1', 'h2']));
+    expect(asked()).toBe(2);
+  });
+
+  it('asks again once a connection her grant reads through is rejected', async () => {
+    const { of, asked, state } = setUp();
+    state.standing = { kind: 'reader', courses: ['os'] };
+    state.connections = [];
+    await of();
+    expect(await of()).toEqual(new Set(['h1']));
+    expect(asked()).toBe(1);
+    state.granting = { ...state.granting, status: 'rejected' };
+    state.hashes = [];
+    expect(await of()).toEqual(new Set());
     expect(asked()).toBe(2);
   });
 

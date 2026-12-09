@@ -39,6 +39,7 @@ import { PrismaPortalFileRepository } from './infrastructure/prisma-portal-file.
 import { PrismaViewRepository } from './infrastructure/prisma-view.repository.js';
 import {
   CourseRootsHandler,
+  GrantSourcesHandler,
   SetsInUseHandler,
   VisibleHashesHandler,
 } from './infrastructure/read/access.read.js';
@@ -127,6 +128,7 @@ import {
     ListSharedPortalCoursesHandler,
     SetsInUseHandler,
     CourseRootsHandler,
+    GrantSourcesHandler,
     VisibleHashesHandler,
   ],
 })
