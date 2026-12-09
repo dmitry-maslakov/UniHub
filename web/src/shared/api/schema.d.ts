@@ -36,7 +36,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/portal-courses/{portal}/{externalId}/course": {
+    "/api/course-links": {
         parameters: {
             query?: never;
             header?: never;
@@ -63,6 +63,70 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GroupsController_list"];
+        put?: never;
+        post: operations["GroupsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/groups/{groupId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["GroupsController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["GroupsController_update"];
+        trace?: never;
+    };
+    "/api/admin/groups/{groupId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GroupsController_members"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/groups/{groupId}/members/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["GroupsController_add"];
+        post?: never;
+        delete: operations["GroupsController_removeMember"];
         options?: never;
         head?: never;
         patch?: never;
@@ -340,7 +404,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/portal-courses": {
+    "/api/admin/top-items": {
         parameters: {
             query?: never;
             header?: never;
@@ -372,14 +436,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/me/portals": {
+    "/api/connectors": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["PortalAccountsController_list"];
+        get: operations["ConnectorsController_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -388,7 +452,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/me/portals/{portal}/token": {
+    "/api/me/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ConnectionsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/connections/configure": {
         parameters: {
             query?: never;
             header?: never;
@@ -396,31 +476,15 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put: operations["PortalAccountsController_setToken"];
-        post?: never;
-        delete: operations["PortalAccountsController_unlink"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/portals/{portal}/catalog": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["PortalCatalogController_catalog"];
         put?: never;
-        post?: never;
+        post: operations["ConnectionsController_configure"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/me/picks/{portal}/{externalId}": {
+    "/api/me/connections/{id}/configure": {
         parameters: {
             query?: never;
             header?: never;
@@ -428,31 +492,15 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put: operations["PicksController_pick"];
-        post?: never;
-        delete: operations["PicksController_unpick"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/me/requests/{portal}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["RequestsController_list"];
         put?: never;
-        post: operations["RequestsController_ask"];
+        post: operations["ConnectionsController_configureAgain"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/me/requests/{portal}/{externalId}": {
+    "/api/me/connections/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -462,7 +510,167 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete: operations["RequestsController_drop"];
+        delete: operations["ConnectionsController_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/connections/{id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ConnectionsController_sync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubscriptionsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/subscriptions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SubscriptionsController_subscribe"];
+        post?: never;
+        delete: operations["SubscriptionsController_unsubscribe"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminConnectionsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/connections/configure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminConnectionsController_configure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/connectors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminConnectorsController_list"];
+        put?: never;
+        post: operations["AdminConnectorsController_register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/connectors/{connector}/keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminConnectorsController_keysOf"];
+        put?: never;
+        post: operations["AdminConnectorsController_issue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/connectors/{connector}/keys/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["AdminConnectorsController_revoke"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/connections/{id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RunsController_ofConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminRunsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -487,40 +695,72 @@ export interface components {
             /** @description Google sign-in is set up */
             google: boolean;
         };
-        PortalCourseResponse: {
-            /** @example canvas */
-            portal: string;
-            /**
-             * @description the course's id on its portal
-             * @example 297
-             */
-            externalId: string;
+        GroupResponse: {
+            id: string;
+            slug: string;
             name: string;
-            /** @description the course on its portal */
+            /** @description a verified email on one of these domains, exactly, makes a user a member */
+            emailDomains: string[];
+        };
+        CreatedGroupResponse: {
+            id: string;
+        };
+        GroupMemberResponse: {
+            userId: string;
+            name: string;
+            email: string;
+            /**
+             * @description put there by an admin, or taken by the email rule
+             * @enum {string}
+             */
+            source: "manual" | "rule";
+        };
+        SourceCourseResponse: {
+            /**
+             * @description the space of its connector the hub keys it in
+             * @example canvas
+             */
+            space: string;
+            /**
+             * @description its key, as its connector gave it
+             * @example canvas.example.edu/course:297
+             */
+            key: string;
+            /** @example Operativni sistemi 2026 */
+            title: string;
+            /** @description the course at its source */
             url: string | null;
             /** @example 2026 */
             year: number | null;
             /**
-             * @description how you read it: account, through your own account of its portal; public, a public portal's course, as everyone does; link, through the hub's account, in a course an admin made
+             * @description the connector it comes from
+             * @example canvas
+             */
+            connector: string | null;
+            /**
+             * @description how you read it: own, through a connection of yours; subscribed, through a group's you subscribed to; group, through another of your groups'; other, through a course an admin granted you
              * @enum {string}
              */
-            via: "account" | "public" | "link";
+            via: "own" | "subscribed" | "group" | "other";
         };
         CourseResponse: {
-            /** @example os */
+            /**
+             * @description an admin's course's slug, or t~ and 16 letters for a source's course of its own
+             * @example os
+             */
             slug: string;
             /** @example Operativni sistemi */
             name: string;
             /**
-             * @description the portals its portal courses come from, each once
+             * @description the connectors its source courses come from, each once
              * @example [
              *       "canvas"
              *     ]
              */
             sources: string[];
-            /** @description by year, those that span years last; a pick you show with this course after them */
-            portalCourses: components["schemas"]["PortalCourseResponse"][];
-            /** @description not shown among your courses: you hid it, or it's a public portal's you didn't pick. Read as any other */
+            /** @description by year, those that span years last */
+            sourceCourses: components["schemas"]["SourceCourseResponse"][];
+            /** @description not shown among your courses: you hid it. Read as any other */
             hidden: boolean;
         };
         WaitingResponse: {
@@ -536,28 +776,45 @@ export interface components {
         };
         ItemResponse: {
             id: string;
-            /** @example canvas */
-            portal: string;
-            /** @example announcement */
-            kind: string;
-            title: string | null;
+            /** @description the item it is under, null right under its course */
+            parentId: string | null;
+            /**
+             * @description what it is, as its connector names it
+             * @example announcement
+             */
+            type: string;
+            title: string;
             url: string | null;
             /** Format: date-time */
             publishedAt: string | null;
-            /** @description the portal's own data, as the connector sent it; null while the post is locked for your account, or not open yet */
-            raw: {
+            /**
+             * Format: date-time
+             * @description when its source last changed it, as the source dates it
+             */
+            changedAt: string | null;
+            /** @description its source's own data, as the connector sent it */
+            meta: {
                 [key: string]: unknown;
             } | null;
+            /** @description structured facts of an item without bytes (an event's time, a message's sender) */
+            attrs: {
+                [key: string]: unknown;
+            } | null;
+            /** @description GET /api/items/{id}/text has its text */
+            hasText: boolean;
         };
         FileResponse: {
             id: string;
-            /** @example canvas */
-            portal: string;
-            /** @description the item (post) it came with */
-            itemId: string | null;
+            /** @description the item it is under (a post, a folder), null right under its course */
+            parentId: string | null;
+            /**
+             * @description what it is, as its connector names it
+             * @example file
+             */
+            type: string;
             /** @example l5.pdf */
             name: string;
-            /** @description folder in the portal, '' for the root */
+            /** @description the titles of the items between its course and it, '' for none */
             path: string;
             url: string | null;
             size: number | null;
@@ -565,14 +822,14 @@ export interface components {
             mime: string | null;
             /**
              * Format: date-time
-             * @description when the file last changed on its portal, as the portal dates it (Canvas: when its content was last replaced), never when the hub read it; null when the portal gives no date
+             * @description when the file last changed at its source, as the source dates it, never when the hub read it; null when the source gives no date
              */
             changedAt: string | null;
             /** @description the hub has the bytes */
             hasContent: boolean;
         };
         PostTextResponse: {
-            /** @description the post's text as the hub reads it, plain text: render it as text */
+            /** @description the item's text as its connector sent it, plain text: render it as text */
             text: string;
         };
         TextInfoResponse: {
@@ -584,13 +841,16 @@ export interface components {
         };
         FileDetailsResponse: {
             id: string;
-            /** @example canvas */
-            portal: string;
-            /** @description the item (post) it came with */
-            itemId: string | null;
+            /** @description the item it is under (a post, a folder), null right under its course */
+            parentId: string | null;
+            /**
+             * @description what it is, as its connector names it
+             * @example file
+             */
+            type: string;
             /** @example l5.pdf */
             name: string;
-            /** @description folder in the portal, '' for the root */
+            /** @description the titles of the items between its course and it, '' for none */
             path: string;
             url: string | null;
             size: number | null;
@@ -598,7 +858,7 @@ export interface components {
             mime: string | null;
             /**
              * Format: date-time
-             * @description when the file last changed on its portal, as the portal dates it (Canvas: when its content was last replaced), never when the hub read it; null when the portal gives no date
+             * @description when the file last changed at its source, as the source dates it, never when the hub read it; null when the source gives no date
              */
             changedAt: string | null;
             /** @description the hub has the bytes */
@@ -633,7 +893,7 @@ export interface components {
         };
         DownloadResponse: {
             /**
-             * @description GET it for the zip, within ten minutes
+             * @description GET it for the zip, within five minutes
              * @example /api/downloads/qWmZ0cPj3o8bX1x2l9aYtA
              */
             url: string;
@@ -655,30 +915,15 @@ export interface components {
         };
         HubLinkResponse: {
             /** @example canvas */
-            portal: string;
-            /**
-             * @description the name the portal is shown by, its id unless the hub names it
-             * @example Canvas
-             */
-            label: string;
-            /**
-             * @description how the portal is read: shared, by the hub account; token, by users' own accounts; public, by whoever picked the course; requests, by whoever asked for it
-             * @enum {string}
-             */
-            mode: "shared" | "token" | "public" | "requests";
-            /**
-             * @description the school's site the portal course is of, for a portal that is a site per school; null for a portal of one site
-             * @example https://canvas.example.edu
-             */
-            instance: string | null;
-            /** @description the course's id on its portal */
-            externalId: string;
+            space: string;
+            /** @example canvas.example.edu/course:1388 */
+            key: string;
             /** @example 2026 */
             year: number | null;
-            /** @description whether unlinking reaches this link: it is of the site the portal's settings read now */
-            unlinkable: boolean;
-            /** @description the portal course's name as the hub account sees it; null for a portal read with users' own accounts (what those hold is theirs), or when the hub account sees none */
-            name: string | null;
+            /** @description its title as a group's connection reads it; null when none does (what users' own connections hold is theirs), or no connector reported it yet */
+            title: string | null;
+            /** @example canvas */
+            connectorId: string | null;
         };
         HubCourseResponse: {
             id: string;
@@ -688,7 +933,7 @@ export interface components {
             name: string;
             /** @description how many users are granted the course */
             readers: number;
-            /** @description the portal courses linked to it, by year */
+            /** @description the source courses linked to it, by year */
             links: components["schemas"]["HubLinkResponse"][];
         };
         CourseReaderResponse: {
@@ -705,24 +950,22 @@ export interface components {
             /** @example Operativni sistemi */
             name: string;
         };
-        LinkablePortalCourseResponse: {
-            /** @example canvas */
-            portal: string;
-            /** @example Canvas */
-            label: string;
-            /** @enum {string} */
-            mode: "shared" | "public";
-            /** @description the course's id on its portal */
-            externalId: string;
-            name: string;
+        LinkableTopItemResponse: {
+            /** @example pmwiki */
+            space: string;
+            /** @example wiki.example.edu/os */
+            key: string;
+            title: string;
+            /** @example pmwiki */
+            connectorId: string | null;
             /** @description the course it is linked to now, if any */
             course: components["schemas"]["CourseRefResponse"] | null;
         };
         LinkableResponse: {
-            /** @description how many portal courses match, on every page */
+            /** @description how many match, on every page */
             total: number;
-            /** @description by name */
-            portalCourses: components["schemas"]["LinkablePortalCourseResponse"][];
+            /** @description by title */
+            topItems: components["schemas"]["LinkableTopItemResponse"][];
         };
         SnippetResponse: {
             /** @description up to 400 characters of the page as indexed: plain text, whatever HTML the file had included, so render it as text */
@@ -754,28 +997,30 @@ export interface components {
              * @enum {string}
              */
             type: "file" | "member";
-            fileId: string;
-            /** @example l5.pdf */
-            name: string;
-            /** @description folder in the portal, '' for the root */
-            path: string;
+            /** @description the file, as your links show it */
+            itemId: string;
             /**
-             * @description the path in the file of the member found (GET /api/files/{fileId}/members), null for the file itself
+             * @description its name as you see it
+             * @example l5.pdf
+             */
+            name: string;
+            /**
+             * @description the path in the file of the member found, null for the file itself
              * @example lab1/src/main.c
              */
             member: string | null;
             /**
-             * @description the course's slug
+             * @description the course's slug; null for a file under no course
              * @example os
              */
-            course: string;
+            course: string | null;
             /** @example Operativni sistemi */
-            courseName: string;
+            courseName: string | null;
             /** @description its best pages first, at most 3; none when only its name matched */
             pages: components["schemas"]["SearchPageResponse"][];
             /** @description its name (a member's path) where the words matched, null when only its text did */
             matchedName: components["schemas"]["SnippetResponse"] | null;
-            /** @description other files of your courses with the same content */
+            /** @description other files you read with the same content */
             sameContentIn: string[];
         };
         PostResultResponse: {
@@ -784,102 +1029,183 @@ export interface components {
              * @enum {string}
              */
             type: "post";
-            /** @description GET /api/items/{itemId} */
+            /** @description the item, as your links show it */
             itemId: string;
-            /** @example announcement */
+            /**
+             * @description its type, as its source says
+             * @example announcement
+             */
             kind: string;
-            title: string | null;
+            title: string;
             url: string | null;
             /** Format: date-time */
             publishedAt: string | null;
             /**
-             * @description the course's slug
+             * @description the course's slug; null for an item under no course
              * @example os
              */
-            course: string;
+            course: string | null;
             /** @example Operativni sistemi */
-            courseName: string;
-            /** @description its best fragment, of its title and what the portal gave as plain text */
+            courseName: string | null;
+            /** @description its best fragment, of its text as plain text */
             snippet: components["schemas"]["SnippetResponse"];
         };
         SearchResponse: {
             /** @description best first, a file, a member or a post each (`type`) */
             results: (components["schemas"]["FileResultResponse"] | components["schemas"]["PostResultResponse"])[];
         };
-        PortalResponse: {
-            /** @example canvas */
-            portal: string;
-            /**
-             * @description the name it is shown by, its id unless the hub names it
-             * @example Canvas
-             */
+        OptionResponse: {
+            value: string;
             label: string;
+        };
+        FieldResponse: {
+            /** @description the key its answer goes by */
+            key: string;
+            label: string;
+            description: string | null;
+            /** @enum {string} */
+            type: "text" | "url" | "number" | "boolean" | "select";
+            /** @description asked for and never shown again: a password field */
+            secret: boolean;
+            required: boolean;
+            /** @description a select's options */
+            options: components["schemas"]["OptionResponse"][];
+        };
+        KindResponse: {
+            id: string;
+            title: string;
+            description: string | null;
+            /** @description the first step's */
+            fields: components["schemas"]["FieldResponse"][];
+            /** @description many connections of it per owner, or one */
+            multiple: boolean;
+            /** @description more steps follow the first */
+            stepped: boolean;
+        };
+        ConnectorResponse: {
+            /** @example canvas */
+            id: string;
+            title: string;
+            description: string | null;
+            /** @description someone else's code, yours: its items are its own */
+            personal: boolean;
+            kinds: components["schemas"]["KindResponse"][];
+        };
+        OwnerResponse: {
+            /** @enum {string} */
+            type: "user" | "group";
+            id: string;
+        };
+        ConnectionResponse: {
+            id: string;
+            /** @example canvas */
+            connector: string;
+            kind: string;
+            label: string;
+            owner: components["schemas"]["OwnerResponse"];
+            /** @description what the connector settled, none of it secret */
+            settings: {
+                [key: string]: unknown;
+            };
             /**
-             * @description how it is read: shared, by the one account the hub reads with; token, by your own; public, a catalog everyone reads, of which you pick the courses to show among yours; requests, the courses you ask for by their address, which you alone read
+             * @description rejected: the source refused its credential, configure it again
              * @enum {string}
              */
-            mode: "shared" | "token" | "public" | "requests";
-            /** @description you have an account of it linked; never of a public one */
-            linked: boolean;
-            /**
-             * @description the address of the school's site your account is of, on a portal that is a site per school; null when not linked, or for a portal of one site
-             * @example https://canvas.example.edu
-             */
-            instance: string | null;
-            /**
-             * @description null when not linked
-             * @enum {string|null}
-             */
-            status: "linked" | "expired" | "revoked" | null;
+            status: "active" | "rejected" | "disabled";
             /**
              * Format: date-time
-             * @description when the token stops working, if the portal says
+             * @description when the source said its credential stops working
              */
             expiresAt: string | null;
-            /** @description how many courses of a public portal's catalog you picked; null for any other portal */
-            picked: number | null;
-            /** @description your own account of it was just linked and is being read for the first time: true until the course list that first read finds shows (its posts and files follow, course by course); false when not linked, expired or revoked. No counts or times, which could tell how long a read took */
-            firstSync: boolean;
+            /** Format: date-time */
+            createdAt: string;
         };
-        CatalogCourseResponse: {
-            /** @description the course's id on its portal */
-            externalId: string;
-            name: string;
-            /** @description the course on its portal */
+        FormResponse: {
+            /** @description the step to name when answering it */
+            step: string;
+            title: string;
+            /** @description what to say above the fields, plain text */
+            text: string | null;
+            fields: components["schemas"]["FieldResponse"][];
+        };
+        ConfigureResponse: {
+            /** @description the next step to answer; null once settled */
+            form: components["schemas"]["FormResponse"] | null;
+            /** @description the connection settled; null while steps remain */
+            connection: components["schemas"]["ConnectionResponse"] | null;
+        };
+        GroupConnectionResponse: {
+            id: string;
+            /** @example canvas */
+            connector: string;
+            kind: string;
+            label: string;
+            /** @enum {string} */
+            status: "active" | "rejected" | "disabled";
+            /** @description a search covers it by default */
+            subscribed: boolean;
+        };
+        AdminConnectorResponse: {
+            id: string;
+            /** @enum {string} */
+            transport: "builtin" | "grpc" | "http";
+            /** @enum {string} */
+            trust: "trusted" | "personal";
             url: string | null;
-            /** @description you picked it: it shows among your courses */
-            picked: boolean;
-            /** @description the hub first saw it within 14 days */
-            isNew: boolean;
-            /** @description the slug of your course you show it with, one you read through your own account; null when it's a course of its own, in a course an admin linked it to, or not picked */
-            into: string | null;
-            /** @description the slug of a course of yours to show it with: the one you read through your own account that shares the most files with it, at least 2, of those you see; null when none does, an admin linked it to a course, or not picked */
-            suggestedInto: string | null;
+            /** @description it described or announced itself: it makes connections */
+            described: boolean;
+            /** @description the kinds an admin connects for a group */
+            groupKinds: components["schemas"]["KindResponse"][];
         };
-        CatalogResponse: {
-            /** @description how many courses match, on every page */
-            total: number;
-            /** @description by name */
-            courses: components["schemas"]["CatalogCourseResponse"][];
+        ConnectorKeyResponse: {
+            id: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            revokedAt: string | null;
         };
-        RequestResponse: {
+        IssuedKeyResponse: {
+            id: string;
+            /** @description the key, shown this once: the hub keeps only its hash */
+            key: string;
+        };
+        RunResponse: {
+            id: string;
+            connectionId: string;
+            /** @enum {string} */
+            trigger: "schedule" | "manual" | "connector" | "configure";
+            /** @enum {string} */
+            status: "queued" | "running" | "succeeded" | "partial" | "failed" | "cancelled";
+            /** @description how many times it was taken */
+            attempt: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            startedAt: string | null;
+            /** Format: date-time */
+            finishedAt: string | null;
+            /** @description things the run sent */
+            upserts: number;
+            /** @description contents the run uploaded */
+            blobs: number;
+            /** @description the bytes of those */
+            bytes: number;
+            /** @description the connector's estimate of things to send */
+            expected: number | null;
             /**
-             * @description the course's id as the portal has it; the one to drop it by, URL-encoded
-             * @example https://github.com/ftn/os-labs
+             * @description what the source said, last: auth means connect it again (configure)
+             * @enum {string|null}
              */
-            externalId: string;
-            /**
-             * @description what it goes by till it is read
-             * @example ftn/os-labs
-             */
-            name: string;
-            /** @example https://github.com/ftn/os-labs */
-            url: string;
+            failCode: "auth" | "not_found" | "forbidden" | "rate_limited" | "down" | null;
+            /** @description the key it was said of; none for the whole connection */
+            failScope: string | null;
+            /** @description plain text */
+            failMessage: string | null;
             /**
              * Format: date-time
-             * @description when you asked for it
+             * @description the next run starts no sooner
              */
-            createdAt: string;
+            retryAfter: string | null;
         };
     };
     responses: never;
@@ -926,7 +1252,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description your courses, those you hide too (`hidden`). You read every public portal's course as well, by its slug and by search: one is here once you pick it */
+            /** @description the courses you read, those you hide too (`hidden`): your connections' sources' courses, your groups', and those granted you */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -982,15 +1308,14 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                portal: string;
-                externalId: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
                 "application/json": {
+                    space: string;
+                    key: string;
                     course: string;
                     /** @default null */
                     year?: number | null;
@@ -998,7 +1323,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description linked, whether the hub has the portal course yet or not; one linked elsewhere moves here */
+            /** @description linked, whether a connector has reported the top item yet or not; one linked elsewhere moves here */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -1023,12 +1348,12 @@ export interface operations {
     };
     CoursesAdminController_unlink: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                portal: string;
-                externalId: string;
+            query: {
+                space: string;
+                key: string;
             };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -1068,6 +1393,259 @@ export interface operations {
             };
         };
     };
+    GroupsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupResponse"][];
+                };
+            };
+            /** @description for admins only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GroupsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    slug: string;
+                    name: string;
+                    /** @default [] */
+                    emailDomains?: string[];
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedGroupResponse"];
+                };
+            };
+            /** @description for admins only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description GROUP_SLUG_TAKEN */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GroupsController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the group and its members are gone */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description for admins only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description no such group */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GroupsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    emailDomains?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description the name and the domains are replaced; a member the rule takes or no longer takes counts from the next request */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description for admins only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description no such group */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GroupsController_members: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                groupId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description a page by email: manual members and those the rule takes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupMemberResponse"][];
+                };
+            };
+            /** @description for admins only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description no such group */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GroupsController_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: string;
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the user is in the group from now */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description for admins only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description no such group or user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GroupsController_removeMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: string;
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the user is out of the group from now, unless the rule takes them */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description for admins only */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description no such group or user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     CoursesController_course: {
         parameters: {
             query?: never;
@@ -1079,7 +1657,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description one course you read, yours or not: a public portal's you didn't pick too */
+            /** @description one course you read, hidden or not */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1107,7 +1685,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description hidden: left out of your courses, and read as before by every route, search and MCP */
+            /** @description hidden: marked `hidden` among your courses, and read as before by every route, search and MCP */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -1120,7 +1698,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description 30 a minute, with the picks */
+            /** @description 30 a minute */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1140,7 +1718,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description shown among your courses: one you hid, or a public portal's you didn't pick, which picks it */
+            /** @description shown among your courses again */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -1153,7 +1731,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description 30 a minute, with the picks */
+            /** @description 30 a minute */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -1204,7 +1782,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description newest first */
+            /** @description the items of the course without bytes (posts, pages, folders, events), newest first */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1226,7 +1804,7 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
-                /** @description only the files attached to this post, by its id */
+                /** @description only the files right under this item (a post, a folder), by its id */
                 item?: string;
             };
             header?: never;
@@ -1237,7 +1815,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description by folder and name; with `item`, only the files attached to that post */
+            /** @description by path and name; with `item`, only the files right under that item (a post, a folder) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1265,7 +1843,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description a post of one of your courses, as search finds it */
+            /** @description an item of one of your courses, as search finds it */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1293,7 +1871,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description the post's text as the hub reads it: every string the portal sent but links and dates, HTML read as plain text */
+            /** @description the text its connector sent with the item; none (404) for one without */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1496,7 +2074,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description the zip is ready to fetch from `url` for ten minutes, as often as needed */
+            /** @description the zip is ready to fetch from `url` for five minutes, as often as needed */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -1685,7 +2263,7 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
-                /** @description words in a portal course's name, in any case, with or without diacritics */
+                /** @description words in a top item's title, in any case, with or without diacritics */
                 q?: string;
             };
             header?: never;
@@ -1694,7 +2272,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description a page of the courses of the shared and public portals whose names have the words, by name: those a course can link (never a portal read with users' own accounts) */
+            /** @description a page of the sources' courses of groups' connections whose titles have the words, by title: those a course can link (never what users' own connections hold) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1757,7 +2335,7 @@ export interface operations {
             };
         };
     };
-    PortalAccountsController_list: {
+    ConnectorsController_list: {
         parameters: {
             query?: never;
             header?: never;
@@ -1766,45 +2344,73 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description the portals you may link an account of, and yours */
+            /** @description the connectors you may connect, each with the kinds of connection you may make and their first fields */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PortalResponse"][];
+                    "application/json": components["schemas"]["ConnectorResponse"][];
                 };
             };
         };
     };
-    PortalAccountsController_setToken: {
+    ConnectionsController_list: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                portal: string;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionResponse"][];
+                };
             };
+        };
+    };
+    ConnectionsController_configure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description a token of your own the portal gave you; never read back */
-                    token: string;
-                    /** @description your school's address on a portal that is a site per school (Canvas), https://canvas.example.edu; none for any other */
-                    url?: string;
+                    /** @description the step answered, as its form named it; none for the first */
+                    step?: string;
+                    /**
+                     * @description the answers to the form's fields by their keys, the earlier steps' too; secret ones are never read back
+                     * @default {}
+                     */
+                    answers?: {
+                        [key: string]: string | number | boolean | (null);
+                    };
+                    /** @description the connector, as GET /connectors names it */
+                    connector: string;
+                    /** @description one of the connector's kinds */
+                    kind: string;
                 };
             };
         };
         responses: {
-            /** @description linked; a token of the same portal user of the same school's site keeps the account, any other makes a new one */
-            204: {
+            /** @description the next step of the form, to answer with all the answers so far; or the connection, made (or, for the same account of the source, configured again) */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ConfigureResponse"];
+                };
             };
-            /** @description not a token, or the school's address missing on a portal that is a site per school (Canvas; code URL_NEEDED), not an https one, or given for any other portal (URL_NOT_TAKEN) */
+            /** @description not answers the hub takes; or the connector settled what the hub cannot keep */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -1818,14 +2424,21 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description the portal links no account of yours by token */
+            /** @description no such connector or kind (code NO_SUCH_CONNECTOR, NO_SUCH_KIND) */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description the portal didn't take the token (code TOKEN_REFUSED), or its site takes no pasted tokens, as a Canvas Instructure hosts (TOKENS_NOT_ALLOWED) */
+            /** @description the kind makes one connection per owner and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1839,7 +2452,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description the portal could not be asked, or no such portal answers at the address, within 30 s (code PORTAL_UNREACHABLE); try again later */
+            /** @description the connector could not be asked (code CONNECTOR_UNAVAILABLE); try again later */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -1848,208 +2461,69 @@ export interface operations {
             };
         };
     };
-    PortalAccountsController_unlink: {
+    ConnectionsController_configureAgain: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                portal: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description no account of yours of the portal now, nor its token */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    PortalCatalogController_catalog: {
-        parameters: {
-            query?: {
-                offset?: number;
-                limit?: number;
-                /** @description words in a course's name, in any case, with or without diacritics */
-                q?: string;
-            };
-            header?: never;
-            path: {
-                portal: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description a page of its courses whose names have the words, by name */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CatalogResponse"];
-                };
-            };
-            /** @description the portal is no public one */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    PicksController_pick: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                portal: string;
-                externalId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    /** @description the slug of your course to show it with, one you read through your own account; null to show it on its own; left out, it stays as it was */
-                    into?: string | null;
-                };
-            };
-        };
-        responses: {
-            /** @description picked, with no body or {}: it shows among your courses from now on, with the course `into` names if it does */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description the portal is no public one, or has no such course */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description NOT_YOUR_COURSE: `into` is no course you read through your own account */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description 30 a minute */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    PicksController_unpick: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                portal: string;
-                externalId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description not picked by you now, whether it was or wasn't */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description 30 a minute */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    RequestsController_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                portal: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description the courses you asked for, the first first */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RequestResponse"][];
-                };
-            };
-            /** @description the portal takes no requests, or none of yours */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    RequestsController_ask: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                portal: string;
+                id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description the course's address, e.g. a public repository's https://github.com/owner/name */
-                    address: string;
+                    /** @description the step answered, as its form named it; none for the first */
+                    step?: string;
+                    /**
+                     * @description the answers to the form's fields by their keys, the earlier steps' too; secret ones are never read back
+                     * @default {}
+                     */
+                    answers?: {
+                        [key: string]: string | number | boolean | (null);
+                    };
                 };
             };
         };
         responses: {
-            /** @description asked for: read for you from now on, the first time within minutes; asked for again, it stays as it was */
-            201: {
+            /** @description the next step of the form; or the connection, configured again, active again. Another account of the source makes a new connection in this one's place */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RequestResponse"];
+                    "application/json": components["schemas"]["ConfigureResponse"];
                 };
             };
-            /** @description the portal takes no requests, or none of yours */
+            /** @description not answers the hub takes; or the connector settled what the hub cannot keep */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description sign in again: this needs a session signed in within a day */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description no connection of yours of that id */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description you asked for as many as one may (code TOO_MANY_REQUESTS) */
+            /** @description the kind makes one connection per owner and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED) */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description the portal doesn't take the address (code ADDRESS_REFUSED, its message says why) */
+            /** @description the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2063,29 +2537,223 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description the connector could not be asked (code CONNECTOR_UNAVAILABLE); try again later */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
-    RequestsController_drop: {
+    ConnectionsController_remove: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                portal: string;
-                externalId: string;
+                id: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description not yours now, whether you'd asked for it or not: it goes from what you read */
+            /** @description gone, with its secrets and all that was read through it */
             204: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description the portal takes no requests, or none of yours */
+            /** @description no connection of yours of that id */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ConnectionsController_sync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description a run of it is asked for */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description no connection of yours of that id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubscriptionsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description your groups' connections, and which you subscribed to */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupConnectionResponse"][];
+                };
+            };
+        };
+    };
+    SubscriptionsController_subscribe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description subscribed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description no connection of one of your groups' of that id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubscriptionsController_unsubscribe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description not subscribed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminConnectionsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionResponse"][];
+                };
+            };
+        };
+    };
+    AdminConnectionsController_configure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description the step answered, as its form named it; none for the first */
+                    step?: string;
+                    /**
+                     * @description the answers to the form's fields by their keys, the earlier steps' too; secret ones are never read back
+                     * @default {}
+                     */
+                    answers?: {
+                        [key: string]: string | number | boolean | (null);
+                    };
+                    /** @description the connector, as GET /connectors names it */
+                    connector: string;
+                    /** @description one of the connector's kinds */
+                    kind: string;
+                    /** @description the group it is for */
+                    group: string;
+                };
+            };
+        };
+        responses: {
+            /** @description the next step of the form; or the group's connection, made (or, for the same account of the source, configured again) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigureResponse"];
+                };
+            };
+            /** @description not answers the hub takes; or the connector settled what the hub cannot keep */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description sign in again: this needs a session signed in within a day */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description no such group, connector or kind (code NO_SUCH_GROUP, NO_SUCH_CONNECTOR, NO_SUCH_KIND) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the kind makes one connection per owner and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2097,6 +2765,211 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description the connector could not be asked (code CONNECTOR_UNAVAILABLE); try again later */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminConnectorsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminConnectorResponse"][];
+                };
+            };
+        };
+    };
+    AdminConnectorsController_register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description the connector's name, the one it describes itself by */
+                    id: string;
+                    /** @enum {string} */
+                    transport: "grpc" | "http";
+                    /**
+                     * Format: uri
+                     * @description where the hub calls it; none for a connector that only pulls
+                     * @default null
+                     */
+                    url?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description registered, trusted; it makes connections once it describes or announces itself */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description a connector of that name is there (code CONNECTOR_EXISTS) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminConnectorsController_keysOf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connector: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorKeyResponse"][];
+                };
+            };
+            /** @description no such connector */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminConnectorsController_issue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connector: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuedKeyResponse"];
+                };
+            };
+            /** @description no external connector of that name: a built-in one has none */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminConnectorsController_revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connector: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description revoked: it opens nothing any more */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description no such key not revoked yet */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RunsController_ofConnection: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunResponse"][];
+                };
+            };
+            /** @description no connection you read through */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminRunsController_list: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                status?: "queued" | "running" | "succeeded" | "partial" | "failed" | "cancelled";
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunResponse"][];
+                };
             };
         };
     };
