@@ -1,0 +1,36 @@
+// What a connector implements, and the hub calls (connectors-v3.md, section 8)
+
+syntax = "proto3";
+
+package unihub.connector.v2;
+
+import "google/protobuf/empty.proto";
+import "unihub/connector/v2/types.proto";
+
+service Connector {
+  rpc Describe(google.protobuf.Empty) returns (Manifest);
+  // The next step of a connection's form, or its settings when done
+  rpc Configure(ConfigureRequest) returns (ConfigureResponse);
+  // Starts a run the hub assigned, for a connector with DELIVERY_PUSH. It
+  // answers once the run is taken; the run then talks to the Hub with the
+  // grant's token
+  rpc Sync(RunGrant) returns (google.protobuf.Empty);
+}
+
+message ConfigureRequest {
+  string kind = 1;
+  // empty for the first
+  string step = 2;
+  // json text of the answers to the fields, the earlier steps' too
+  string answers_json = 3;
+  OwnerKind owner_kind = 4;
+}
+
+message ConfigureResponse {
+  oneof next {
+    Form form = 1;
+    ConfigureDone done = 2;
+  }
+  // a refusal for the person to read, as plain text
+  optional string user_error = 3;
+}
