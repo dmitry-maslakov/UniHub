@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common';
 import { DiscoveryModule } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { roleConfig } from '../platform/role/role.config.js';
-import { ConfiguredInstanceHandler } from './application/configured-instance.handler.js';
 import {
   ExternalPortals,
   NoExternalPortals,
@@ -27,7 +26,6 @@ import { pluginsConfig } from './plugins.config.js';
     PluginCatalog,
     { provide: ExternalPortals, useClass: NoExternalPortals },
     { provide: PluginDiscovery, useClass: NestPluginDiscovery },
-    ConfiguredInstanceHandler,
   ],
   exports: [PluginCatalog],
 })
