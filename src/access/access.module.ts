@@ -33,6 +33,7 @@ import { McpRequestMiddleware } from './infrastructure/mcp/mcp-request.middlewar
 import { SharpPdfiumRenderer } from './infrastructure/view/sharp-pdfium-renderer.js';
 import { RedisDownloadRequests } from './infrastructure/redis-download-requests.js';
 import { throttlerOptions } from './infrastructure/throttle.js';
+import { AccessScopeModule } from './scope.module.js';
 import { AccessSearchModule } from './search.module.js';
 
 // How users read the hub, the REST API and MCP, and how admins say who reads
@@ -53,6 +54,8 @@ import { AccessSearchModule } from './search.module.js';
     // takes the hub's trusted origins
     IdentityModule,
     StorageModule,
+    // who reads what, for every read
+    AccessScopeModule,
     // the search route and tool, with processing's index
     whenSearchOn(AccessSearchModule),
   ],
