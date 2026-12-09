@@ -112,33 +112,42 @@ describe('languages', () => {
     ).toBeVisible();
   });
 
-  it('puts the Sources page into Serbian, the hub’s portal names kept', async () => {
+  it('puts the Connections page into Serbian, the connector’s own words kept', async () => {
     signedIn();
     await i18n.changeLanguage('sr-Latn');
     server.use(
-      http.get(api('/me/portals'), () =>
+      http.get(api('/me/connections'), () => HttpResponse.json([])),
+      http.get(api('/connectors'), () =>
         HttpResponse.json([
           {
-            portal: 'canvas',
-            label: 'Canvas',
-            mode: 'token',
-            linked: false,
-            instance: null,
-            status: null,
-            expiresAt: null,
-            picked: null,
+            id: 'canvas',
+            title: 'Canvas',
+            description: null,
+            personal: false,
+            kinds: [
+              {
+                id: 'account',
+                title: 'Canvas nalog',
+                description: null,
+                multiple: false,
+                stepped: false,
+                fields: [],
+              },
+            ],
           },
         ]),
       ),
     );
-    renderApp('/sources');
+    renderApp('/connections');
 
     expect(
-      await screen.findByRole('heading', { name: 'Izvori', level: 1 }),
+      await screen.findByRole('heading', { name: 'Veze', level: 1 }),
     ).toBeVisible();
     expect(
-      await screen.findByRole('button', { name: 'Poveži Canvas' }),
+      await screen.findByRole('button', {
+        name: 'Poveži Canvas nalog izvora Canvas',
+      }),
     ).toBeVisible();
-    expect(screen.getByText('Nije povezano.')).toBeVisible();
+    expect(screen.getByText('Još nema veza')).toBeVisible();
   });
 });

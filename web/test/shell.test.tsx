@@ -59,7 +59,7 @@ describe('the shell', () => {
     expect(router.state.location.pathname).toBe('/connect');
   });
 
-  it('has My courses, Search, Sources and Connect AI in the navigation, and nothing of the account', async () => {
+  it('has My courses, Search, Connections, Subscriptions and Connect AI in the navigation, and nothing of the account', async () => {
     hub();
     renderApp('/');
 
@@ -68,7 +68,13 @@ describe('the shell', () => {
       within(nav)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['My courses', 'Search', 'Sources', 'Connect AI']);
+    ).toEqual([
+      'My courses',
+      'Search',
+      'Connections',
+      'Subscriptions',
+      'Connect AI',
+    ]);
     expect(
       screen.queryByRole('button', { name: /Switch to (light|dark) mode/ }),
     ).toBeNull();
