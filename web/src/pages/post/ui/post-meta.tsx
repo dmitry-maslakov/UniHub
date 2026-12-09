@@ -1,6 +1,5 @@
 import { Fragment } from 'react';
 import { useCourseName, useKindLabel } from '@/entities/course';
-import { usePortalLabel } from '@/entities/source';
 import type { Schemas } from '@/shared/api';
 import { useFormat } from '@/shared/i18n';
 import { AnchorLink } from '@/shared/ui';
@@ -16,15 +15,13 @@ export function PostMeta({
 }) {
   const courseName = useCourseName(slug);
   const kind = useKindLabel();
-  const portal = usePortalLabel();
   const { dateTime } = useFormat();
   const parts = [
     <AnchorLink key="course" to="/courses/$slug" params={{ slug }} inherit>
       {courseName}
     </AnchorLink>,
-    kind(item.kind),
+    kind(item.type),
     dateTime(item.publishedAt),
-    portal(item.portal),
   ].filter(Boolean);
   return parts.map((part, i) => (
     <Fragment key={i}>

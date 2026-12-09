@@ -18,7 +18,7 @@ const PAGE = 50;
 
 // A course's posts, newest first, fifty at a time, each opening its page
 export function PostsList({ slug }: { slug: string }) {
-  const { t } = useTranslation(['courses', 'common']);
+  const { t } = useTranslation('courses');
   const { date } = useFormat();
   const kind = useKindLabel();
   const items = api.useInfiniteQuery(
@@ -54,12 +54,8 @@ export function PostsList({ slug }: { slug: string }) {
                   params={{ slug, itemId: item.id }}
                 >
                   <RowText
-                    title={item.title ?? kind(item.kind)}
-                    meta={[
-                      kind(item.kind),
-                      date(item.publishedAt),
-                      item.raw === null && t('common:state.notAvailableYet'),
-                    ]}
+                    title={item.title || kind(item.type)}
+                    meta={[kind(item.type), date(item.publishedAt)]}
                   />
                 </RowLink>
               </Row>

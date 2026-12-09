@@ -1,7 +1,8 @@
-import { Stack, Text } from '@mantine/core';
+import { Stack, Switch, Text } from '@mantine/core';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { SourceBadge } from '@/entities/source';
+import { SourceBadge } from '@/entities/course';
+import { RunStatus } from '@/widgets/run-status';
 import { HideCourseButton } from '@/features/hide-course';
 import type { Schemas } from '@/shared/api';
 import {
@@ -17,26 +18,9 @@ import {
   RowText,
   Section,
 } from '@/shared/ui';
-import { SourceCards } from '@/widgets/sources';
+import { extraCount, hiddenOf, shownOf, yearsOf } from '../lib/course-scope';
 import { useMyCourses } from '../model/use-my-courses';
-import { FirstSyncState } from './first-sync-state';
-
-const byName = new Intl.Collator('und', { numeric: true });
-
-type Course = Schemas['CourseResponse'];
-const sorted = (courses: Course[]) =>
-  courses.toSorted((a, b) => byName.compare(a.name, b.name));
-// the courses in the list, and the ones the user hides, each by name
-const shownOf = (courses: Course[]) =>
-  sorted(courses.filter(({ hidden }) => !hidden));
-const hiddenOf = (courses: Course[]) =>
-  sorted(courses.filter(({ hidden }) => hidden));
-
-// the years a course's portal courses are for, oldest first
-const yearsOf = (portalCourses: { year: number | null }[]) =>
-  [...new Set(portalCourses.flatMap(({ year }) => year ?? []))]
-    .sort((a, b) => a - b)
-    .join(' · ');
+import { FirstRunState } from './first-run-state';
 
 // one course of a list: a link to it, and the button that hides it or
 // shows it again; none for a course with nothing in it yet, which has
@@ -48,16 +32,16 @@ function CourseRow({ course }: { course: Schemas['CourseResponse'] }) {
       <RowLink to="/courses/$slug" params={{ slug: course.slug }}>
         <RowText
           title={course.name}
-          badges={course.sources.map((portal) => (
-            <SourceBadge key={portal} portal={portal} />
+          badges={course.sources.map((connector) => (
+            <SourceBadge key={connector} connector={connector} />
           ))}
           meta={[
-            yearsOf(course.portalCourses) || null,
+            yearsOf(course.sourceCourses) || null,
             !course.sources.length && t('list.noSource'),
           ]}
         />
       </RowLink>
-      {course.portalCourses.length > 0 && (
+      {course.sourceCourses.length > 0 && (
         <RowAction>
           <HideCourseButton
             slug={course.slug}
@@ -71,22 +55,18 @@ function CourseRow({ course }: { course: Schemas['CourseResponse'] }) {
 }
 
 // The courses the user reads, one list by name whatever they come from,
-// each with its sources; the ones they hide in a list of their own under
-// it, to show again. A first visit with none shows where to add some,
-// and keeps showing it as the first ones come in; with none while an
-// account just linked is read for the first time, that it is, in their
-// place; with some, a note above them. The sources stay while it is, so
-// the focus of the form that linked it stays.
+// each with its sources: their own (their connections', the groups' they
+// subscribed to, those an admin gave them), or with the switch everything
+// they may read; the ones they hide in a list of their own under it, to
+// show again. With none while a connection is read for the first time, that
+// it is, in their place; with some, a note above them.
 export function MyCoursesPage() {
   const { t } = useTranslation('courses');
-  const { courses, syncing, portalsPending } = useMyCourses();
-  // no course yet, and the sources not answered: not known what is empty
-  const undecided = portalsPending && courses.data?.length === 0;
-  // whether the first answer of this visit had none: React's way to keep
-  // what an earlier render found
-  const [firstVisit, setFirstVisit] = useState<boolean>();
-  if (courses.data && !portalsPending && firstVisit === undefined)
-    setFirstVisit(courses.data.length === 0);
+  const { courses, syncing, attention, connectionsPending } = useMyCourses();
+  const [everything, setEverything] = useState(false);
+  // no course yet, and the connections not answered: not known what is empty
+  const undecided = connectionsPending && courses.data?.length === 0;
+  const extra = extraCount(courses.data ?? []);
 
   return (
     <>
@@ -100,6 +80,14 @@ export function MyCoursesPage() {
         {t('list.title')}
       </PageTitle>
       <Stack gap="xxl">
+        {(extra > 0 || everything) && (
+          <Switch
+            checked={everything}
+            onChange={(event) => setEverything(event.currentTarget.checked)}
+            label={t('list.everything.label')}
+            description={t('list.everything.description', { count: extra })}
+          />
+        )}
         <QueryState
           query={courses}
           loading={<ListSkeleton rows={4} label={t('list.loading')} />}
@@ -108,8 +96,8 @@ export function MyCoursesPage() {
             undecided ? (
               <ListSkeleton rows={4} label={t('list.loading')} />
             ) : syncing ? (
-              <FirstSyncState label={syncing.label} />
-            ) : firstVisit ? null : (
+              <FirstRunState label={syncing.label} />
+            ) : (
               <EmptyState
                 title={t('list.empty.title')}
                 action={
@@ -127,12 +115,12 @@ export function MyCoursesPage() {
             <>
               {syncing && (
                 <Text component="output" display="block" size="sm" c="dimmed">
-                  {t('list.firstSync.title', { label: syncing.label })}
+                  {t('list.firstRun.title', { label: syncing.label })}
                 </Text>
               )}
-              {shownOf(data).length > 0 ? (
+              {shownOf(data, everything).length > 0 ? (
                 <RowList label={t('list.aria')}>
-                  {shownOf(data).map((course) => (
+                  {shownOf(data, everything).map((course) => (
                     <CourseRow key={course.slug} course={course} />
                   ))}
                 </RowList>
@@ -156,9 +144,18 @@ export function MyCoursesPage() {
             </RowList>
           </Section>
         )}
-        {firstVisit && (
-          <Section title={t('list.addSource.title')}>
-            <SourceCards order={3} />
+        {attention.length > 0 && (
+          <Section title={t('list.runs.title')}>
+            <Stack gap="md">
+              {attention.map(({ id, label }) => (
+                <div key={id}>
+                  <Text size="sm" fw={500}>
+                    {label}
+                  </Text>
+                  <RunStatus connectionId={id} />
+                </div>
+              ))}
+            </Stack>
           </Section>
         )}
       </Stack>

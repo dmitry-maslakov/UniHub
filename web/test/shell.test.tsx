@@ -11,14 +11,14 @@ const os = {
   slug: 'os',
   name: 'Operating systems',
   sources: [],
-  portalCourses: [],
+  sourceCourses: [],
 };
 
 const hub = () => {
   signedIn();
   server.use(
     http.get(api('/courses'), () => HttpResponse.json([os])),
-    http.get(api('/me/portals'), () => HttpResponse.json([])),
+    http.get(api('/me/connections'), () => HttpResponse.json([])),
     http.get(api('/courses/os/items'), () => HttpResponse.json([])),
     http.get(api('/courses/os/files'), () => HttpResponse.json([])),
   );

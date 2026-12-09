@@ -4,14 +4,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { setHidden } from '../api/set-hidden';
 
-// what a course's hiding changes: the courses, the course itself, and of a
-// public site's course its pick, which the catalog and the sources count
-const CHANGED = [
-  '/api/courses',
-  '/api/courses/{slug}',
-  '/api/me/portals',
-  '/api/portals/{portal}/catalog',
-];
+// what a course's hiding changes: the courses, and the course itself
+const CHANGED = ['/api/courses', '/api/courses/{slug}'];
 
 // Hides a course from My courses, or shows a hidden one there again; `long`
 // says where it shows it, for a place that isn't My courses
