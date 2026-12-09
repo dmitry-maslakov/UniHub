@@ -3,7 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import { getQueueToken } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
-import { ITEM_CHANGED } from '../src/catalog/contracts.js';
+import { CONTENT_REFERENCED } from '../src/catalog/contracts.js';
 import { PluginCatalog } from '../src/plugins/contracts.js';
 import { PluginsOutboxTransport } from '../src/processing/contracts.js';
 import { PLUGINS_QUEUE } from '../src/processing/infrastructure/plugins.queue.js';
@@ -26,8 +26,8 @@ describe('plugins', { timeout: 20_000 }, () => {
     const transport = app.get(PluginsOutboxTransport, { strict: false });
     const message = {
       id: 'same-message',
-      topic: ITEM_CHANGED,
-      payload: { portal: 'replay-test', itemId: 'x' },
+      topic: CONTENT_REFERENCED,
+      payload: { hash: 'replay-test' },
     };
 
     await transport.publish(message as never);

@@ -1,12 +1,9 @@
-import { Readable } from 'node:stream';
 import { getQueueToken } from '@nestjs/bullmq';
 import type { INestApplication, INestApplicationContext } from '@nestjs/common';
 import { OutboxRelay } from '@nestjs/outbox';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import type { Queue } from 'bullmq';
-import type { PortalIngest } from '@app/plugin-sdk';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
-import { CONNECTORS_QUEUE } from '../src/plugins/infrastructure/connectors.queue.js';
 import {
   jobId,
   type PluginJob,
@@ -23,15 +20,10 @@ import { PluginName } from '@app/kernel';
 import { bootApp, bootModels } from './app.js';
 import { testEnv } from './env.js';
 import { FakeHeavyProcessor, FakePluginsModule } from './fake-plugins.js';
-import { portalIngest } from './ingest.js';
 import { sha256 } from './sha256.js';
+import { sourceOf, type Source } from './sources.js';
 
-const QUEUES = [
-  CONNECTORS_QUEUE,
-  PLUGINS_QUEUE,
-  SEARCH_INDEX_QUEUE,
-  MODELS_QUEUE,
-];
+const QUEUES = [PLUGINS_QUEUE, SEARCH_INDEX_QUEUE, MODELS_QUEUE];
 const db = new URL(testEnv.REDIS_URL).pathname.slice(1);
 
 const workers = (app: INestApplicationContext) =>
@@ -66,11 +58,22 @@ describe('models', { timeout: 30_000 }, () => {
   } as const satisfies PluginJob;
   let app: INestApplication | undefined;
   let run: INestApplicationContext | undefined;
-  let hub: PortalIngest;
+  let source: Source;
+
+  // a file of a connector's run, its bytes stored
+  const store = async (name: string, bytes: string) => {
+    await source.send([
+      { key: name, type: 'file', title: name, contentId: `${name}@1` },
+    ]);
+    await source.upload(`${name}@1`, bytes);
+  };
 
   beforeAll(async () => {
     app = await bootApp({ imports: [FakePluginsModule] });
-    hub = portalIngest(app, 'models-test');
+    source = await sourceOf(app, {
+      connector: 'models-test',
+      owner: { type: 'group', id: 'all' },
+    });
   });
 
   afterAll(async () => {
@@ -88,8 +91,7 @@ describe('models', { timeout: 30_000 }, () => {
   });
 
   it("queues a heavy content's job in models, which an ordinary worker leaves be", async () => {
-    await hub.file({ externalId: 'h', name: 'scan.heavy' });
-    await hub.content('h', Readable.from([content]));
+    await store('scan.heavy', content);
     await vi.waitFor(
       async () =>
         expect(await modelsQueue(app!).getJobState(jobId(heavy))).toBe(
@@ -98,8 +100,7 @@ describe('models', { timeout: 30_000 }, () => {
       { timeout: 10_000, interval: 200 },
     );
     // an ordinary content stored after it is processed, so the workers are up
-    await hub.file({ externalId: 't', name: 't.txt' });
-    await hub.content('t', Readable.from(['plain']));
+    await store('t.txt', 'plain');
     const main = app!.get<Queue<PluginJob>>(getQueueToken(PLUGINS_QUEUE));
     await vi.waitFor(
       async () =>
@@ -120,7 +121,7 @@ describe('models', { timeout: 30_000 }, () => {
 
     run = await bootModels({ imports: [FakePluginsModule] });
     await vi.waitFor(async () =>
-      expect(await workers(run!)).toEqual([0, 0, 0, 1]),
+      expect(await workers(run!)).toEqual([0, 0, 1]),
     );
     expect(run.get(OutboxRelay).running).toBe(false);
     const scheduler = run.get(SchedulerRegistry);

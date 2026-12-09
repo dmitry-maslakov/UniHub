@@ -7,7 +7,7 @@ import { Redis } from 'ioredis';
 import {
   Aggregator,
   Connector,
-  ITEM_INGESTED,
+  CONTENT_REFERENCED,
   type ConnectsSource,
   type HandlesMessages,
   type Message,
@@ -25,13 +25,13 @@ import { connectionOf, runsOf } from './runs.js';
 
 const marker = 'shutdown-test';
 
-@Aggregator({ name: 'slow-feed', topics: [ITEM_INGESTED] })
+@Aggregator({ name: 'slow-feed', topics: [CONTENT_REFERENCED] })
 @Injectable()
-class SlowAggregator implements HandlesMessages<typeof ITEM_INGESTED> {
+class SlowAggregator implements HandlesMessages<typeof CONTENT_REFERENCED> {
   started = false;
 
-  async handle(message: Message<typeof ITEM_INGESTED>) {
-    if ((message.payload as { portal?: string }).portal === marker)
+  async handle(message: Message<typeof CONTENT_REFERENCED>) {
+    if (message.payload.hash === marker)
       this.started = true;
     await sleep(1_500);
   }
@@ -69,8 +69,8 @@ describe('shutdown', () => {
     app.get(EventBus).publish(new RunRequestedEvent(connectionId, 'manual'));
     await app.get(PluginsOutboxTransport, { strict: false }).publish({
       id: `${marker}-${Date.now()}`,
-      topic: ITEM_INGESTED,
-      payload: { portal: marker, itemId: 'p' },
+      topic: CONTENT_REFERENCED,
+      payload: { hash: marker },
     } as never);
     const slow = app.get(SlowAggregator);
     const endlessRun = app.get(EndlessConnector);
@@ -93,7 +93,7 @@ describe('shutdown', () => {
       ({ data }) =>
         data.kind === 'handle' &&
         data.aggregator === 'slow-feed' &&
-        (data.message.payload as { portal?: string }).portal === marker,
+        (data.message.payload as { hash?: string }).hash === marker,
     );
     expect(await Promise.all(jobs.map((job) => job.getState()))).toEqual([
       'completed',
