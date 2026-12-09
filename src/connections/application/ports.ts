@@ -2,6 +2,7 @@ import type {
   ConfigureRequest,
   ConfigureResponse,
   Manifest,
+  RunGrant,
 } from '@app/connector-kit';
 import type { ConnectorEntry } from '../domain/connector.js';
 
@@ -18,6 +19,12 @@ export abstract class ConnectorTransport {
     connector: ConnectorEntry,
     request: ConfigureRequest,
   ): Promise<ConfigureResponse>;
+  // what the connector says it is
+  abstract describe(connector: ConnectorEntry): Promise<Manifest>;
+  // Starts a run the hub assigned, for a connector that is called (push);
+  // answers once the run is taken. A built-in connector's runs go in the
+  // hub's process, so none is called this way
+  abstract sync(connector: ConnectorEntry, grant: RunGrant): Promise<void>;
 }
 
 // Identity's groups (connectors-v3.md, §2), as connections need them: which

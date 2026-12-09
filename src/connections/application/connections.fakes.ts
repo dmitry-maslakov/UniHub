@@ -7,6 +7,7 @@ import {
   FormSchema,
   type ConfigureRequest,
   type Manifest,
+  type RunGrant,
 } from '@app/connector-kit';
 import {
   Connection,
@@ -50,7 +51,7 @@ import { Subscriptions } from './subscriptions.js';
 // what a fake connector answers Configure
 export type Answer = MessageInitShape<typeof ConfigureResponseSchema>;
 
-import { builtin } from '../domain/connectors.fixtures.js';
+import { builtin, manifest } from '../domain/connectors.fixtures.js';
 
 export { builtin, manifest, personal } from '../domain/connectors.fixtures.js';
 
@@ -289,6 +290,16 @@ export class FakeTransport extends ConnectorTransport {
   async configure(connector: ConnectorEntry, request: ConfigureRequest) {
     this.requests.push({ connector: connector.id, request });
     return create(ConfigureResponseSchema, await this.answer(request));
+  }
+
+  async describe(connector: ConnectorEntry) {
+    return connector.manifest ?? manifest(connector.id);
+  }
+
+  readonly runs: { connector: string; grant: RunGrant }[] = [];
+
+  async sync(connector: ConnectorEntry, grant: RunGrant) {
+    this.runs.push({ connector: connector.id, grant });
   }
 }
 

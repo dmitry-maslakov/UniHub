@@ -15,10 +15,15 @@ export {
   type AccessibleConnection,
   type RunConnection,
 } from './application/queries.js';
+export { ConnectorTransport } from './application/ports.js';
+export type { ConnectorEntry } from './domain/connector.js';
 export type { ConnectionView } from './application/views.js';
 export type { CourseKey } from './domain/hidden-courses.js';
 export { ConnectionRemovedEvent, RunRequestedEvent } from './domain/events.js';
-export { NoSuchConnectionError } from './domain/errors.js';
+export {
+  ConnectorUnavailableError,
+  NoSuchConnectionError,
+} from './domain/errors.js';
 export {
   BuiltinConnector,
   type InProcessConnector,

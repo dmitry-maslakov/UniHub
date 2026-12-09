@@ -21,6 +21,7 @@ import { ProcessingModule } from './processing/processing.module.js';
 import { PluginsOutboxTransport } from './processing/contracts.js';
 import { plugins } from './plugins/enabled.js';
 import { PluginsModule } from './plugins/plugins.module.js';
+import { RunsTransportModule } from './runs/infrastructure/transport/transport.module.js';
 import { WebModule } from './web/contracts.js';
 
 // The modules the hub is made of; each one configures what it owns, its
@@ -63,6 +64,7 @@ import { WebModule } from './web/contracts.js';
     IdentityModule,
     AccessModule,
     ConnectionsModule,
+    RunsTransportModule,
     HealthModule,
     StorageModule,
     ProcessingModule,
