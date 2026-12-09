@@ -5,28 +5,8 @@ import {
   Aggregator,
   ContentProcessor,
   ITEM_INGESTED,
-  PollConnector,
-  PushConnector,
 } from '@app/plugin-sdk';
 import { NestPluginDiscovery } from './nest-plugin-discovery.js';
-
-@PollConnector({ portal: 'moodle', schedule: '*/15 * * * *' })
-@Injectable()
-class Poller {
-  async poll() {}
-}
-
-@PushConnector({ portal: 'teams', links: ['token'], instances: true })
-@Injectable()
-class Pusher {
-  async run() {}
-  async identify() {
-    return { id: '7', expiresAt: null };
-  }
-  configuredInstance() {
-    return null;
-  }
-}
 
 @ContentProcessor({ name: 'pdf', version: 2, accepts: ['.PDF'] })
 @Injectable()
@@ -59,22 +39,8 @@ async function discovery(...plugins: Provider[]) {
 
 describe('NestPluginDiscovery', () => {
   it('finds the plugins by their decorators, with their specs checked', async () => {
-    const found = (await discovery(Poller, Pusher, Pdf)).find();
+    const found = (await discovery(Pdf)).find();
 
-    expect(found.polls.map(({ spec }) => spec)).toEqual([
-      {
-        portal: 'moodle',
-        schedule: '*/15 * * * *',
-        links: [],
-        instances: false,
-        catalog: false,
-      },
-    ]);
-    expect(found.pushes.map(({ spec }) => spec)).toEqual([
-      { portal: 'teams', links: ['token'], instances: true },
-    ]);
-    expect(found.polls[0].instance).toBeInstanceOf(Poller);
-    expect(found.pushes[0].instance).toBeInstanceOf(Pusher);
     const [pdf] = found.processors;
     expect([pdf.spec.name, pdf.spec.version]).toEqual(['pdf', 2]);
     expect(pdf.spec.match({ name: 'a.pdf', mime: null })).toBe('.PDF');

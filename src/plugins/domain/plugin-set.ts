@@ -1,10 +1,8 @@
-import type { PluginName, PortalId } from '@app/kernel';
-import { PortalHasTwoWritersError, UsedTwiceError } from './errors.js';
+import type { PluginName } from '@app/kernel';
+import { UsedTwiceError } from './errors.js';
 
 // what the rules look at in each plugin found
 interface Found {
-  polls: readonly { spec: { portal: PortalId } }[];
-  pushes: readonly { spec: { portal: PortalId } }[];
   processors: readonly { spec: { name: PluginName } }[];
   unpackers: readonly {
     spec: { name: PluginName; takes: readonly string[] };
@@ -18,14 +16,12 @@ const unique = (what: string, values: readonly string[]) => {
 };
 
 // The enabled plugins, as the hub can run them. A plugin's name is its key
-// in job ids and stored results, so one per plugin; a portal has one writer,
-// in-process or over gRPC, or two would overwrite each other's records and
-// state; a format has one unpacker, or a container would have two trees.
+// in job ids and stored results, so one per plugin; a format has one
+// unpacker, or a container would have two trees.
 export class PluginSet<F extends Found> {
   private constructor(readonly plugins: F) {}
 
-  static of<F extends Found>(found: F, external: readonly PortalId[]) {
-    const connectors = [...found.polls, ...found.pushes];
+  static of<F extends Found>(found: F) {
     unique(
       'plugin name',
       [...found.processors, ...found.unpackers, ...found.aggregators].map(
@@ -37,12 +33,6 @@ export class PluginSet<F extends Found> {
       'unpacked format',
       found.unpackers.flatMap((u) => [...new Set(u.spec.takes)]),
     );
-    unique(
-      'connector portal',
-      connectors.map((c) => c.spec.portal),
-    );
-    const both = connectors.find((c) => external.includes(c.spec.portal));
-    if (both) throw new PortalHasTwoWritersError(both.spec.portal);
     return new PluginSet(found);
   }
 }

@@ -16,6 +16,7 @@ import { HealthModule } from './health/health.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { ConnectionsModule } from './connections/connections.module.js';
 import { IdentityModule } from './identity/identity.module.js';
+import { RunsModule } from './runs/runs.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { ProcessingModule } from './processing/processing.module.js';
 import { PluginsOutboxTransport } from './processing/contracts.js';
@@ -63,6 +64,7 @@ import { WebModule } from './web/contracts.js';
     IdentityModule,
     AccessModule,
     ConnectionsModule,
+    RunsModule,
     HealthModule,
     StorageModule,
     ProcessingModule,

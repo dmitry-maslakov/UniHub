@@ -1,7 +1,8 @@
 import { Command, Query } from '@nestjs/cqrs';
-import type { JsonObject } from '@bufbuild/protobuf';
-import type { Manifest } from '@app/connector-kit';
+import type { JsonObject, JsonValue } from '@bufbuild/protobuf';
+import type { Manifest, RunGrant } from '@app/connector-kit';
 import type { ConnectionStatus } from '../domain/connection.js';
+import type { ConnectorTransportKind } from '../domain/connector.js';
 import type { CourseKey } from '../domain/hidden-courses.js';
 import type { OwnerType } from '../domain/owner.js';
 import type { ConnectionView } from './views.js';
@@ -48,11 +49,58 @@ export interface RunConnection {
   expiresAt: Date | null;
   settings: JsonObject;
   secrets: JsonObject;
+  // what its last finished run saved, null for none
+  state: JsonValue | null;
 }
 
 // NoSuchConnectionError for none of that id
 export class RunConnectionQuery extends Query<RunConnection> {
   constructor(public readonly connectionId: string) {
+    super();
+  }
+}
+
+// a connector as runs need it: how it's reached, how far it's trusted, and
+// what it last described (who starts its runs, how they reach it, the top
+// item type); null till it has
+export interface RunConnector {
+  id: string;
+  transport: ConnectorTransportKind;
+  trusted: boolean;
+  manifest: Manifest | null;
+}
+
+export class ConnectorsQuery extends Query<RunConnector[]> {}
+
+// null for no connector of that name
+export class ConnectorQuery extends Query<RunConnector | null> {
+  constructor(public readonly connectorId: string) {
+    super();
+  }
+}
+
+// a connection of a connector, as the connector may see it: no secrets, no
+// owner (connectors-v3.md, §8, Connections)
+export interface ConnectionSummary {
+  id: string;
+  kind: string;
+  settings: JsonObject;
+  status: ConnectionStatus;
+}
+
+export class ConnectionsOfConnectorQuery extends Query<ConnectionSummary[]> {
+  constructor(public readonly connectorId: string) {
+    super();
+  }
+}
+
+// starts a run the hub assigned at a push connector (Sync), through its
+// transport; ConnectorUnavailableError when it can't be reached
+export class PushRunCommand extends Command<void> {
+  constructor(
+    public readonly connectorId: string,
+    public readonly grant: RunGrant,
+  ) {
     super();
   }
 }

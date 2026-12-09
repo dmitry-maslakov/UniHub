@@ -4,6 +4,7 @@ import {
   NoSuchConnectorError,
   NoSuchKeyError,
 } from '../domain/errors.js';
+import { ConnectorAnnouncedEvent } from '../domain/events.js';
 import { hashOfKey } from '../domain/keys.js';
 import { builtin, manifest, personal, setup } from './connections.fakes.js';
 
@@ -66,6 +67,7 @@ describe('Connectors', () => {
     expect((await t.registry.get('acs')).manifest).toBeNull();
     await t.registry.announce('acs', manifest('acs'));
     expect((await t.registry.get('acs')).manifest?.connector).toBe('acs');
+    expect(t.events.published).toEqual([new ConnectorAnnouncedEvent('acs')]);
 
     await expect(
       t.registry.announce('acs', manifest('canvas')),

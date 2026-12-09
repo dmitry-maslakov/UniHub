@@ -1,11 +1,5 @@
 import { InvalidValueError, MediaType } from '@app/kernel';
-import {
-  aggregatorSpec,
-  pollSpec,
-  ProcessorSpec,
-  pushSpec,
-  UnpackerSpec,
-} from './specs.js';
+import { aggregatorSpec, ProcessorSpec, UnpackerSpec } from './specs.js';
 
 const pdf = MediaType.parse('application/pdf');
 
@@ -73,59 +67,10 @@ describe('UnpackerSpec', () => {
 });
 
 describe('plugin specs', () => {
-  it("refuse names and portals keys and job ids can't take", () => {
+  it("refuse names keys and job ids can't take", () => {
     for (const bad of ['PDF', 'pdf:v2', 'a__b', ''])
       expect(() => aggregatorSpec({ name: bad, topics: [] })).toThrow(
         InvalidValueError,
-      );
-    expect(() => pollSpec({ portal: 'A CS', schedule: '* * * * *' })).toThrow(
-      'invalid connector portal: "A CS"',
-    );
-  });
-
-  it('take a poll schedule BullMQ can read, with seconds or an alias too', () => {
-    for (const good of ['0 * * * *', '*/30 * * * * *', '@hourly'])
-      expect(pollSpec({ portal: 'moodle', schedule: good }).schedule).toBe(
-        good,
-      );
-  });
-
-  it('take the links a connector names, once each, and no other', () => {
-    expect(
-      pushSpec({ portal: 'moodle', links: ['token', 'token'] }).links,
-    ).toEqual(['token']);
-    expect(pollSpec({ portal: 'moodle', schedule: '@hourly' }).links).toEqual(
-      [],
-    );
-    // shared isn't a link: every connector serves it
-    for (const bad of ['shared', 'oauth', 'TOKEN'])
-      expect(() => pushSpec({ portal: 'moodle', links: [bad] })).toThrow(
-        new InvalidValueError('connector link', bad),
-      );
-  });
-
-  it('say whether the portal is a site per school, and none unless told', () => {
-    expect(pushSpec({ portal: 'canvas', instances: true }).instances).toBe(
-      true,
-    );
-    expect(pollSpec({ portal: 'moodle', schedule: '@hourly' }).instances).toBe(
-      false,
-    );
-  });
-
-  it('say whether a poll connector sends a catalog, and none unless told', () => {
-    expect(
-      pollSpec({ portal: 'site', schedule: '@hourly', catalog: true }).catalog,
-    ).toBe(true);
-    expect(pollSpec({ portal: 'moodle', schedule: '@hourly' }).catalog).toBe(
-      false,
-    );
-  });
-
-  it('refuse one it would refuse once the schedules are set', () => {
-    for (const bad of ['61 * * * *', '0 25 * * *', 'every hour', ''])
-      expect(() => pollSpec({ portal: 'moodle', schedule: bad })).toThrow(
-        new InvalidValueError('poll schedule', bad),
       );
   });
 });

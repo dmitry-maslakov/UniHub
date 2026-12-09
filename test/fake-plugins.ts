@@ -1,65 +1,80 @@
-import { once } from 'node:events';
 import { Readable } from 'node:stream';
 import { text } from 'node:stream/consumers';
 import { Injectable, Module } from '@nestjs/common';
 import {
   Aggregator,
+  Connector,
   ContentProcessor,
   ContentUnpacker,
-  PollConnector,
-  PushConnector,
   ITEM_INGESTED,
   ITEM_REMOVED,
-  type ConnectorContext,
+  type ConnectsSource,
   type HandlesMessages,
+  type ManifestJson,
   type Message,
-  type PollsPortal,
   type ProcessesContent,
   type ProcessorInput,
-  type PushesFromPortal,
+  type RunContext,
   type UnpackerInput,
   type UnpacksContent,
 } from '@app/plugin-sdk';
 
 // Plugins the way a real one is written: only @app/plugin-sdk, no hub imports.
 
-export const FAKE_PORTAL = 'fake-portal';
+export const FAKE_CONNECTOR = 'fake';
 
-// polled by the hub; the schedule is far away, tests ask for a sync instead
-@PollConnector({ portal: FAKE_PORTAL, schedule: '0 0 1 1 *' })
+export const fakeManifest = {
+  connector: FAKE_CONNECTOR,
+  title: 'Fake',
+  kinds: [{ id: 'site', title: 'A site', owners: ['OWNER_KIND_GROUP'] }],
+  initiator: 'RUN_INITIATOR_HUB',
+  delivery: 'DELIVERY_PULL',
+  topType: 'course',
+} satisfies ManifestJson;
+
+// A built-in connector the hub runs in process; runs come when a spec asks
+// for them (sync now), its schedule is an hour away
+@Connector({ manifest: fakeManifest })
 @Injectable()
-export class FakePollConnector implements PollsPortal {
-  polls = 0;
-  ctx?: ConnectorContext;
-  // a test holds a poll here until it lets go
+export class FakeConnector implements ConnectsSource {
+  runs = 0;
+  run?: RunContext;
+  // a spec holds a run here until it lets go
   hold = Promise.resolve();
 
-  async poll(ctx: ConnectorContext) {
-    this.polls++;
-    this.ctx = ctx;
-    await this.hold;
-    const { ingest } = ctx;
-    await ingest.course({ externalId: 'c1', name: 'Some course' });
-    await ingest.item({
-      externalId: 'i1',
-      course: 'c1',
-      kind: 'post',
-      title: 'Notes are up',
-      raw: {},
-    });
-    await ingest.file({ externalId: 'f1', course: 'c1', name: 'notes.txt' });
-    await ingest.content('f1', Readable.from(['page one\fpage two']));
+  async configure() {
+    return { error: 'made by the spec' };
   }
-}
 
-@PushConnector({ portal: 'fake-push' })
-@Injectable()
-export class FakePushConnector implements PushesFromPortal {
-  running: string[] = [];
-
-  async run(ctx: ConnectorContext) {
-    this.running.push(ctx.connection.account);
-    await once(ctx.signal, 'abort');
+  async sync(run: RunContext) {
+    this.runs++;
+    this.run = run;
+    await this.hold;
+    run.signal.throwIfAborted();
+    await run.scope('fake/c1', async () => {
+      await run.upsert({
+        key: 'fake/c1',
+        type: 'course',
+        title: 'Some course',
+      });
+      await run.upsert({
+        key: 'fake/i1',
+        parent: 'fake/c1',
+        type: 'post',
+        title: 'Notes are up',
+      });
+      await run.content(
+        {
+          key: 'fake/f1',
+          parent: 'fake/c1',
+          type: 'file',
+          title: 'notes.txt',
+          contentId: 'fake/f1@1',
+        },
+        async () => Buffer.from('page one\fpage two'),
+      );
+    });
+    run.state = { runs: this.runs };
   }
 }
 
@@ -174,8 +189,7 @@ export class FlakyAggregator implements HandlesMessages<typeof ITEM_INGESTED> {
 
 @Module({
   providers: [
-    FakePollConnector,
-    FakePushConnector,
+    FakeConnector,
     FakeTextProcessor,
     FakePdfProcessor,
     FakeUnpacker,

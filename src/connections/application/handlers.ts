@@ -7,7 +7,12 @@ import {
   type IQueryHandler,
 } from '@nestjs/cqrs';
 import { UserDeletedEvent } from '../../identity/contracts.js';
-import { ConnectorRepository } from '../domain/connector.js';
+import {
+  ConnectorRepository,
+  type ConnectorEntry,
+} from '../domain/connector.js';
+import { ConnectionRepository } from '../domain/connection.js';
+import { ConnectorTransport } from './ports.js';
 import { ConnectorKeys } from './keys.js';
 import { Connections } from './connections.js';
 import { Connectors } from './connectors.js';
@@ -15,15 +20,21 @@ import { HiddenCourses } from './hidden-courses.js';
 import {
   AccessibleConnectionsQuery,
   AnnounceManifestCommand,
+  ConnectionsOfConnectorQuery,
   ConnectionsOfUserQuery,
   ConnectorOfKeyQuery,
+  ConnectorQuery,
+  ConnectorsQuery,
+  PushRunCommand,
   HiddenCoursesOfQuery,
   HideCoursesCommand,
   RejectConnectionCommand,
   UnhideCoursesCommand,
   RunConnectionQuery,
   type AccessibleConnection,
+  type ConnectionSummary,
   type RunConnection,
+  type RunConnector,
 } from './queries.js';
 import { connectionView } from './views.js';
 
@@ -64,11 +75,13 @@ export class RunConnectionHandler implements IQueryHandler<RunConnectionQuery> {
   constructor(
     private readonly connections: Connections,
     private readonly connectors: ConnectorRepository,
+    private readonly repository: ConnectionRepository,
   ) {}
 
   async execute({ connectionId }: RunConnectionQuery): Promise<RunConnection> {
     const { connection, secrets } =
       await this.connections.withSecrets(connectionId);
+    const state = await this.repository.stateOf(connectionId);
     const s = connection.snapshot;
     const connector = await this.connectors.find(s.connectorId);
     return {
@@ -82,7 +95,62 @@ export class RunConnectionHandler implements IQueryHandler<RunConnectionQuery> {
       expiresAt: s.expiresAt,
       settings: s.settings,
       secrets,
+      state,
     };
+  }
+}
+
+const runConnector = (c: ConnectorEntry): RunConnector => ({
+  id: c.id,
+  transport: c.transport,
+  trusted: c.trust === 'trusted',
+  manifest: c.manifest,
+});
+
+@QueryHandler(ConnectorsQuery)
+export class ConnectorsHandler implements IQueryHandler<ConnectorsQuery> {
+  constructor(private readonly connectors: ConnectorRepository) {}
+
+  async execute() {
+    return (await this.connectors.all()).map(runConnector);
+  }
+}
+
+@QueryHandler(ConnectorQuery)
+export class ConnectorHandler implements IQueryHandler<ConnectorQuery> {
+  constructor(private readonly connectors: ConnectorRepository) {}
+
+  async execute({ connectorId }: ConnectorQuery) {
+    const found = await this.connectors.find(connectorId);
+    return found && runConnector(found);
+  }
+}
+
+@QueryHandler(ConnectionsOfConnectorQuery)
+export class ConnectionsOfConnectorHandler implements IQueryHandler<ConnectionsOfConnectorQuery> {
+  constructor(private readonly connections: ConnectionRepository) {}
+
+  async execute({ connectorId }: ConnectionsOfConnectorQuery) {
+    return (await this.connections.ofConnector(connectorId)).map(
+      ({ snapshot: s }): ConnectionSummary => ({
+        id: s.id,
+        kind: s.kind,
+        settings: s.settings,
+        status: s.status,
+      }),
+    );
+  }
+}
+
+@CommandHandler(PushRunCommand)
+export class PushRunHandler implements ICommandHandler<PushRunCommand> {
+  constructor(
+    private readonly connectors: Connectors,
+    private readonly transport: ConnectorTransport,
+  ) {}
+
+  async execute({ connectorId, grant }: PushRunCommand) {
+    await this.transport.sync(await this.connectors.get(connectorId), grant);
   }
 }
 
