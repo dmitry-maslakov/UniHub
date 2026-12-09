@@ -2,7 +2,8 @@ import { addAbortSignal, Readable } from 'node:stream';
 import { setTimeout } from 'node:timers/promises';
 import axios, { type AxiosInstance, type RawAxiosResponseHeaders } from 'axios';
 import robots from 'robots-parser';
-import { portalRequests } from './http.js';
+import { RateLimitedError } from './errors.js';
+import { portalRequests, retryAfterOf } from './http.js';
 
 // the package's types say `default`, its code exports the function itself
 const robotsParser = robots as unknown as typeof robots.default;
@@ -57,6 +58,11 @@ const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 const ROBOTS_LIMIT = 1024 * 1024;
 const MAX_CRAWL_DELAY_MS = 30_000;
 
+// The site asks to come back later: a 429, or a 503 that says when. A 503
+// with no Retry-After is an answer like any other, for the caller to read
+const limited = (status: number, retryAfter: unknown) =>
+  status === 429 || (status === 503 && retryAfter !== undefined);
+
 // what the site says of an address without its body
 export interface Head extends Answer<null> {
   // its Content-Length and Last-Modified, null where it says none
@@ -87,7 +93,9 @@ export interface SiteClientOptions {
 // else that
 // identifies, a pause between any two, a budget every request is taken from
 // (a redirect's hop too), and no leaving the site: an address or a
-// redirect on another origin is a failure.
+// redirect on another origin is a failure. A site that limits the client
+// (429, or a 503 with Retry-After) is a RateLimitedError, which run.scope()
+// tells the hub with Fail.
 export class SiteClient {
   private readonly http: AxiosInstance;
   private readonly origin: string;
@@ -189,6 +197,10 @@ export class SiteClient {
         });
         this.lastAt = Date.now();
         const location = res.headers.location as string | undefined;
+        if (limited(res.status, res.headers['retry-after'])) {
+          if (typeof res.data !== 'string') res.data.destroy();
+          throw new RateLimitedError(retryAfterOf(res.headers['retry-after']));
+        }
         if (!REDIRECTS.has(res.status) || !location) {
           const type = String(res.headers['content-type'] ?? '').toLowerCase();
           const { status, data } = res;
@@ -200,6 +212,7 @@ export class SiteClient {
         if (typeof res.data !== 'string') res.data.destroy();
         url = new URL(location, url);
       } catch (error) {
+        if (error instanceof RateLimitedError) throw error;
         this.options.signal.throwIfAborted();
         this.lastAt = Date.now();
         throw new RequestFailedError(url, (error as Error).message);

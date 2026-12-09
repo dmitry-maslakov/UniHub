@@ -1,30 +1,41 @@
-import type { Credential } from './accounts.js';
-import type { ConnectorContext } from './connectors.js';
+import { ManifestError } from '@app/connector-kit';
+import type { ConfigureInput, ManifestJson } from './connector.js';
 import {
   Aggregator,
+  Connector,
   ContentProcessor,
   ContentUnpacker,
-  PollConnector,
-  PushConnector,
+  describe as describeConnector,
 } from './decorators.js';
 import { ITEM_INGESTED, ITEM_REMOVED, type Message } from './messages.js';
+import type { RunContext } from './run.js';
+
+const manifest: ManifestJson = {
+  connector: 'notes',
+  title: 'Notes',
+  kinds: [{ id: 'site', title: 'A site of notes' }],
+  initiator: 'RUN_INITIATOR_HUB',
+  delivery: 'DELIVERY_PULL',
+  topType: 'course',
+};
 
 // These are checked by tsc (npm run typecheck): every @ts-expect-error must
 // stay an error, otherwise the decorators stopped guarding plugin classes,
 // and the hub doesn't check again at runtime.
 describe('plugin decorators', () => {
   it('fit only classes that implement their kind', () => {
-    // @ts-expect-error a poll connector needs poll()
-    @PollConnector({ portal: 'a', schedule: '* * * * *' })
-    class PollWithoutPoll {
-      async run() {}
+    // @ts-expect-error a connector needs sync()
+    @Connector({ manifest })
+    class ConnectorWithoutSync {
+      async configure() {
+        return { error: 'no' };
+      }
     }
 
-    // @ts-expect-error a push connector needs run(), start() is gone
-    @PushConnector({ portal: 'b' })
-    class PushWithStart {
-      start() {}
-      stop() {}
+    // @ts-expect-error a connector needs configure()
+    @Connector({ manifest })
+    class ConnectorWithoutConfigure {
+      async sync() {}
     }
 
     // @ts-expect-error a processor needs process()
@@ -39,16 +50,19 @@ describe('plugin decorators', () => {
     @ContentUnpacker({ name: 'j', version: 1, accepts: ['.zip'] })
     class UnpackerWithoutUnpack {}
 
-    @PollConnector({ portal: 'e', schedule: '* * * * *' })
+    @Connector({ manifest })
     class Fine {
-      async poll(ctx: ConnectorContext) {
-        await ctx.ingest.state();
+      async configure(input: ConfigureInput) {
+        return { done: { settings: {}, secrets: {}, label: input.kind } };
+      }
+      async sync(run: RunContext) {
+        await run.upsert({ key: 'a', type: 'course' });
       }
     }
 
     expect([
-      PollWithoutPoll,
-      PushWithStart,
+      ConnectorWithoutSync,
+      ConnectorWithoutConfigure,
       ProcessorWithoutProcess,
       AggregatorWithoutHandle,
       UnpackerWithoutUnpack,
@@ -56,73 +70,25 @@ describe('plugin decorators', () => {
     ]).toHaveLength(6);
   });
 
-  it('fit a connector that names links only if it identifies accounts', () => {
-    // @ts-expect-error links by token, but can't say whose a token is
-    @PollConnector({ portal: 'k', schedule: '* * * * *', links: ['token'] })
-    class PollWithoutIdentify {
-      async poll() {}
-    }
-
-    // @ts-expect-error the same for a push connector
-    @PushConnector({ portal: 'l', links: ['token'] })
-    class PushWithoutIdentify {
-      async run() {}
-    }
-
-    // @ts-expect-error a link no connector can take
-    @PushConnector({ portal: 'm', links: ['password'] })
-    class UnknownLink {
-      async run() {}
-    }
-
-    @PollConnector({ portal: 'n', schedule: '* * * * *', links: ['token'] })
-    class Identifies {
-      async poll() {}
-      async identify({ token }: Credential) {
-        return { id: token.reveal().length.toString(), expiresAt: null };
+  it('give a connector the manifest it names, checked', () => {
+    @Connector({ manifest })
+    class Notes {
+      async configure() {
+        return { error: 'no' };
       }
+      async sync() {}
     }
 
-    expect([
-      PollWithoutIdentify,
-      PushWithoutIdentify,
-      UnknownLink,
-      Identifies,
-    ]).toHaveLength(4);
-  });
-
-  it('fit a connector of a portal with instances only if it says which its settings read', () => {
-    // @ts-expect-error a portal with instances, and no configuredInstance()
-    @PollConnector({ portal: 'o', schedule: '* * * * *', instances: true })
-    class PollWithoutInstance {
-      async poll() {}
-    }
-
-    // @ts-expect-error the same for a push connector
-    @PushConnector({ portal: 'p', instances: true })
-    class PushWithoutInstance {
-      async run() {}
-    }
-
-    @PollConnector({
-      portal: 'q',
-      schedule: '* * * * *',
-      links: ['token'],
-      instances: true,
-    })
-    class Configured {
-      async poll() {}
-      async identify() {
-        return { id: '1', expiresAt: null };
-      }
-      configuredInstance() {
-        return null;
-      }
-    }
-
-    expect([PollWithoutInstance, PushWithoutInstance, Configured]).toHaveLength(
-      3,
+    expect(describeConnector(new Notes())).toMatchObject({
+      connector: 'notes',
+      topType: 'course',
+    });
+    expect(() => Connector({ manifest: { ...manifest, kinds: [] } })).toThrow(
+      ManifestError,
     );
+    expect(() =>
+      describeConnector({ configure: vi.fn(), sync: vi.fn() }),
+    ).toThrow(/no @Connector/);
   });
 
   it('give an aggregator the messages of its topics', () => {

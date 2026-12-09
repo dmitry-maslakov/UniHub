@@ -81,6 +81,7 @@
     "http-link-header": "^1.1.4",
     "iconv-lite": "^0.7.3",
     "ioredis": "^6.0.0",
+    "ipaddr.js": "^2.5.0",
     "isomorphic-git": "1.44.15",
     "jschardet": "4.1.0",
     "marked": "^18.1.2",
