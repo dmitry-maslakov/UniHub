@@ -51,13 +51,10 @@ export class Run {
     return new Run({ ...state });
   }
 
-  // a run the hub asks for: it waits for a connector
+  // a run the hub asks for: it waits for a connector, as a job of its own id
   static queue(connectionId: string, trigger: RunTrigger, now: Date) {
-    return new Run({
-      ...blank(connectionId, now),
-      trigger,
-      status: 'queued',
-    });
+    const run = blank(connectionId, now);
+    return new Run({ ...run, jobId: run.id, trigger, status: 'queued' });
   }
 
   // a run the connector decided on (OpenRun): running from the start
@@ -176,11 +173,22 @@ export abstract class RunRepository {
   abstract byTokenHash(tokenHash: string): Promise<Run | null>;
   // the connection's one waiting or going, null for none
   abstract activeOf(connectionId: string): Promise<Run | null>;
-  // the connection's last run, null for none
-  abstract lastOf(connectionId: string): Promise<Run | null>;
+  // the connection's last run that ended, null for none
+  abstract lastEnded(connectionId: string): Promise<Run | null>;
   abstract save(run: Run, was: RunStatus): Promise<boolean>;
   // runs going with no job, the ones connectors opened
   abstract opened(): Promise<Run[]>;
   // queued ones, to queue their jobs again
   abstract queued(): Promise<Run[]>;
 }
+
+// A connection's state as a run is given it and its Finish is checked
+// against: none (null) before its first run saved one, which the table
+// keeps as {}
+export const runState = <T>(state: T | null) =>
+  state === null ||
+  (typeof state === 'object' &&
+    !Array.isArray(state) &&
+    Object.keys(state).length === 0)
+    ? null
+    : state;

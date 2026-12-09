@@ -30,6 +30,9 @@ describe('a runner', () => {
       hubStarts(runner('grpc', { initiator: RunInitiator.CONNECTOR })),
     ).toBe(false);
     expect(hubStarts(runner('grpc', null))).toBe(false);
+    expect(
+      hubStarts(runner('builtin', { initiator: RunInitiator.CONNECTOR })),
+    ).toBe(true);
   });
 });
 

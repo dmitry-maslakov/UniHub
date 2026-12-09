@@ -21,10 +21,11 @@ export function wayOf(runner: Runner): RunWay {
   return runner.manifest?.delivery === Delivery.PUSH ? 'push' : 'pull';
 }
 
-// the hub starts its runs on a schedule and when asked (sync now); one
-// that decides itself opens its own (OpenRun). None before it described
-// itself
+// the hub starts its runs on a schedule and when asked (sync now), a
+// built-in one's always; one that decides itself opens its own (OpenRun).
+// None of an external one before it described itself
 export const hubStarts = (runner: Runner) =>
+  runner.transport === 'builtin' ||
   runner.manifest?.initiator === RunInitiator.HUB;
 
 // A connection's runs on the hub's schedule: every `everyMs`, at an offset

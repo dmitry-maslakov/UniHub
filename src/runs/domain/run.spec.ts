@@ -1,4 +1,4 @@
-import { notBefore, Run } from './run.js';
+import { notBefore, Run, runState } from './run.js';
 
 const now = new Date('2026-12-09T12:00:00Z');
 const later = new Date('2026-12-09T12:05:00Z');
@@ -13,7 +13,11 @@ const failed = (
 describe('Run', () => {
   it('waits when the hub asks for it, and goes once taken with its token', () => {
     const run = Run.queue('c', 'schedule', now);
-    expect(run.snapshot).toMatchObject({ status: 'queued', attempt: 0 });
+    expect(run.snapshot).toMatchObject({
+      status: 'queued',
+      attempt: 0,
+      jobId: run.id,
+    });
     expect(run.active).toBe(true);
 
     expect(run.take('hash', later, 3)).toBe(true);
@@ -31,6 +35,7 @@ describe('Run', () => {
       status: 'running',
       tokenHash: 'hash',
       attempt: 1,
+      jobId: null,
     });
   });
 
@@ -104,5 +109,14 @@ describe('notBefore', () => {
     expect(notBefore(last, now)).toEqual(later);
     expect(notBefore(last, later)).toBeNull();
     expect(notBefore(null, now)).toBeNull();
+  });
+});
+
+describe('runState', () => {
+  it('is none before a run saved one, as the table keeps it', () => {
+    expect(runState({})).toBeNull();
+    expect(runState(null)).toBeNull();
+    expect(runState({ cursor: 1 })).toEqual({ cursor: 1 });
+    expect(runState([])).toEqual([]);
   });
 });
