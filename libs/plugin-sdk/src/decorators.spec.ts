@@ -7,7 +7,11 @@ import {
   ContentUnpacker,
   describe as describeConnector,
 } from './decorators.js';
-import { CONTENT_REFERENCED, CONTENT_UNREFERENCED, type Message } from './messages.js';
+import {
+  CONTENT_REFERENCED,
+  CONTENT_UNREFERENCED,
+  type Message,
+} from './messages.js';
 import type { RunContext } from './run.js';
 
 const manifest: ManifestJson = {
@@ -99,16 +103,24 @@ describe('plugin decorators', () => {
     }
 
     // @ts-expect-error it listens to item.removed but handles only item.ingested
-    @Aggregator({ name: 'g', topics: [CONTENT_REFERENCED, CONTENT_UNREFERENCED] })
+    @Aggregator({
+      name: 'g',
+      topics: [CONTENT_REFERENCED, CONTENT_UNREFERENCED],
+    })
     class HandlesTooFew {
       async handle(message: Message<typeof CONTENT_REFERENCED>) {
         void message.payload.hash;
       }
     }
 
-    @Aggregator({ name: 'h', topics: [CONTENT_REFERENCED, CONTENT_UNREFERENCED] })
+    @Aggregator({
+      name: 'h',
+      topics: [CONTENT_REFERENCED, CONTENT_UNREFERENCED],
+    })
     class HandlesBoth {
-      async handle(message: Message<'content.referenced' | 'content.unreferenced'>) {
+      async handle(
+        message: Message<'content.referenced' | 'content.unreferenced'>,
+      ) {
         void message.payload.hash;
       }
     }

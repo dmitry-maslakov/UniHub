@@ -29,6 +29,14 @@ import {
   VisibleHashesHandler,
 } from './infrastructure/read/access.read.js';
 import {
+  ContentNamesHandler,
+  FindNamedCourseHandler,
+  LinkedTextHandler,
+  ListFindingsHandler,
+  ListLinkedContentsHandler,
+  ListLinkedTextsHandler,
+} from './infrastructure/read/content.read.js';
+import {
   ListPortalCatalogHandler,
   ListSharedPortalCoursesHandler,
 } from './infrastructure/read/catalog.read.js';
@@ -97,6 +105,12 @@ import {
     CourseRootsHandler,
     GrantSourcesHandler,
     VisibleHashesHandler,
+    ContentNamesHandler,
+    ListLinkedContentsHandler,
+    LinkedTextHandler,
+    ListLinkedTextsHandler,
+    ListFindingsHandler,
+    FindNamedCourseHandler,
   ],
   exports: [RunWriter],
 })

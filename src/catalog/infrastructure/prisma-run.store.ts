@@ -130,12 +130,10 @@ export class PrismaRunStore extends RunStore {
     if (made.length)
       await this.outbox.add<RunEvent['payload']>(
         this.tx,
-        made.map(
-          ({ hash }): RunEvent => ({
-            topic: TEXT_REFERENCED,
-            payload: { hash: hash as ContentHash },
-          }),
-        ),
+        made.map(({ hash }): RunEvent => ({
+          topic: TEXT_REFERENCED,
+          payload: { hash: hash as ContentHash },
+        })),
       );
   }
 

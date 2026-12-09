@@ -1,4 +1,8 @@
-import { TEXT_REFERENCED, CONTENT_REFERENCED, CONTENT_UNREFERENCED } from '@app/plugin-sdk';
+import {
+  TEXT_REFERENCED,
+  CONTENT_REFERENCED,
+  CONTENT_UNREFERENCED,
+} from '@app/plugin-sdk';
 import {
   Instance,
   InvalidValueError,
@@ -71,7 +75,9 @@ describe('PluginCatalog', () => {
   });
 
   it('finds the aggregators listening to a topic', () => {
-    expect(names(catalog.aggregatorsFor(CONTENT_UNREFERENCED))).toEqual(['feed']);
+    expect(names(catalog.aggregatorsFor(CONTENT_UNREFERENCED))).toEqual([
+      'feed',
+    ]);
     expect(names(catalog.aggregatorsFor(TEXT_REFERENCED))).toEqual(['files']);
   });
 

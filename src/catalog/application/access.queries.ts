@@ -57,9 +57,16 @@ export class GrantSourcesQuery extends Query<GrantSource[]> {
 }
 
 // the sha256 of the bytes the links a scope reads name, each once: what a
-// search may look through
+// search may look through. `texts` adds those of their items' texts;
+// `rootIds` keeps the links under these top items (or the items themselves)
 export class VisibleHashesQuery extends Query<string[]> {
-  constructor(public readonly scope: LinkScope) {
+  constructor(
+    public readonly scope: LinkScope,
+    public readonly options: {
+      texts?: boolean;
+      rootIds?: readonly string[];
+    } = {},
+  ) {
     super();
   }
 }

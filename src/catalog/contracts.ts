@@ -2,6 +2,8 @@
 export * from './application/commands.js';
 export * from './application/queries.js';
 export * from './application/access.queries.js';
+export * from './application/content.queries.js';
+export { topSlug } from './domain/top-slug.js';
 export type { PortalRef } from './domain/portal-ref.js';
 export {
   atOnce,
