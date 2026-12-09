@@ -75,12 +75,15 @@ export interface RunOptions {
   batch?: number;
 }
 
-export type ContentOutcome = ContentState | 'sent' | 'none';
+// 'refused': the source answered not_found or forbidden for the bytes; the
+// thing was sent again without its content id, and failed alone
+export type ContentOutcome = ContentState | 'sent' | 'none' | 'refused';
 
 const DEFAULT_BATCH = 100;
 
 export class RunContext {
-  // What the next run gets as `connection.state`: assign it as the run goes.
+  // What the next run gets as `connection.state`: assign or edit it as the
+  // run goes (a copy, so `connection.state` stays what the run began with).
   // Saved only by a finished run; up to 64 KiB of JSON
   state: Json | null;
   // what the source said of itself in this run
@@ -93,6 +96,9 @@ export class RunContext {
   // errors already told to the hub with a Fail
   private readonly reported = new WeakSet<object>();
   private readonly batch: number;
+  // the hash of the state the run began with, which Finish expects the hub
+  // to still hold
+  private readonly expected: string;
 
   constructor(
     readonly connection: RunConnection,
@@ -101,7 +107,8 @@ export class RunContext {
     readonly signal: AbortSignal,
     options: RunOptions = {},
   ) {
-    this.state = connection.state;
+    this.expected = stableHash(connection.state);
+    this.state = structuredClone(connection.state);
     this.batch = options.batch ?? DEFAULT_BATCH;
   }
 
@@ -200,7 +207,11 @@ export class RunContext {
 
   // A thing with content: sent, then its bytes, only if the hub has none
   // for its content id and no other run is sending them. `fetch` is called
-  // only then. A thing without a content id is sent alone ('none')
+  // only then. A thing without a content id is sent alone ('none'). When
+  // `fetch` says the bytes are gone or closed (not_found, forbidden), the
+  // thing loses its content id and that thing alone is failed ('refused'):
+  // the scope it is in keeps its other things and is not completed. Any
+  // other error of `fetch` goes up
   async content(
     item: RunItem,
     fetch: () => Promise<BlobData>,
@@ -231,7 +242,25 @@ export class RunContext {
         continue;
       }
       this.signal.throwIfAborted();
-      await this.port.putBlob(id, await fetch(item));
+      let data: BlobData;
+      try {
+        data = await fetch(item);
+      } catch (error) {
+        const verdict = verdictOf(error);
+        if (
+          !verdict ||
+          verdict === 'partial' ||
+          (verdict.kind !== 'not_found' && verdict.kind !== 'forbidden')
+        )
+          throw error;
+        await this.refuse(
+          items.filter((i) => i.contentId === id),
+          verdict,
+        );
+        sent.set(id, 'refused');
+        continue;
+      }
+      await this.port.putBlob(id, data);
       sent.set(id, 'sent');
     }
     return items.map((i) => (i.contentId ? sent.get(i.contentId)! : 'none'));
@@ -266,7 +295,7 @@ export class RunContext {
     this.finished = true;
     await this.port.finish({
       state: this.state,
-      expected: stableHash(this.connection.state),
+      expected: this.expected,
       partial: this.partialRun || !!options.partial,
       facts: this.facts,
     });
@@ -281,6 +310,17 @@ export class RunContext {
     if (typeof error === 'object' && error) this.reported.add(error);
   }
 
+  // things whose bytes the source refused to this connection: sent again
+  // without the content id, so no link carries it, and failed one by one
+  private async refuse(
+    items: RunItem[],
+    verdict: { kind: FailKind; message: string },
+  ) {
+    await this.upsert(...items.map(({ contentId: _refused, ...rest }) => rest));
+    for (const item of items)
+      await this.fail(item.key, verdict.kind, { message: verdict.message });
+  }
+
   private async ready() {
     this.signal.throwIfAborted();
     await this.flush();
@@ -292,9 +332,14 @@ export class RunContext {
 }
 
 // Runs a connector's sync and finishes the run. A source's error that
-// escapes it is a Fail of the whole connection, and the run finishes
-// partial; any other rejects once the run finished partial. A run whose
-// signal aborted is not finished: the hub let go of it.
+// escapes it says the run did not see it all: it finishes partial, with a
+// Fail of the whole connection for auth, a rate limit or the source down.
+// An escaped not_found or forbidden is not taken as the connection gone (a
+// stray 404 of a side endpoint would close every link): it is told as down,
+// and access stays. A connector that means the whole connection is gone
+// says so with run.fail('', ...). Any other error rejects once the run
+// finished partial. A run whose signal aborted is not finished: the hub
+// let go of it.
 export async function runConnector(connector: ConnectsSource, run: RunContext) {
   try {
     await connector.sync(run);
@@ -302,7 +347,11 @@ export async function runConnector(connector: ConnectsSource, run: RunContext) {
     if (run.signal.aborted) throw error;
     const verdict = verdictOf(error);
     if (verdict && verdict !== 'partial' && !run.wasReported(error)) {
-      await run.fail('', verdict.kind, {
+      const kind =
+        verdict.kind === 'not_found' || verdict.kind === 'forbidden'
+          ? 'down'
+          : verdict.kind;
+      await run.fail('', kind, {
         retryAfter: verdict.retryAfter,
         message: verdict.message,
       });

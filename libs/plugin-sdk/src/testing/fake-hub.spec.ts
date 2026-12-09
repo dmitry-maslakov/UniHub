@@ -1,3 +1,5 @@
+import type { ConnectsSource } from '../connector.js';
+import { SourceForbiddenError, SourceNotFoundError } from '../errors.js';
 import { fakeHubDriver, writerCases } from './cases.js';
 import { FakeHub } from './fake-hub.js';
 
@@ -195,5 +197,101 @@ describe('FakeHub limits', () => {
     expect(() =>
       hub.connect({ connector: 'mine', owner: { group: 'all' } }),
     ).toThrow(/person only/);
+  });
+});
+
+describe('FakeHub runs the sdk', () => {
+  // a course c1 with files f1 and f2; on a second run f2 has a new version
+  // whose download fails as `refusal` says
+  const course = (refusal?: () => Error): ConnectsSource => ({
+    configure: vi.fn(),
+    async sync(run) {
+      await run.scope('', async () => {
+        await run.upsert({ key: 'c1', type: 'course' });
+        await run.scope('c1', () =>
+          run.contents(
+            [
+              { key: 'f1', parent: 'c1', type: 'file', contentId: 'f1@1' },
+              {
+                key: 'f2',
+                parent: 'c1',
+                type: 'file',
+                contentId: refusal ? 'f2@2' : 'f2@1',
+              },
+            ],
+            async (item) => {
+              if (refusal && item.key === 'f2') throw refusal();
+              return Buffer.from(item.key);
+            },
+          ),
+        );
+      });
+    },
+  });
+  const keys = (hub: FakeHub) => hub.view('u').map((t) => t.key);
+
+  it.each([
+    ['not_found', () => new SourceNotFoundError('deleted')],
+    ['forbidden', () => new SourceForbiddenError('locked')],
+  ])(
+    "keeps a course's other files when one download is %s",
+    async (_, refusal) => {
+      for (const trust of ['trusted', 'personal'] as const) {
+        const hub = new FakeHub().connector('notes', { trust }).user('u');
+        const id = hub.connect({ connector: 'notes', owner: { user: 'u' } });
+        await hub.sync(course(), id);
+        expect(keys(hub)).toEqual(['c1', 'f1', 'f2']);
+        const run = await hub.sync(course(refusal), id);
+        expect(run.status).toBe('succeeded');
+        const view = hub.view('u');
+        expect(view.map((t) => t.key)).toEqual(
+          trust === 'trusted' ? ['c1', 'f1'] : ['c1', 'f1', 'f2'],
+        );
+        expect(view.find((t) => t.key === 'f2')?.contentId).toBeUndefined();
+        expect(hub.bytes('u', 'f1')?.toString()).toBe('f1');
+      }
+    },
+  );
+
+  it('keeps access when a stray not_found or forbidden escapes the sync', async () => {
+    for (const error of [
+      new SourceNotFoundError('a side endpoint'),
+      new SourceForbiddenError('a profile'),
+    ]) {
+      const hub = new FakeHub().connector('notes').user('u');
+      const id = hub.connect({ connector: 'notes', owner: { user: 'u' } });
+      await hub.sync(course(), id);
+      const stray: ConnectsSource = {
+        configure: vi.fn(),
+        async sync(run) {
+          await run.upsert({ key: 'c1', type: 'course' });
+          throw error;
+        },
+      };
+      const run = await hub.sync(stray, id);
+      expect(run.status).toBe('partial');
+      expect(run.fails).toMatchObject([{ scope: '', kind: 'down' }]);
+      expect(keys(hub)).toEqual(['c1', 'f1', 'f2']);
+    }
+  });
+
+  it('finishes a run whose connector edited its state in place', async () => {
+    const hub = new FakeHub().connector('notes').user('u');
+    const id = hub.connect({
+      connector: 'notes',
+      owner: { user: 'u' },
+      state: { n: 1 },
+    });
+    const run = await hub.sync(
+      {
+        configure: vi.fn(),
+        async sync(r) {
+          (r.state as { n: number }).n = 2;
+        },
+      },
+      id,
+    );
+    expect(run.status).toBe('succeeded');
+    expect(hub.connection(id).state).toEqual({ n: 2 });
   });
 });

@@ -11,6 +11,7 @@ import {
   RateLimitedError,
   SourceAuthError,
   SourceDownError,
+  SourceForbiddenError,
   SourceNotFoundError,
 } from './errors.js';
 import { RunContext, runConnector, verdictOf } from './run.js';
@@ -184,6 +185,58 @@ describe('RunContext', () => {
     ]);
   });
 
+  it("fails alone a thing whose bytes the source refused, without its content id, and keeps the scope's other things", async () => {
+    const { calls, port } = recording();
+    const sent: RunItem[][] = [];
+    const upsert = port.upsert.bind(port);
+    port.upsert = async (items) => {
+      sent.push(items);
+      await upsert(items);
+    };
+    const run = runOn(port, 10);
+    let outcomes: unknown;
+    await run.scope('s', async () => {
+      outcomes = await run.contents(
+        [
+          item('s/a', 's', 'a@1'),
+          item('s/b', 's', 'b@1'),
+          item('s/c', 's', 'c@1'),
+        ],
+        async (i) => {
+          if (i.key === 's/b') throw new SourceNotFoundError('deleted');
+          if (i.key === 's/c') throw new SourceForbiddenError('locked');
+          return Buffer.from(i.key);
+        },
+      );
+    });
+    expect(outcomes).toEqual(['sent', 'refused', 'refused']);
+    expect(calls).toEqual([
+      ['upsert', ['s/a', 's/b', 's/c']],
+      ['have', ['a@1', 'b@1', 'c@1']],
+      ['putBlob', 'a@1', 's/a'],
+      ['upsert', ['s/b']],
+      ['fail', 's/b', 'not_found'],
+      ['upsert', ['s/c']],
+      ['fail', 's/c', 'forbidden'],
+    ]);
+    expect(sent.slice(1).flat()).toEqual([item('s/b', 's'), item('s/c', 's')]);
+  });
+
+  it('lets any other error of a download go up to its scope', async () => {
+    const { calls, port } = recording();
+    const run = runOn(port, 10);
+    await run.scope('s', () =>
+      run.content(item('s/a', 's', 'a@1'), async () => {
+        throw new SourceDownError('away');
+      }),
+    );
+    expect(calls).toEqual([
+      ['upsert', ['s/a']],
+      ['have', ['a@1']],
+      ['fail', 's', 'down'],
+    ]);
+  });
+
   it('uses a set the hub knows, and builds one it does not', async () => {
     const { calls, port } = recording({}, ['known']);
     const run = runOn(port);
@@ -215,6 +268,44 @@ describe('RunContext', () => {
     expect(calls).toEqual([
       ['finish', false, { at: 2 }, stableHash({ at: 1 })],
     ]);
+  });
+
+  it('finishes a run whose connector edited its state in place, expecting the state it began with', async () => {
+    const { calls, port } = recording();
+    const run = runOn(port);
+    await runConnector(
+      {
+        configure: vi.fn(),
+        sync: async (r) => {
+          (r.state as { at: number }).at = 2;
+        },
+      },
+      run,
+    );
+    expect(connection.state).toEqual({ at: 1 });
+    expect(calls).toEqual([
+      ['finish', false, { at: 2 }, stableHash({ at: 1 })],
+    ]);
+  });
+
+  it('takes a not_found or forbidden out of sync for the source down, not the connection gone', async () => {
+    for (const error of [
+      new SourceNotFoundError('a side endpoint'),
+      new SourceForbiddenError('a profile'),
+    ]) {
+      const { calls, port } = recording();
+      await runConnector(
+        {
+          configure: vi.fn(),
+          sync: async () => Promise.reject(error),
+        },
+        runOn(port),
+      );
+      expect(calls.map((c) => c.slice(0, 3))).toEqual([
+        ['fail', '', 'down'],
+        ['finish', true, { at: 1 }],
+      ]);
+    }
   });
 
   it('fails the whole connection on a source error out of sync, and rethrows any other once finished', async () => {
