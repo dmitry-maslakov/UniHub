@@ -172,7 +172,9 @@ export class RunWriter {
     ctx: RunCtx,
     contentId: string,
     content: Readable,
-    sha?: string,
+    // the sha256 sent with the bytes; a function for one that comes after
+    // them (a stream's last part), read once they are in
+    sha?: string | (() => string | undefined),
   ) {
     let ref;
     try {
@@ -197,7 +199,8 @@ export class RunWriter {
         throw new QuotaError('bytes', this.config.personalMaxBytes);
       throw error;
     }
-    if (sha !== undefined && sha.toLowerCase() !== put.hash)
+    const sent = typeof sha === 'function' ? sha() : sha;
+    if (sent !== undefined && sent.toLowerCase() !== put.hash)
       throw new ContentHashMismatchError(contentId);
     await this.stored(ctx, ref.id, put.hash, put.size);
     return { hash: put.hash, stored: true };
