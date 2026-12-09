@@ -12,7 +12,8 @@ export class GroupMembershipChangedEvent {
   constructor(
     readonly groupId: string,
     // the user whose membership changed; null when a rule's did, for
-    // everyone it takes or took
+    // everyone it takes or took. groupId is ALL_GROUP when a user's email
+    // or ban changed: any of their groups may have.
     readonly userId: string | null,
   ) {}
 }

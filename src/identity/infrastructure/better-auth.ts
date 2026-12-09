@@ -14,6 +14,7 @@ import type { ClientMetadataResourceFetch } from '@better-auth/oauth-provider';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { setSessionCookie } from 'better-auth/cookies';
 import type { PrismaClient } from '../../generated/prisma/client.js';
+import { affectsMembership } from '../domain/groups.js';
 import { FRESH_AGE_SECONDS } from '../domain/fresh-session.js';
 import type { Mail, Mailer } from '../domain/mailer.js';
 import { ADMIN_ROLE } from '../domain/reader.js';
@@ -65,6 +66,11 @@ export interface AuthDeps {
   fetchClientMetadata: ClientMetadataResourceFetch;
   // once a user's delete has committed: what other modules keep of them goes
   onUserDeleted: (userId: string) => void;
+  // Once a user's email, its verification or their ban has changed, or they
+  // are gone: their groups may have, and the epoch must go up before the
+  // request answers (ban, unban, email change and verification all come
+  // through Better Auth). Awaited.
+  onUserStandingChanged: (userId: string) => Promise<void>;
 }
 
 const logger = new Logger('Auth');
@@ -79,6 +85,7 @@ export function createAuth({
   google,
   fetchClientMetadata,
   onUserDeleted,
+  onUserStandingChanged,
 }: AuthDeps) {
   // not awaited, so how long sending takes doesn't tell whether an account
   // exists (Better Auth's advice)
@@ -121,6 +128,10 @@ export function createAuth({
       }),
     ]);
   };
+
+  // the updates that set what groups depend on, by the endpoint that made
+  // them (the after hook is not told what was set)
+  const touchingMembership = new WeakSet<object>();
 
   const auth = betterAuth({
     secret,
@@ -182,9 +193,20 @@ export function createAuth({
     // their user without a relation, so they go here.
     databaseHooks: {
       user: {
+        update: {
+          before: async (data, ctx) => {
+            if (ctx && affectsMembership(data)) touchingMembership.add(ctx);
+          },
+          // no endpoint (a script) knows nothing of what it set: assume it
+          after: async (user, ctx) => {
+            if (user && (!ctx || touchingMembership.has(ctx)))
+              await onUserStandingChanged(user.id);
+          },
+        },
         delete: {
           after: async (user) => {
             onUserDeleted(user.id);
+            await onUserStandingChanged(user.id);
             await dropAgentCredentials(user.id);
           },
         },

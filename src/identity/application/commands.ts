@@ -63,3 +63,12 @@ export abstract class GroupMemberCommand extends Command<{
 export class AddMemberCommand extends GroupMemberCommand {}
 
 export class RemoveMemberCommand extends GroupMemberCommand {}
+
+// A user's email, its verification or their ban changed, which can change
+// the groups they are in; sent by Better Auth's hook, and done before the
+// change answers.
+export class UserStandingChangedCommand extends Command<void> {
+  constructor(public readonly userId: string) {
+    super();
+  }
+}

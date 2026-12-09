@@ -79,6 +79,15 @@ export function groupIdsOf(
   return [ALL_GROUP, ...own];
 }
 
+// What of a user the groups they are in depend on: the rule reads the email
+// and whether it is verified, a ban empties the list. A change to any of
+// them may change someone's membership, though no group was touched.
+const MEMBERSHIP_FIELDS = ['email', 'emailVerified', 'banned', 'banExpires'];
+
+// whether an update of a user's row, by the names of what it sets, is one
+export const affectsMembership = (changed: Record<string, unknown>) =>
+  MEMBERSHIP_FIELDS.some((field) => field in changed);
+
 // what an admin sees of a member
 export type MemberSource = 'manual' | 'rule';
 
@@ -119,9 +128,14 @@ export interface GroupMemberView {
   source: MemberSource;
 }
 
-// The number the access cache of what a user may read keys on (with the
-// connections' own): it goes up whenever anyone's membership may have
-// changed, so what was cached for the old one is not read again.
+// The number the access cache of what a user may read keys on, with the
+// user's id and the connections' own epochs; it is the whole key for groups,
+// so no live group list goes in it. It goes up (before the change answers)
+// whenever anyone's membership may have changed: a group, its domains or a
+// manual member (the admin commands), and a user's email, verification or
+// ban (Better Auth's user hooks). What the epoch cannot see is time: a ban
+// that lapses (banExpires) moves nothing, so a cached entry is also kept for
+// a short while only.
 export abstract class GroupEpoch {
   abstract current(): Promise<number>;
   abstract bump(): Promise<number>;

@@ -1,10 +1,11 @@
 import type { ClientMetadataResourceFetch } from '@better-auth/oauth-provider';
 import { Module } from '@nestjs/common';
 import { ConfigModule, type ConfigType } from '@nestjs/config';
-import { EventBus } from '@nestjs/cqrs';
+import { CommandBus, EventBus } from '@nestjs/cqrs';
 import { AuthModule } from '@thallesp/nestjs-better-auth';
 import { PrismaService } from '../platform/database/prisma.service.js';
 import { AuthenticateAgent } from './application/authenticate-agent.js';
+import { UserStandingChangedCommand } from './application/commands.js';
 import {
   GrantCourseAccessHandler,
   RevokeCourseAccessHandler,
@@ -14,6 +15,7 @@ import {
   CreateGroupHandler,
   DeleteGroupHandler,
   GroupEpochHandler,
+  UserStandingChangedHandler,
   GroupsOfUserHandler,
   ListGroupMembersHandler,
   ListGroupsHandler,
@@ -78,6 +80,7 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
         Mailer,
         CLIENT_METADATA_FETCH,
         EventBus,
+        CommandBus,
       ],
       useFactory: (
         prisma: PrismaService,
@@ -85,6 +88,7 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
         mailer: Mailer,
         fetchClientMetadata: ClientMetadataResourceFetch,
         events: EventBus,
+        commands: CommandBus,
       ) => ({
         auth: createAuth({
           prisma,
@@ -97,6 +101,8 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
           fetchClientMetadata,
           onUserDeleted: (userId) =>
             events.publish(new UserDeletedEvent(userId)),
+          onUserStandingChanged: (userId) =>
+            commands.execute(new UserStandingChangedCommand(userId)),
         }),
         // the hub's own routes take JSON only, which no form on another
         // site can send with the user's cookie (Better Auth checks Origin)
@@ -117,6 +123,7 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
     AddMemberHandler,
     RemoveMemberHandler,
     GroupsOfUserHandler,
+    UserStandingChangedHandler,
     GroupEpochHandler,
     ListGroupsHandler,
     ListGroupMembersHandler,

@@ -1,5 +1,6 @@
 import { Ban } from './ban.js';
 import {
+  affectsMembership,
   ALL_GROUP,
   checkSlug,
   Group,
@@ -102,5 +103,19 @@ describe('slugs', () => {
   it('refuse `all`, which is everyone', () => {
     expect(() => checkSlug('all')).toThrow(ReservedGroupError);
     expect(checkSlug('ftn')).toBe('ftn');
+  });
+});
+
+describe('what moves a membership', () => {
+  it('is an email, its verification or a ban', () => {
+    for (const field of ['email', 'emailVerified', 'banned', 'banExpires'])
+      expect(affectsMembership({ [field]: null })).toBe(true);
+  });
+
+  it('is not a name, an image or a role', () => {
+    expect(affectsMembership({ name: 'Ana', image: null, role: 'admin' })).toBe(
+      false,
+    );
+    expect(affectsMembership({})).toBe(false);
   });
 });

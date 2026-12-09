@@ -16,6 +16,7 @@ import {
   DeleteGroupCommand,
   RemoveMemberCommand,
   UpdateGroupCommand,
+  UserStandingChangedCommand,
 } from './commands.js';
 import {
   AddMemberHandler,
@@ -26,6 +27,7 @@ import {
   MembershipChanges,
   RemoveMemberHandler,
   UpdateGroupHandler,
+  UserStandingChangedHandler,
 } from './group.handlers.js';
 import { GroupsOfUserQuery, ListGroupMembersQuery } from './queries.js';
 import { InMemoryGroupEpoch, InMemoryGroups } from './identity.fakes.js';
@@ -233,5 +235,23 @@ describe('the epoch of memberships', () => {
     await expect(add(id, 'nobody')).rejects.toBeInstanceOf(UnknownUserError);
     await expect(add('nope', 'bo')).rejects.toBeInstanceOf(GroupNotFoundError);
     expect(epoch.n).toBe(before);
+  });
+});
+
+describe("a user's standing", () => {
+  it('raises the epoch and says their groups may have changed', async () => {
+    const { epoch, published } = hub();
+    const changes = new MembershipChanges(epoch, {
+      publish: (e: unknown) => published.push(e),
+    } as unknown as EventBus);
+
+    await new UserStandingChangedHandler(changes).execute(
+      new UserStandingChangedCommand('ana'),
+    );
+
+    expect(epoch.n).toBe(1);
+    expect(published).toEqual([
+      new GroupMembershipChangedEvent(ALL_GROUP, 'ana'),
+    ]);
   });
 });

@@ -52,7 +52,8 @@ export class GroupsOfUserQuery extends Query<string[]> {
   }
 }
 
-// the number of the access cache's key that changes with any membership
+// The part of the access cache's key that stands for group membership: it
+// changes with any membership, a ban included (see GroupEpoch)
 export class GroupEpochQuery extends Query<number> {}
 
 export interface GroupDto {

@@ -9,6 +9,7 @@ import {
 import { UnknownUserError } from '../domain/errors.js';
 import { GroupMembershipChangedEvent } from '../domain/events.js';
 import {
+  ALL_GROUP,
   checkSlug,
   Group,
   GroupEpoch,
@@ -23,6 +24,7 @@ import {
   DeleteGroupCommand,
   RemoveMemberCommand,
   UpdateGroupCommand,
+  UserStandingChangedCommand,
 } from './commands.js';
 import {
   GroupEpochQuery,
@@ -143,6 +145,17 @@ export class RemoveMemberHandler
 {
   protected change(groupId: string, userId: string) {
     return this.groups.removeMember(groupId, userId);
+  }
+}
+
+// A user's email, verification or ban changed: their groups may have, and
+// with them what a cached read of theirs was decided on.
+@CommandHandler(UserStandingChangedCommand)
+export class UserStandingChangedHandler implements ICommandHandler<UserStandingChangedCommand> {
+  constructor(private readonly changes: MembershipChanges) {}
+
+  execute({ userId }: UserStandingChangedCommand) {
+    return this.changes.changed(ALL_GROUP, userId);
   }
 }
 
