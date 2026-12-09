@@ -1,15 +1,13 @@
 import { CommandHandler, type ICommandHandler } from '@nestjs/cqrs';
-import { Transactional } from '@nestjs-cls/transactional';
 import { CourseLink } from '../domain/course-link/course-link.js';
 import { CourseLinkRepository } from '../domain/course-link/course-link.repository.js';
 import { Course } from '../domain/course/course.js';
 import { CourseRepository } from '../domain/course/course.repository.js';
 import { CourseSlugTakenError, UnknownCourseError } from '../domain/errors.js';
-import { PortalCourseRepository } from '../domain/portal-course/portal-course.repository.js';
 import {
   CreateCourseCommand,
-  LinkPortalCourseCommand,
-  UnlinkPortalCourseCommand,
+  LinkTopItemCommand,
+  UnlinkTopItemCommand,
 } from './commands.js';
 
 @CommandHandler(CreateCourseCommand)
@@ -23,36 +21,29 @@ export class CreateCourseHandler implements ICommandHandler<CreateCourseCommand>
   }
 }
 
-// An admin's link names a portal course whether the hub has it or not, and
-// answers the same either way: what a portal read with users' own accounts
-// has is theirs to know, not an admin's. A course nothing sent yet links
-// nothing anyone reads until an account sends it.
-@CommandHandler(LinkPortalCourseCommand)
-export class LinkPortalCourseHandler implements ICommandHandler<LinkPortalCourseCommand> {
+// An admin's link names a top item by its space and key whether the hub has
+// it or not, and answers the same either way: what users' own connections
+// hold is theirs to know, not an admin's. One nothing reported yet links
+// nothing anyone reads until a connection reports it.
+@CommandHandler(LinkTopItemCommand)
+export class LinkTopItemHandler implements ICommandHandler<LinkTopItemCommand> {
   constructor(
     private readonly courses: CourseRepository,
     private readonly links: CourseLinkRepository,
-    private readonly portalCourses: PortalCourseRepository,
   ) {}
 
-  @Transactional()
-  async execute({ course: slug, portalCourse, year }: LinkPortalCourseCommand) {
+  async execute({ course: slug, top, year }: LinkTopItemCommand) {
     const course = await this.courses.findBySlug(slug);
     if (!course) throw new UnknownCourseError(slug);
-    const id = await this.portalCourses.keep(portalCourse);
-    await this.links.save(CourseLink.of({ id }, course, year));
+    await this.links.save(CourseLink.of(top, course, year));
   }
 }
 
-@CommandHandler(UnlinkPortalCourseCommand)
-export class UnlinkPortalCourseHandler implements ICommandHandler<UnlinkPortalCourseCommand> {
-  constructor(
-    private readonly links: CourseLinkRepository,
-    private readonly portalCourses: PortalCourseRepository,
-  ) {}
+@CommandHandler(UnlinkTopItemCommand)
+export class UnlinkTopItemHandler implements ICommandHandler<UnlinkTopItemCommand> {
+  constructor(private readonly links: CourseLinkRepository) {}
 
-  async execute({ portalCourse }: UnlinkPortalCourseCommand) {
-    const id = await this.portalCourses.recordId(portalCourse);
-    return { changed: id !== null && (await this.links.remove(id)) };
+  async execute({ top }: UnlinkTopItemCommand) {
+    return { changed: await this.links.remove(top) };
   }
 }

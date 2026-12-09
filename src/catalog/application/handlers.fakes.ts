@@ -1,83 +1,20 @@
-import { randomUUID } from 'node:crypto';
 import { CommandBus, CqrsModule } from '@nestjs/cqrs';
 import { Test } from '@nestjs/testing';
-import { ClsModule } from 'nestjs-cls';
-import {
-  ClsPluginTransactional,
-  NoOpTransactionalAdapter,
-} from '@nestjs-cls/transactional';
-import type { CatalogAggregate, Ingested } from '../domain/aggregate.js';
 import type { CourseLink } from '../domain/course-link/course-link.js';
 import { CourseLinkRepository } from '../domain/course-link/course-link.repository.js';
 import type { Course } from '../domain/course/course.js';
 import { CourseRepository } from '../domain/course/course.repository.js';
-import type { CatalogEvent } from '../domain/events.js';
-import {
-  PortalCourse,
-  type PortalCourseState,
-} from '../domain/portal-course/portal-course.js';
-import { PortalCourseRepository } from '../domain/portal-course/portal-course.repository.js';
-import type { PortalRef } from '../domain/portal-ref.js';
+import type { TopItemKey } from '../domain/values.js';
 import {
   CreateCourseHandler,
-  LinkPortalCourseHandler,
-  UnlinkPortalCourseHandler,
+  LinkTopItemHandler,
+  UnlinkTopItemHandler,
 } from './course.handlers.js';
 
-// In-memory ports for the course handlers' unit tests: the records as last
-// saved, by the portal's site and id.
+// In-memory ports for the course handlers' unit tests
 
-export const key = ({ portal, instance, externalId }: PortalRef) =>
-  JSON.stringify([portal, instance, externalId]);
-
-// keeps what save() was given, and loads it anew, as a database would
-class InMemory<S extends Ingested, T extends CatalogAggregate<S>> {
-  readonly records = new Map<string, S>();
-  readonly events: CatalogEvent[] = [];
-  writes = 0;
-
-  constructor(private readonly restore: (state: S) => T) {}
-
-  async getForUpdate(ref: PortalRef) {
-    const state = this.records.get(key(ref));
-    return state ? this.restore({ ...state }) : null;
-  }
-
-  findByRef(ref: PortalRef) {
-    return this.getForUpdate(ref);
-  }
-
-  async save(record: T) {
-    if (record.dirty) {
-      this.records.set(key(record.snapshot.ref), record.snapshot);
-      this.writes++;
-    }
-    this.events.push(...record.getUncommittedEvents());
-    record.uncommit();
-  }
-}
-
-export class InMemoryPortalCourses
-  extends InMemory<PortalCourseState, PortalCourse>
-  implements PortalCourseRepository
-{
-  // the ids of the portal courses links named before any account sent them
-  readonly named = new Map<string, string>();
-
-  constructor() {
-    super((state) => PortalCourse.restore(state));
-  }
-
-  async recordId(ref: PortalRef) {
-    return this.records.get(key(ref))?.id ?? this.named.get(key(ref)) ?? null;
-  }
-
-  async keep(ref: PortalRef) {
-    const id = (await this.recordId(ref)) ?? randomUUID();
-    if (!this.records.has(key(ref))) this.named.set(key(ref), id);
-    return id;
-  }
-}
+export const keyOf = ({ space, key }: TopItemKey) =>
+  JSON.stringify([space, key]);
 
 export class InMemoryCourses implements CourseRepository {
   readonly bySlug = new Map<string, Course>();
@@ -94,44 +31,29 @@ export class InMemoryCourses implements CourseRepository {
 }
 
 export class InMemoryLinks implements CourseLinkRepository {
-  readonly byPortalCourse = new Map<string, CourseLink>();
+  readonly byTop = new Map<string, CourseLink>();
 
   async save(link: CourseLink) {
-    this.byPortalCourse.set(link.portalCourseId, link);
+    this.byTop.set(keyOf(link.top), link);
   }
 
-  async remove(portalCourseId: string) {
-    return this.byPortalCourse.delete(portalCourseId);
+  async remove(top: TopItemKey) {
+    return this.byTop.delete(keyOf(top));
   }
 }
 
-// catalog's command handlers on the fakes, behind a real CommandBus;
-// @Transactional() runs, without a database
+// catalog's command handlers on the fakes, behind a real CommandBus
 export async function onFakes() {
   const fakes = {
-    portalCourses: new InMemoryPortalCourses(),
     courses: new InMemoryCourses(),
     links: new InMemoryLinks(),
   };
   const module = await Test.createTestingModule({
-    imports: [
-      CqrsModule.forRoot(),
-      ClsModule.forRoot({
-        plugins: [
-          new ClsPluginTransactional({
-            adapter: new NoOpTransactionalAdapter({
-              tx: {},
-              disableWarning: true,
-            }),
-          }),
-        ],
-      }),
-    ],
+    imports: [CqrsModule.forRoot()],
     providers: [
       CreateCourseHandler,
-      LinkPortalCourseHandler,
-      UnlinkPortalCourseHandler,
-      { provide: PortalCourseRepository, useValue: fakes.portalCourses },
+      LinkTopItemHandler,
+      UnlinkTopItemHandler,
       { provide: CourseRepository, useValue: fakes.courses },
       { provide: CourseLinkRepository, useValue: fakes.links },
     ],

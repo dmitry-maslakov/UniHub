@@ -1,6 +1,10 @@
 import { Command } from '@nestjs/cqrs';
-import type { PortalRef } from '../domain/portal-ref.js';
-import type { AcademicYear, CourseName, Slug } from '../domain/values.js';
+import type {
+  AcademicYear,
+  CourseName,
+  Slug,
+  TopItemKey,
+} from '../domain/values.js';
 
 // What admins ask of catalog: courses, and which top items they're made of.
 // What runs write goes through RunWriter (run-writer.ts), not commands.
@@ -14,21 +18,21 @@ export class CreateCourseCommand extends Command<{ id: string }> {
   }
 }
 
-// a portal course that is linked already moves to this course; one the hub
-// has nothing of yet is linked all the same
-export class LinkPortalCourseCommand extends Command<void> {
+// a top item that is linked already moves to this course; one no connector
+// has reported yet is linked all the same
+export class LinkTopItemCommand extends Command<void> {
   constructor(
     public readonly course: Slug,
-    public readonly portalCourse: PortalRef,
+    public readonly top: TopItemKey,
     public readonly year: AcademicYear | null,
   ) {
     super();
   }
 }
 
-// unlinking one the hub has nothing of changes nothing
-export class UnlinkPortalCourseCommand extends Command<{ changed: boolean }> {
-  constructor(public readonly portalCourse: PortalRef) {
+// unlinking one that isn't linked changes nothing
+export class UnlinkTopItemCommand extends Command<{ changed: boolean }> {
+  constructor(public readonly top: TopItemKey) {
     super();
   }
 }

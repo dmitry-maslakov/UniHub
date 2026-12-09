@@ -1,18 +1,22 @@
 import { z } from 'zod';
-import { StoredText } from '@app/kernel';
-import { AcademicYear, CourseName, Slug } from '../../domain/values.js';
+import {
+  AcademicYear,
+  CourseName,
+  Slug,
+  TopItemKey,
+} from '../../domain/values.js';
 
 // What the admin routes take, each value checked against its own rules
 // (ValidationModule): a bad one is a 400, never a command.
 
-// a portal course's id as its portal has it; text postgres can't keep would
-// fail the lookup with a 500
-export const ExternalId = StoredText.min(1);
-
 export const newCourse = z.object({ slug: Slug, name: CourseName });
 
-export const courseLink = z.object({
+// a top item linked to a course, by its space and key
+export const courseLink = TopItemKey.extend({
   course: Slug,
-  // none for a portal course that spans years
+  // none for a top item that spans years
   year: AcademicYear.nullable().default(null),
 });
+
+// a top item to unlink, in the query string
+export const topItem = TopItemKey;
