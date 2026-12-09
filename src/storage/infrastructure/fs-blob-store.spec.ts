@@ -111,6 +111,16 @@ describe('FsBlobStore', () => {
     expect(await readdir(join(root, 'tmp'))).toEqual(['in-flight']);
   });
 
+  it('deletes content, and deleting what is not there is no error', async () => {
+    await store.put(Readable.from([content]));
+
+    await store.delete(hash);
+    await store.delete(hash);
+
+    await expect(stat(blobPath())).rejects.toThrow();
+    await expect(store.get(hash)).rejects.toThrow();
+  });
+
   it('refuses anything that is not a sha256 as a hash', async () => {
     // a value that skipped ContentHash.parse
     const path = '../../etc/passwd' as ContentHash;

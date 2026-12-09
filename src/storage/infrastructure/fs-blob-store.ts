@@ -105,4 +105,8 @@ export class FsBlobStore extends BlobStore implements OnModuleInit {
   async size(hash: ContentHash) {
     return (await stat(this.pathOf(hash))).size;
   }
+
+  async delete(hash: ContentHash) {
+    await rm(this.pathOf(hash), { force: true });
+  }
 }
