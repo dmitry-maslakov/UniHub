@@ -3,6 +3,7 @@ import { Readable, Transform, pipeline } from 'node:stream';
 import { Inject, Injectable } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import { Transactional } from '@nestjs-cls/transactional';
+import { MediaType } from '@app/kernel';
 import { BlobStore, ContentTooLargeError } from '../../storage/contracts.js';
 import { catalogConfig } from '../catalog.config.js';
 import {
@@ -95,7 +96,9 @@ export class RunWriter {
         type: item.type,
         title: item.title ?? '',
         url: item.url ?? null,
-        mime: item.mime ?? null,
+        // its essence, as everything that reads a link takes it; a portal's
+        // type that is none is unknown
+        mime: MediaType.safeParse(item.mime).data ?? null,
         size: item.size ?? null,
         publishedAt: item.publishedAt ?? null,
         sourceUpdatedAt: item.updatedAt ?? null,
