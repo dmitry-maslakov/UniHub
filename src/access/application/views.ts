@@ -1,8 +1,5 @@
 import type { Json, MediaType } from '@app/kernel';
-import type {
-  CourseFileDto,
-  CourseItemDto,
-} from '../../catalog/contracts.js';
+import type { CourseFileDto, CourseItemDto } from '../../catalog/contracts.js';
 import type { TextInfo } from '../../processing/contracts.js';
 import type { GroupedCourse, Via } from './grouping.js';
 

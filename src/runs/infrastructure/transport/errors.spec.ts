@@ -46,7 +46,11 @@ describe('toConnectError', () => {
       [new StateTooLargeError(1), Code.InvalidArgument, 'STATE_TOO_LARGE'],
       [new QuotaError('items', 1), Code.ResourceExhausted, 'QUOTA'],
       [new ContentTooLargeError(1), Code.OutOfRange, 'CONTENT_TOO_LARGE'],
-      [new RunLostError('its lease ran out'), Code.FailedPrecondition, 'RUN_LOST'],
+      [
+        new RunLostError('its lease ran out'),
+        Code.FailedPrecondition,
+        'RUN_LOST',
+      ],
     ] as const;
     for (const [error, code, reason] of cases) {
       const answer = toConnectError(error);
@@ -83,7 +87,9 @@ describe('toConnectError', () => {
 describe('hubReasonOfDomain', () => {
   it("is the contract's reason of an error that has one", () => {
     expect(hubReasonOfDomain(new QuotaError('bytes', 1))).toBe('QUOTA');
-    expect(hubReasonOfDomain(new RunLostError('its lease ran out'))).toBe('RUN_LOST');
+    expect(hubReasonOfDomain(new RunLostError('its lease ran out'))).toBe(
+      'RUN_LOST',
+    );
     expect(
       hubReasonOfDomain(new ContentHashMismatchError('x')),
     ).toBeUndefined();

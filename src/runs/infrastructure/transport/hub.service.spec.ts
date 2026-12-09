@@ -360,7 +360,9 @@ describe('blobs over HTTP', () => {
     await client('grpc', tokens.rt_a).rpc.upsert({
       items: [item({ key: 'f', type: 'file', contentId: 'wiki/x:1@v 2' })],
     });
-    await client('grpc', tokens.rt_a).rpc.have({ contentIds: ['wiki/x:1@v 2'] });
+    await client('grpc', tokens.rt_a).rpc.have({
+      contentIds: ['wiki/x:1@v 2'],
+    });
   }
 
   it('stores the bytes under the content id and answers their sha256, with or without one sent', async () => {

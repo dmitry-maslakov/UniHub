@@ -1,10 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { QueryBus } from '@nestjs/cqrs';
 import type { ContentHash } from '@app/kernel';
-import {
-  ListFindingsQuery,
-  type CourseSlug,
-} from '../../catalog/contracts.js';
+import { ListFindingsQuery, type CourseSlug } from '../../catalog/contracts.js';
 import {
   ListContainersQuery,
   SearchTextsQuery,

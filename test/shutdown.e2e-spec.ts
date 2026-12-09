@@ -31,8 +31,7 @@ class SlowAggregator implements HandlesMessages<typeof CONTENT_REFERENCED> {
   started = false;
 
   async handle(message: Message<typeof CONTENT_REFERENCED>) {
-    if (message.payload.hash === marker)
-      this.started = true;
+    if (message.payload.hash === marker) this.started = true;
     await sleep(1_500);
   }
 }
