@@ -155,6 +155,37 @@ describe('AccessScope', () => {
     });
   });
 
+  it("prefers her own links, then those subscribed to, then her groups' others, each with its sets", async () => {
+    world.groups.set('ana', ['g:ftn', 'g:math']);
+    world.subscriptions.set('ana', ['math-wiki']);
+    world.sets = [
+      { connectionId: 'ana-canvas', setId: 'own-commit' },
+      { connectionId: 'ftn-wiki', setId: 'ftn-commit' },
+    ];
+    const scope = await world.of('ana');
+    expect(scope.preference()).toEqual([
+      { connectionIds: ['ana-canvas'], setIds: ['own-commit'] },
+      { connectionIds: ['math-wiki'], setIds: [] },
+      { connectionIds: ['ftn-wiki'], setIds: ['ftn-commit'] },
+    ]);
+    expect(scope.reader()).toEqual({
+      scope: scope.links(),
+      prefer: scope.preference(),
+    });
+  });
+
+  it('prefers nothing for a banned user, nor a connection she no longer reads', async () => {
+    world.connections[0] = connection('ana-canvas', 'ana', {
+      status: 'rejected',
+    });
+    expect((await world.of('ana')).preference()[0]).toEqual({
+      connectionIds: [],
+      setIds: [],
+    });
+    world.standing.set('ana', { kind: 'banned' });
+    expect((await world.of('ana')).preference()).toEqual([]);
+  });
+
   it('reads the sets her connections use, not those of others', async () => {
     world.sets = [
       { connectionId: 'ftn-wiki', setId: 'commit-1' },

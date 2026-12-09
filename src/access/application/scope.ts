@@ -7,6 +7,8 @@ import {
   SetsInUseQuery,
   type GrantSource,
   type LinkScope,
+  type LinkTier,
+  type Reader,
   type SetInUse,
 } from '../../catalog/contracts.js';
 import { ALL_GROUP, StandingQuery } from '../../identity/contracts.js';
@@ -85,6 +87,8 @@ export class AccessScope {
     private readonly granting: readonly string[],
     // the user's own connections and those subscribed to that they read
     readonly subscribedOrOwn: readonly string[],
+    // the user's own connections they read
+    private readonly own: readonly string[],
     readonly at: Date,
   ) {}
 
@@ -95,6 +99,7 @@ export class AccessScope {
       true,
       new Map(),
       new Map(),
+      [],
       [],
       [],
       [],
@@ -166,6 +171,7 @@ export class AccessScope {
       admin ? EMPTY : grantRoots,
       granting,
       [...new Set([...own, ...followed])].sort(),
+      own.sort(),
       at,
     );
   }
@@ -202,6 +208,28 @@ export class AccessScope {
       this.subscribedOrOwn,
       this.setsOf(new Set(this.subscribedOrOwn)),
     );
+  }
+
+  // Which of the links the user reads an item's metadata comes from, first
+  // to last (catalog's Reader): their own connections', those they
+  // subscribed to, their groups' others, each with the sets it uses; then
+  // anything else (a grant's, or anyone's for an admin)
+  preference(): LinkTier[] {
+    if (this.banned) return [];
+    const own = new Set(this.own);
+    const followed = new Set(this.subscribedOrOwn.filter((id) => !own.has(id)));
+    const groups = new Set(
+      this.connectionIds.filter((id) => !own.has(id) && !followed.has(id)),
+    );
+    return [own, followed, groups].map((ids) => ({
+      connectionIds: [...ids].sort(),
+      setIds: this.setsOf(ids),
+    }));
+  }
+
+  // what catalog's reader queries take: the links read, and the preference
+  reader(): Reader {
+    return { scope: this.links(), prefer: this.preference() };
   }
 
   // what a scope of this user's reads, as a key for a cache: the
