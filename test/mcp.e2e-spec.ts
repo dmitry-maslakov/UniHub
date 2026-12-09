@@ -1,12 +1,11 @@
-import { Readable } from 'node:stream';
 import type { INestApplication } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
-import { NO_INSTANCE, PluginName, PortalId } from '@app/kernel';
+import { PluginName } from '@app/kernel';
 import {
   AcademicYear,
   CourseName,
   CreateCourseCommand,
-  LinkPortalCourseCommand,
+  LinkTopItemCommand,
   Slug,
 } from '../src/catalog/contracts.js';
 import { GrantCourseAccessCommand } from '../src/identity/contracts.js';
@@ -16,7 +15,7 @@ import { UnpackingRepository } from '../src/processing/domain/unpacking.js';
 import { bootApp } from './app.js';
 import { accounts, ORIGIN } from './accounts.js';
 import { processorsOn } from './fake-plugins.js';
-import { portalIngest } from './ingest.js';
+import { sources } from './sources.js';
 import { sha256 } from './sha256.js';
 
 // Each tool once, behind the API key, the request checks and the limit.
@@ -24,7 +23,7 @@ import { sha256 } from './sha256.js';
 // McpRequestMiddleware, who reads what on fakes (CourseReader); a tool
 // declares which schema it takes, so one bad call each shows it is there.
 
-const PORTAL = 'mcp-test';
+const SPACE = 'mcp-test';
 
 describe('MCP', { timeout: 20_000 }, () => {
   let app: INestApplication;
@@ -62,20 +61,37 @@ describe('MCP', { timeout: 20_000 }, () => {
     const prisma = app.get(PrismaService);
     const commands = app.get(CommandBus);
 
-    const ingest = portalIngest(app, PORTAL);
-    await ingest.course({ externalId: 'c1', name: 'Algorithms 2026' });
-    await ingest.item({
-      externalId: 'p1',
-      course: 'c1',
-      kind: 'announcement',
-      title: 'Exam on Friday',
-      raw: { body: 'Bring a pen' },
+    const src = sources(app, SPACE);
+    // a group's connection nobody is in reads the course; the agent's user
+    // is granted it
+    const staff = await src.connection({
+      type: 'group',
+      id: await src.group('mcp-staff', []),
     });
-    await ingest.file({ externalId: 'f1', course: 'c1', name: 'sorting.pdf' });
-    const { hash } = await ingest.content(
-      'f1',
-      Readable.from([Buffer.from('%PDF sorting')]),
+    const sorting = Buffer.from('%PDF sorting');
+    await src.run(
+      staff,
+      [
+        { key: 'c1', type: 'course', title: 'Algorithms 2026' },
+        {
+          key: 'p1',
+          parent: 'c1',
+          type: 'announcement',
+          title: 'Exam on Friday',
+          meta: { body: '<p>Bring a pen</p>' },
+          text: 'Bring a pen',
+        },
+        {
+          key: 'f1',
+          parent: 'p1',
+          type: 'attachment',
+          title: 'sorting.pdf',
+          contentId: 'f1@1',
+        },
+      ],
+      { 'f1@1': sorting },
     );
+    const hash = sha256(sorting);
     await prisma.representation.create({
       data: {
         hash,
@@ -156,28 +172,14 @@ describe('MCP', { timeout: 20_000 }, () => {
         parts: ['', 'second page of a scan'],
       },
     });
-    fileId = (
-      await prisma.file.findUniqueOrThrow({
-        where: {
-          portal_instance_externalId: {
-            instance: NO_INSTANCE,
-            portal: PORTAL,
-            externalId: 'f1',
-          },
-        },
-      })
-    ).id;
+    fileId = await src.itemId('f1');
     const { id: courseId } = await commands.execute(
       new CreateCourseCommand(Slug.parse('alg'), CourseName.parse('Algoritmi')),
     );
     await commands.execute(
-      new LinkPortalCourseCommand(
+      new LinkTopItemCommand(
         Slug.parse('alg'),
-        {
-          portal: PortalId.parse(PORTAL),
-          instance: NO_INSTANCE,
-          externalId: 'c1',
-        },
+        { space: SPACE, key: 'c1' },
         AcademicYear.parse(2026),
       ),
     );
@@ -234,7 +236,7 @@ describe('MCP', { timeout: 20_000 }, () => {
     expect(res.headers['x-ratelimit-limit-mcp']).toBe('600');
   });
 
-  it("reads the user's courses, posts and files", async () => {
+  it("reads the user's courses, items and files", async () => {
     const courses = await call('list_courses');
     expect(JSON.parse(courses.content[0].text)).toEqual([
       expect.objectContaining({ slug: 'alg', name: 'Algoritmi' }),
@@ -245,16 +247,26 @@ describe('MCP', { timeout: 20_000 }, () => {
     expect(listed).toEqual([
       expect.objectContaining({
         title: 'Exam on Friday',
-        raw: { body: 'Bring a pen' },
+        meta: { body: '<p>Bring a pen</p>' },
+        hasText: true,
       }),
     ]);
-    // as search answers it
+    // as search answers it, with its text
     const item = await call('read_item', { item: listed[0].id });
-    expect(JSON.parse(item.content[0].text)).toEqual(listed[0]);
+    expect(JSON.parse(item.content[0].text)).toEqual({
+      ...listed[0],
+      text: 'Bring a pen',
+    });
 
+    // attached to the post, and listed under it
     const files = await call('list_files', { course: 'alg' });
     expect(JSON.parse(files.content[0].text)).toEqual([
-      expect.objectContaining({ id: fileId, name: 'sorting.pdf' }),
+      expect.objectContaining({
+        id: fileId,
+        name: 'sorting.pdf',
+        parentId: listed[0].id,
+        path: 'Exam on Friday',
+      }),
     ]);
 
     // every text of the page, under its name, the longest first; one with

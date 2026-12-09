@@ -1,29 +1,27 @@
-import { Readable } from 'node:stream';
 import type { INestApplication } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
-import { NO_INSTANCE, PortalId } from '@app/kernel';
 import {
   AcademicYear,
   CourseName,
   CreateCourseCommand,
-  LinkPortalCourseCommand,
+  LinkTopItemCommand,
   Slug,
 } from '../src/catalog/contracts.js';
-import { GrantCourseAccessCommand } from '../src/identity/contracts.js';
 import type { Mail } from '../src/identity/domain/mailer.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
 import { bootApp } from './app.js';
 import { accounts, ORIGIN } from './accounts.js';
 import { processorsOn } from './fake-plugins.js';
-import { portalIngest } from './ingest.js';
 import { sha256 } from './sha256.js';
+import { sources } from './sources.js';
 
 // Each REST route once, and what only the queries decide: which files a
 // course shows, in what order, a page at a time. Who reads what is checked
-// on fakes (CourseReader), what a request may hold on its schemas; a route
-// declares which schema it takes, so one bad request each shows it is there.
+// on fakes (CourseReader, AccessScope), what a request may hold on its
+// schemas; a route declares which schema it takes, so one bad request each
+// shows it is there.
 
-const PORTAL = 'rest-test';
+const SPACE = 'rest-test';
 
 describe('REST API', { timeout: 20_000 }, () => {
   let app: INestApplication;
@@ -54,94 +52,107 @@ describe('REST API', { timeout: 20_000 }, () => {
     });
     const prisma = app.get(PrismaService);
     const commands = app.get(CommandBus);
+    const src = sources(app, SPACE);
 
-    // c1 is the student's course, c2 someone else's
-    const ingest = portalIngest(app, PORTAL);
-    await ingest.course({ externalId: 'c1', name: 'OS 2026' });
-    await ingest.course({ externalId: 'c2', name: 'Networks' });
-    for (const [id, day] of [
-      ['old', '2026-10-01'],
-      ['new', '2026-10-20'],
-      ['gone', '2026-10-25'],
-    ])
-      await ingest.item({
-        externalId: id,
-        course: 'c1',
-        kind: 'announcement',
-        title: `post ${id}`,
-        publishedAt: new Date(day),
-        raw: { body: `text of ${id}` },
-      });
-    await ingest.removeItem('gone');
-    await ingest.item({
-      externalId: 'gone-later',
-      course: 'c1',
-      kind: 'announcement',
-      title: 'exam solutions (too early)',
-      raw: {},
+    student = await signUp('student@rest.test');
+    stranger = await signUp('stranger@rest.test');
+    admin = await signUp('admin@rest.test');
+    await makeAdmin('admin@rest.test');
+
+    // c1 is the student's own connection's course, c2 a group's she isn't
+    // in, with the same slides
+    const own = await src.connection({
+      type: 'user',
+      id: await userId('student@rest.test'),
     });
-
-    const files: [string, object, Buffer | null][] = [
+    const staff = await src.connection({
+      type: 'group',
+      id: await src.group('rest-staff', []),
+    });
+    await src.run(
+      own,
       [
-        'slides',
+        { key: 'c1', type: 'course', title: 'OS 2026' },
         {
-          course: 'c1',
-          name: 'Predavanje 1 — procesi.pdf',
-          path: 'lectures',
+          key: 'old',
+          parent: 'c1',
+          type: 'announcement',
+          title: 'post old',
+          publishedAt: new Date('2026-10-01'),
+          text: 'text of old',
+        },
+        {
+          key: 'new',
+          parent: 'c1',
+          type: 'announcement',
+          title: 'post new',
+          publishedAt: new Date('2026-10-20'),
+          meta: { body: 'html of new' },
+          text: 'text of new',
+        },
+        { key: 'lectures', parent: 'c1', type: 'folder', title: 'lectures' },
+        {
+          key: 'slides',
+          parent: 'lectures',
+          type: 'file',
+          title: 'Predavanje 1 — procesi.pdf',
           mime: 'application/pdf',
           updatedAt: new Date('2026-10-28T09:30:00Z'),
+          contentId: 'slides@1',
         },
-        slides,
-      ],
-      // with a post that gets removed
-      [
-        'solutions',
-        { item: 'gone-later', name: 'solutions.pdf' },
-        Buffer.from('%PDF answers'),
-      ],
-      // attached to a post, no course of its own
-      [
-        'homework',
-        { item: 'new', name: 'homework.docx' },
-        Buffer.from('PK homework'),
-      ],
-      ['removed', { course: 'c1', name: 'old.pdf' }, Buffer.from('%PDF old')],
-      // a page that would run in the hub's own origin if a browser showed it
-      [
-        'page',
-        { course: 'c1', name: 'page.html', mime: 'text/html' },
-        Buffer.from('<script>alert(1)</script>'),
-      ],
-      // the same bytes, in a course the student wasn't given
-      ['copy', { course: 'c2', name: 'copy.pdf' }, slides],
-      ['no-content', { course: 'c1', name: 'notes.pdf' }, null],
-      [
-        'odd',
+        // attached to a post
         {
-          course: 'c1',
-          name: "O'Brien (1).pdf",
-          mime: 'application/pdf — scan',
+          key: 'homework',
+          parent: 'new',
+          type: 'attachment',
+          title: 'homework.docx',
+          contentId: 'homework@1',
         },
-        Buffer.from('%PDF scan'),
+        // a page that would run in the hub's own origin if a browser showed it
+        {
+          key: 'page',
+          parent: 'c1',
+          type: 'file',
+          title: 'page.html',
+          mime: 'text/html',
+          contentId: 'page@1',
+        },
+        // bytes the hub doesn't have
+        {
+          key: 'no-content',
+          parent: 'c1',
+          type: 'file',
+          title: 'notes.pdf',
+          contentId: 'notes@1',
+        },
+        {
+          key: 'odd',
+          parent: 'c1',
+          type: 'file',
+          title: "O'Brien (1).pdf",
+          mime: 'application/pdf — scan',
+          contentId: 'odd@1',
+        },
       ],
-    ];
-    for (const [externalId, record, content] of files) {
-      await ingest.file({ externalId, ...record } as never);
-      if (content) await ingest.content(externalId, Readable.from([content]));
-      ids[externalId] = (
-        await prisma.file.findUniqueOrThrow({
-          where: {
-            portal_instance_externalId: {
-              instance: NO_INSTANCE,
-              portal: PORTAL,
-              externalId,
-            },
-          },
-        })
-      ).id;
-    }
-    await ingest.removeFile('removed');
-    await ingest.removeItem('gone-later');
+      {
+        'slides@1': slides,
+        'homework@1': Buffer.from('PK homework'),
+        'page@1': Buffer.from('<script>alert(1)</script>'),
+        'odd@1': Buffer.from('%PDF scan'),
+      },
+    );
+    await src.run(staff, [
+      { key: 'c2', type: 'course', title: 'Networks' },
+      {
+        key: 'copy',
+        parent: 'c2',
+        type: 'file',
+        title: 'copy.pdf',
+        contentId: 'slides@1',
+      },
+    ]);
+    for (const key of ['new', 'slides', 'page', 'odd', 'copy', 'no-content'])
+      ids[key] = await src.itemId(key);
 
     // two versions of one processor's text, another processor's, and the
     // text of one that's off, first by name
@@ -155,7 +166,7 @@ describe('REST API', { timeout: 20_000 }, () => {
         data: { hash: sha256(slides), processor, version, parts: [...parts] },
       });
 
-    for (const [slug, name, externalId] of [
+    for (const [slug, name, key] of [
       ['sys', 'Operativni sistemi', 'c1'],
       ['net', 'Mreže', 'c2'],
     ]) {
@@ -163,24 +174,13 @@ describe('REST API', { timeout: 20_000 }, () => {
         new CreateCourseCommand(Slug.parse(slug), CourseName.parse(name)),
       ));
       await commands.execute(
-        new LinkPortalCourseCommand(
+        new LinkTopItemCommand(
           Slug.parse(slug),
-          { portal: PortalId.parse(PORTAL), instance: NO_INSTANCE, externalId },
+          { space: SPACE, key },
           AcademicYear.parse(2026),
         ),
       );
     }
-
-    student = await signUp('student@rest.test');
-    stranger = await signUp('stranger@rest.test');
-    admin = await signUp('admin@rest.test');
-    await commands.execute(
-      new GrantCourseAccessCommand(
-        await userId('student@rest.test'),
-        courseIds.sys,
-      ),
-    );
-    await makeAdmin('admin@rest.test');
   });
 
   afterAll(() => app.close());
@@ -197,30 +197,34 @@ describe('REST API', { timeout: 20_000 }, () => {
       {
         slug: 'sys',
         name: 'Operativni sistemi',
-        sources: [PORTAL],
-        portalCourses: [
+        sources: [SPACE],
+        sourceCourses: [
           {
-            portal: PORTAL,
-            externalId: 'c1',
-            name: 'OS 2026',
+            space: SPACE,
+            key: 'c1',
+            title: 'OS 2026',
             url: null,
             year: 2026,
-            via: 'link',
+            connector: SPACE,
+            via: 'own',
           },
         ],
         hidden: false,
       },
     ]);
 
-    // newest first, the removed one left out
+    // newest first, a folder too
     const items = await get('/api/courses/sys/items', student).expect(200);
     expect(items.body.map((i: { title: string }) => i.title)).toEqual([
       'post new',
       'post old',
+      'lectures',
     ]);
-    expect(items.body[0].raw).toEqual({ body: 'text of new' });
+    expect(items.body[0]).toMatchObject({
+      meta: { body: 'html of new' },
+      hasText: true,
+    });
 
-    // neither a removed file nor the attachment of a removed post
     const files = await get('/api/courses/sys/files', student).expect(200);
     const byName = Object.fromEntries(
       files.body.map((f: { name: string }) => [f.name, f]),
@@ -234,7 +238,8 @@ describe('REST API', { timeout: 20_000 }, () => {
         'page.html',
       ].sort(),
     );
-    expect(byName['homework.docx'].itemId).toBe(items.body[0].id);
+    expect(byName['homework.docx'].parentId).toBe(items.body[0].id);
+    expect(byName['Predavanje 1 — procesi.pdf'].path).toBe('lectures');
     expect(byName['notes.pdf'].hasContent).toBe(false);
     expect(byName['Predavanje 1 — procesi.pdf'].changedAt).toBe(
       '2026-10-28T09:30:00.000Z',
@@ -243,28 +248,19 @@ describe('REST API', { timeout: 20_000 }, () => {
   });
 
   // as search answers it
-  it('opens a post, none a course does not show, nor one of a course not given', async () => {
+  it('opens an item, none that is a file, nor one of a course she does not read', async () => {
     const [newest] = (await get('/api/courses/sys/items', student).expect(200))
       .body;
-    const gone = await app.get(PrismaService).item.findUniqueOrThrow({
-      where: {
-        portal_instance_externalId: {
-          instance: NO_INSTANCE,
-          portal: PORTAL,
-          externalId: 'gone',
-        },
-      },
-    });
 
     expect(
       (await get(`/api/items/${newest.id}`, student).expect(200)).body,
     ).toEqual(newest);
-    await get(`/api/items/${gone.id}`, student).expect(404);
+    await get(`/api/items/${ids.slides}`, student).expect(404);
     await get(`/api/items/${newest.id}`, stranger).expect(404);
     await get('/api/items/not-an-id', student).expect(400);
   });
 
-  it("answers a post's text, as the hub reads it", async () => {
+  it("answers an item's text, as its connector sent it", async () => {
     const [newest] = (await get('/api/courses/sys/items', student).expect(200))
       .body;
 
@@ -275,7 +271,7 @@ describe('REST API', { timeout: 20_000 }, () => {
     await get('/api/items/not-an-id/text', student).expect(400);
   });
 
-  it('lists only the files of the post named', async () => {
+  it('lists only the files right under the item named', async () => {
     const [newest, oldest] = (
       await get('/api/courses/sys/items', student).expect(200)
     ).body;
@@ -305,6 +301,9 @@ describe('REST API', { timeout: 20_000 }, () => {
     expect(second.body.map((i: { title: string }) => i.title)).toEqual([
       'post old',
     ]);
+    expect(
+      (await get('/api/courses/sys/files?offset=4', student).expect(200)).body,
+    ).toHaveLength(1);
   });
 
   it('checks a request against the schema its route takes', async () => {
@@ -388,13 +387,15 @@ describe('REST API', { timeout: 20_000 }, () => {
     ).expect(400);
   });
 
-  it('finds no file a course does not show, nor one of a course not given', async () => {
-    // removed, or the attachment of a removed post
-    await get(`/api/files/${ids.removed}`, student).expect(404);
-    await get(`/api/files/${ids.solutions}/content`, student).expect(404);
+  it('finds no file of a course she does not read, nor bytes the hub lacks', async () => {
+    await get(`/api/files/${ids['no-content']}/content`, student).expect(404);
     // the same bytes in another course don't open that course's file
     await get(`/api/files/${ids.copy}`, student).expect(404);
-    expect((await get('/api/courses', stranger).expect(200)).body).toEqual([]);
+    expect(
+      (await get('/api/courses', stranger).expect(200)).body.filter(
+        (c: { slug: string }) => ['sys', 'net'].includes(c.slug),
+      ),
+    ).toEqual([]);
     await get(`/api/files/${ids.slides}`, stranger).expect(404);
   });
 
@@ -417,9 +418,9 @@ describe('REST API', { timeout: 20_000 }, () => {
     });
     const grant = `/api/users/${id}/courses/${courseIds.net}`;
     const slugs = async () =>
-      (await get('/api/courses', reader).expect(200)).body.map(
-        (c: { slug: string }) => c.slug,
-      );
+      (await get('/api/courses', reader).expect(200)).body
+        .map((c: { slug: string }) => c.slug)
+        .filter((slug: string) => ['sys', 'net'].includes(slug));
 
     await http().put(grant).expect(401);
     await as(student).put(grant).expect(403);

@@ -1,15 +1,13 @@
-import { Readable } from 'node:stream';
 import { buffer } from 'node:stream/consumers';
 import type { INestApplication } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
 import yauzl from 'yauzl';
 import yazl from 'yazl';
-import { NO_INSTANCE, PortalId } from '@app/kernel';
 import { ArchivesModule } from '@app/plugins/archives';
 import {
   CourseName,
   CreateCourseCommand,
-  LinkPortalCourseCommand,
+  LinkTopItemCommand,
   Slug,
 } from '../src/catalog/contracts.js';
 import { GrantCourseAccessCommand } from '../src/identity/contracts.js';
@@ -18,18 +16,17 @@ import { PrismaService } from '../src/platform/database/prisma.service.js';
 import { accounts } from './accounts.js';
 import { bootApp } from './app.js';
 import { BlobStore } from '../src/storage/contracts.js';
-import { portalIngest } from './ingest.js';
+import { sources } from './sources.js';
 
 // Several files as one zip through the API: the wiring (Redis, the routes,
 // the zip on the wire). Who may download what is checked on fakes
 // (Downloads, CourseReader), the entry names in zipEntryNames's spec.
 
-const PORTAL = 'downloads-test';
+const SPACE = 'downloads-test';
 const slides = Buffer.from('%PDF slides about caches');
 // no .txt: plugins.e2e-spec's text processor takes those, from any spec's queue
 const notes = Buffer.from('notes at the top');
-// a portal rounds sizes: this one reports a thousand bytes too many
-const rounded = Buffer.from('rounded off by the portal');
+const rounded = Buffer.from('rounded off by the source');
 const main = 'int main(void) { return 0; }\n';
 
 async function zipOf(files: Record<string, string>) {
@@ -77,39 +74,45 @@ describe('downloads', { timeout: 30_000 }, () => {
     const prisma = app.get(PrismaService);
     const commands = app.get(CommandBus);
 
-    const ingest = portalIngest(app, PORTAL);
-    await ingest.course({ externalId: 'c1', name: 'Arhitektura' });
-    await ingest.course({ externalId: 'c2', name: 'Ispiti' });
-    const files: [string, string, string, string, Buffer][] = [
-      ['slides', 'c1', 'lectures', 'slides.pdf', slides],
-      ['notes', 'c1', '', 'notes.md', notes],
-      ['labs', 'c1', 'Labs', 'labs.zip', await zipOf({ 'lab/a.c': main })],
-      ['rounded', 'c1', '', 'rounded.md', rounded],
-      ['exam', 'c2', '', 'exam.pdf', Buffer.from('%PDF answers')],
-    ];
-    for (const [externalId, course, path, name, content] of files) {
-      await ingest.file({
-        externalId,
-        course,
-        path,
-        name,
-        size: content.length + (externalId === 'rounded' ? 1000 : 0),
-      });
-      await ingest.content(externalId, Readable.from([content]));
-      ids[externalId] = (
-        await prisma.file.findUniqueOrThrow({
-          where: {
-            portal_instance_externalId: {
-              instance: NO_INSTANCE,
-              portal: PORTAL,
-              externalId,
-            },
-          },
-        })
-      ).id;
-    }
+    const src = sources(app, SPACE);
 
-    for (const [slug, externalId] of [
+    // a group's connection, of two courses: the student is granted the
+    // first alone
+    const staff = await src.connection({
+      type: 'group',
+      id: await src.group('downloads-staff', []),
+    });
+    const files: [string, string, string | null, string, Buffer][] = [
+      ['slides', 'c1', 'lectures', 'slides.pdf', slides],
+      ['notes', 'c1', null, 'notes.md', notes],
+      ['labs', 'c1', 'Labs', 'labs.zip', await zipOf({ 'lab/a.c': main })],
+      ['rounded', 'c1', null, 'rounded.md', rounded],
+      ['exam', 'c2', null, 'exam.pdf', Buffer.from('%PDF answers')],
+    ];
+    await src.run(
+      staff,
+      [
+        { key: 'c1', type: 'course', title: 'Arhitektura' },
+        { key: 'c2', type: 'course', title: 'Ispiti' },
+        { key: 'lectures', parent: 'c1', type: 'folder', title: 'lectures' },
+        { key: 'Labs', parent: 'c1', type: 'folder', title: 'Labs' },
+        ...files.map(([key, course, folder, title, content]) => ({
+          key,
+          parent: folder ?? course,
+          type: 'file',
+          title,
+          // a source rounds sizes: this one reports a thousand bytes too many
+          size: content.length + (key === 'rounded' ? 1000 : 0),
+          contentId: `${key}@1`,
+        })),
+      ],
+      Object.fromEntries(
+        files.map(([key, , , , content]) => [`${key}@1`, content]),
+      ),
+    );
+    for (const [key] of files) ids[key] = await src.itemId(key);
+
+    for (const [slug, key] of [
       ['dl-ar', 'c1'],
       ['dl-ispiti', 'c2'],
     ] as const) {
@@ -117,11 +120,7 @@ describe('downloads', { timeout: 30_000 }, () => {
         new CreateCourseCommand(Slug.parse(slug), CourseName.parse(slug)),
       );
       await commands.execute(
-        new LinkPortalCourseCommand(
-          Slug.parse(slug),
-          { portal: PortalId.parse(PORTAL), instance: NO_INSTANCE, externalId },
-          null,
-        ),
+        new LinkTopItemCommand(Slug.parse(slug), { space: SPACE, key }, null),
       );
     }
     student = await signUp('student@downloads.test');
@@ -178,12 +177,12 @@ describe('downloads', { timeout: 30_000 }, () => {
     }
   });
 
-  it("zips a file whole though the portal's size for it is off", async () => {
+  it("zips a file whole though the source's size for it is off", async () => {
     const { body } = await post(student, [
       { file: ids.rounded },
       { file: ids.notes },
     ]).expect(201);
-    // what is stored counts, not the portal's size
+    // what is stored counts, not the source's size
     expect(body.size).toBe(rounded.length + notes.length);
 
     const zip = await fetchZip(body.url, student).expect(200);

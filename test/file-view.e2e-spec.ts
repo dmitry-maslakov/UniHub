@@ -1,28 +1,16 @@
 import { readFileSync } from 'node:fs';
-import { Readable } from 'node:stream';
 import type { INestApplication } from '@nestjs/common';
-import { CommandBus } from '@nestjs/cqrs';
 import sharp from 'sharp';
-import { NO_INSTANCE, PortalId } from '@app/kernel';
-import {
-  AcademicYear,
-  CourseName,
-  CreateCourseCommand,
-  LinkPortalCourseCommand,
-  Slug,
-} from '../src/catalog/contracts.js';
-import { GrantCourseAccessCommand } from '../src/identity/contracts.js';
 import type { Mail } from '../src/identity/domain/mailer.js';
-import { PrismaService } from '../src/platform/database/prisma.service.js';
 import { bootApp } from './app.js';
 import { accounts } from './accounts.js';
-import { portalIngest } from './ingest.js';
+import { sources } from './sources.js';
 
 // A file as a picture, once through each way in: the route and the tool.
 // What is viewable and how big it is drawn are checked in unit specs; here
 // the wiring is: the real renderer behind the access a content read has.
 
-const PORTAL = 'view-test';
+const SPACE = 'view-test';
 const lecture = readFileSync(
   new URL(
     '../libs/plugins/office-text/src/fixtures/lecture.pdf',
@@ -71,9 +59,7 @@ describe('File view', { timeout: 30_000 }, () => {
 
   beforeAll(async () => {
     app = await bootApp({ mails });
-    const prisma = app.get(PrismaService);
-    const ingest = portalIngest(app, PORTAL);
-    await ingest.course({ externalId: 'c1', name: 'Physics 2026' });
+    const src = sources(app, SPACE);
     const wide = await sharp({
       create: {
         width: 3200,
@@ -84,45 +70,36 @@ describe('File view', { timeout: 30_000 }, () => {
     })
       .png()
       .toBuffer();
-    for (const [externalId, name, mime, content] of [
+    reader = await signUp('reader@view.test');
+    stranger = await signUp('stranger@view.test');
+    // the reader's own connection reads the course
+    const own = await src.connection({
+      type: 'user',
+      id: await userId('reader@view.test'),
+    });
+    const files = [
       ['plot', 'plot.png', 'image/png', wide],
       ['lecture', 'lecture.pdf', 'application/pdf', lecture],
       ['notes', 'notes.txt', 'text/plain', Buffer.from('just words')],
-    ] as const) {
-      await ingest.file({ externalId, course: 'c1', name, mime });
-      await ingest.content(externalId, Readable.from([content]));
-      ids[externalId] = (
-        await prisma.file.findUniqueOrThrow({
-          where: {
-            portal_instance_externalId: {
-              instance: NO_INSTANCE,
-              portal: PORTAL,
-              externalId,
-            },
-          },
-        })
-      ).id;
-    }
-    const commands = app.get(CommandBus);
-    const { id: courseId } = await commands.execute(
-      new CreateCourseCommand(Slug.parse('phys'), CourseName.parse('Fizika')),
-    );
-    await commands.execute(
-      new LinkPortalCourseCommand(
-        Slug.parse('phys'),
-        {
-          portal: PortalId.parse(PORTAL),
-          instance: NO_INSTANCE,
-          externalId: 'c1',
-        },
-        AcademicYear.parse(2026),
+    ] as const;
+    await src.run(
+      own,
+      [
+        { key: 'c1', type: 'course', title: 'Physics 2026' },
+        ...files.map(([key, title, mime]) => ({
+          key,
+          parent: 'c1',
+          type: 'file',
+          title,
+          mime,
+          contentId: `${key}@1`,
+        })),
+      ],
+      Object.fromEntries(
+        files.map(([key, , , content]) => [`${key}@1`, content]),
       ),
     );
-    reader = await signUp('reader@view.test');
-    stranger = await signUp('stranger@view.test');
-    await commands.execute(
-      new GrantCourseAccessCommand(await userId('reader@view.test'), courseId),
-    );
+    for (const [key] of files) ids[key] = await src.itemId(key);
     key = (
       await post('/api-key/create', { name: 'claude' }, reader).expect(200)
     ).body.key;
