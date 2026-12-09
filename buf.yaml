@@ -12,12 +12,9 @@ lint:
     - RPC_RESPONSE_STANDARD_NAME
     - RPC_REQUEST_RESPONSE_UNIQUE
   ignore:
-    # v1, kept for the acs adapter
-    - proto/ingest.proto
     - proto/google
 breaking:
   use:
     - FILE
   ignore:
-    - proto/ingest.proto
     - proto/google

@@ -3,8 +3,7 @@ FROM node:24-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json prisma.config.ts ./
 COPY prisma ./prisma
-COPY proto ./proto
-# postinstall generates the prisma client and the gRPC types
+# postinstall generates the prisma client
 RUN npm ci
 COPY web/package.json web/package-lock.json ./web/
 RUN npm ci --prefix web
@@ -23,8 +22,6 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/web/dist ./web/dist
-# gRPC loads it from the working directory
-COPY proto ./proto
 RUN mkdir -p data/blobs && chown -R node:node data
 # the ocr plugin runs it (README, OCR); a language is one more tesseract-ocr-*
 RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-srp tesseract-ocr-srp-latn && rm -rf /var/lib/apt/lists/*
