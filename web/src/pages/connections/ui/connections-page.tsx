@@ -14,6 +14,7 @@ import {
   RowList,
 } from '@/shared/ui';
 import { ConnectionRow } from '@/widgets/connection-row';
+import { RunStatus } from '@/widgets/run-status';
 import { AddSection } from './add-section';
 
 // The user's own connections, and the sources they may connect another of
@@ -40,6 +41,7 @@ export function ConnectionsPage() {
                   key={connection.id}
                   connection={connection}
                   kinds={connectors.data ?? []}
+                  status={<RunStatus connectionId={connection.id} />}
                 />
               ))}
             </RowList>

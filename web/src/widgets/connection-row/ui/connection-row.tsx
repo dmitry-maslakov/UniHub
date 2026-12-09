@@ -1,6 +1,6 @@
-import { Button, Group, Text } from '@mantine/core';
+import { Button, Group, Stack, Text } from '@mantine/core';
 import { modals } from '@mantine/modals';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConnectionBadge } from '@/entities/connection';
 import { configureAgain, ConfigureModal } from '@/features/add-connection';
@@ -17,6 +17,7 @@ export function ConnectionRow({
   connection,
   kinds,
   note,
+  status,
 }: {
   connection: Schemas['ConnectionResponse'];
   // the connectors with the kinds a connection of theirs is made as
@@ -27,6 +28,8 @@ export function ConnectionRow({
   }[];
   // what to say besides, such as whose it is
   note?: string;
+  // where it stands as its runs say, under its words (the page gives it)
+  status?: ReactNode;
 }) {
   const { t } = useTranslation('connections');
   const { t: common } = useTranslation('common');
@@ -51,19 +54,22 @@ export function ConnectionRow({
 
   return (
     <Row>
-      <RowText
-        title={label}
-        badges={<ConnectionBadge status={connection.status} />}
-        meta={[
-          t('kindOf', {
-            connector: connector?.title ?? connection.connector,
-            kind: kind?.title ?? connection.kind,
-          }),
-          note,
-          connection.expiresAt &&
-            t('expires', { date: date(connection.expiresAt) }),
-        ]}
-      />
+      <Stack gap={4} miw={0} style={{ flex: '1 1 14rem' }}>
+        <RowText
+          title={label}
+          badges={<ConnectionBadge status={connection.status} />}
+          meta={[
+            t('kindOf', {
+              connector: connector?.title ?? connection.connector,
+              kind: kind?.title ?? connection.kind,
+            }),
+            note,
+            connection.expiresAt &&
+              t('expires', { date: date(connection.expiresAt) }),
+          ]}
+        />
+        {status}
+      </Stack>
       <RowAction>
         <Group gap="xs" wrap="wrap">
           {kind && (

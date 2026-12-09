@@ -14,7 +14,6 @@ import enPrivacy from './locales/en/privacy';
 import enRuns from './locales/en/runs';
 import enSearch from './locales/en/search';
 import enShell from './locales/en/shell';
-import enSources from './locales/en/sources';
 import srAccount from './locales/sr-Latn/account';
 import srAdmin from './locales/sr-Latn/admin';
 import srAuth from './locales/sr-Latn/auth';
@@ -31,7 +30,6 @@ import srPrivacy from './locales/sr-Latn/privacy';
 import srRuns from './locales/sr-Latn/runs';
 import srSearch from './locales/sr-Latn/search';
 import srShell from './locales/sr-Latn/shell';
-import srSources from './locales/sr-Latn/sources';
 
 // Every text the app shows, by language and namespace (one per area). The
 // English files are the model: a translation has the same keys.
@@ -48,7 +46,6 @@ export const resources = {
     files: enFiles,
     runs: enRuns,
     search: enSearch,
-    sources: enSources,
     connections: enConnections,
     connect: enConnect,
     account: enAccount,
@@ -67,7 +64,6 @@ export const resources = {
     files: srFiles,
     runs: srRuns,
     search: srSearch,
-    sources: srSources,
     connections: srConnections,
     connect: srConnect,
     account: srAccount,
