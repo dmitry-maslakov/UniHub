@@ -77,7 +77,6 @@ export class CourseWalk {
       ...walked.map((name) => tabItem(this.keys, this.course, name)),
     );
 
-    const modules = await this.tab('modules', () => this.listModules());
     const topics = await this.tab('announcements', () => this.listTopics());
     if (pages) await this.tab('pages', () => this.listPages());
     await this.tab('assignments', () => this.listAssignments());
@@ -86,7 +85,11 @@ export class CourseWalk {
       await this.run.scope(this.keys.topic(topic.id), () =>
         this.send(topic.attachments ?? [], this.keys.topic(topic.id)),
       );
-    if (modules) await this.tab('modules', () => this.sendLinked(modules));
+    // last, one scope for the listing and for the pages and files it links
+    // to: its Complete is said only when both went through
+    await this.tab('modules', async () =>
+      this.sendLinked(await this.listModules()),
+    );
   }
 
   private tab<T>(name: TabName, list: () => Promise<T>) {

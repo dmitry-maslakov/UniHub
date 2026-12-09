@@ -263,6 +263,27 @@ describe('CanvasConnector, a run', () => {
     expect(thing(hub, 'file:3001')).toBeUndefined();
   });
 
+  it('keeps what modules link to when Canvas is away for one of them, and says no Complete of the modules tab', async () => {
+    canvas.answers[`${COURSE}/tabs`] = [{ id: 'modules' }];
+    const { hub, sync } = connect();
+    await sync();
+    expect(thing(hub, 'page:801')).toBeDefined();
+
+    canvas.answers[`${COURSE}/pages/syllabus`] = 503;
+    const run = await sync();
+
+    expect(run.fails).toEqual([
+      expect.objectContaining({
+        scope: `${H}/course:101/tab:modules`,
+        kind: 'down',
+      }),
+    ]);
+    expect(run.completes).not.toContain(`${H}/course:101/tab:modules`);
+    expect(thing(hub, 'page:801')).toBeDefined();
+    expect(thing(hub, 'page:802')).toBeDefined();
+    expect(thing(hub, 'file:3001')).toBeDefined();
+  });
+
   it('closes a course the user has left, and one Canvas says is closed to them', async () => {
     const { hub, sync } = connect();
     await sync();

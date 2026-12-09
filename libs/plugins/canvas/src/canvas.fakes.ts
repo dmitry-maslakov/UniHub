@@ -72,11 +72,12 @@ export function viewerB(answers: Record<string, unknown>) {
 export class FakeCanvas {
   answers = recorded();
   // file id → content
-  contents: Record<string, string> = {
+  static readonly CONTENTS = {
     '3001': '%PDF lecture one',
     '3002': '%PDF schedule',
     '3003': '%PDF exam solutions',
   };
+  contents: Record<string, string> = { ...FakeCanvas.CONTENTS };
   // another token's answers, by the token, for a second person
   viewers = new Map([[TOKEN_B, viewerB(recorded())]]);
   // the paths asked for, in order
@@ -112,14 +113,18 @@ export class FakeCanvas {
     }),
   );
 
+  // as made, for the next test
+  reset() {
+    this.answers = recorded();
+    this.contents = { ...FakeCanvas.CONTENTS };
+    this.viewers = new Map([[TOKEN_B, viewerB(recorded())]]);
+    this.asked = [];
+  }
+
   // for the tests of one spec: listening before, reset after each
   listen() {
     beforeAll(() => this.server.listen({ onUnhandledFrame: 'error' }));
-    beforeEach(() => {
-      this.answers = recorded();
-      this.viewers = new Map([[TOKEN_B, viewerB(recorded())]]);
-      this.asked = [];
-    });
+    beforeEach(() => this.reset());
     afterEach(() => this.server.resetHandlers());
     afterAll(() => this.server.close());
     return this;
