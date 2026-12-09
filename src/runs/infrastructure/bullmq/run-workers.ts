@@ -17,7 +17,7 @@ import {
 import { PushRuns } from '../../application/push-runs.js';
 import { Runs } from '../../application/runs.js';
 import { RunScheduler } from '../../application/scheduler.js';
-import { wayOf, type Runner } from '../../domain/runner.js';
+import { wayOf, type RunWay } from '../../domain/runner.js';
 import { BullmqRunQueues } from './run-queues.js';
 
 // how often a worker looks for connectors registered since it started
@@ -56,11 +56,15 @@ export class RunWorkers implements OnModuleDestroy {
     await this.runs.requeue();
   }
 
-  // connectors registered since, or built-in ones described since start
+  // the built-in connectors found here, and the external ones registered
+  // or described since
   @Interval('runs-workers', REFRESH_MS)
   async refresh() {
+    for (const id of this.builtin.names())
+      if (!this.started.has(id)) this.start(id, 'in-process');
     for (const runner of await this.connections.runners())
-      if (!this.started.has(runner.id)) this.start(runner);
+      if (!this.started.has(runner.id) && wayOf(runner) !== 'in-process')
+        this.start(runner.id, wayOf(runner));
   }
 
   @Interval('runs-opened', REFRESH_MS)
@@ -68,17 +72,14 @@ export class RunWorkers implements OnModuleDestroy {
     return this.runs.reapOpened();
   }
 
-  private start(runner: Runner) {
-    const way = wayOf(runner);
-    // a built-in one this process doesn't have (its plugin is off here)
-    if (way === 'in-process' && !this.builtin.find(runner.id)) return;
+  private start(connectorId: string, way: RunWay) {
     const worker =
       way === 'in-process'
-        ? this.queues.processor(runner.id, (job, token, signal) =>
-            this.process(runner.id, job, token, signal),
+        ? this.queues.processor(connectorId, (job, token, signal) =>
+            this.process(connectorId, job, token, signal),
           )
-        : this.queues.taker(runner.id);
-    this.started.set(runner.id, worker);
+        : this.queues.taker(connectorId);
+    this.started.set(connectorId, worker);
     worker
       .on('stalled', (runId) => void this.runs.lost(runId).catch(this.warn))
       // another instance may run the job now: this run stops rather than
@@ -89,7 +90,7 @@ export class RunWorkers implements OnModuleDestroy {
       .on('error', this.warn);
     if (way !== 'in-process') void worker.startStalledCheckTimer();
     if (way === 'push')
-      void this.push.dispatch(runner.id, this.shutdown.signal);
+      void this.push.dispatch(connectorId, this.shutdown.signal);
   }
 
   // A run let go of at shutdown waits again, taken by the next worker up
