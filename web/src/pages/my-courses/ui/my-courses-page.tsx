@@ -126,7 +126,9 @@ export function MyCoursesPage() {
                 </RowList>
               ) : (
                 <Text size="sm" c="dimmed">
-                  {t('list.allHidden')}
+                  {hiddenOf(data).length > 0
+                    ? t('list.allHidden')
+                    : t('list.noneOwn', { count: extra })}
                 </Text>
               )}
             </>

@@ -186,6 +186,28 @@ describe('My courses', () => {
     ).toBeVisible();
   });
 
+  it('says what is available, not that all is hidden, when the user has only group courses', async () => {
+    signedIn();
+    server.use(
+      http.get(api('/courses'), () => HttpResponse.json([algo])),
+      ...connections(),
+    );
+    renderApp('/');
+
+    expect(
+      await screen.findByText(
+        /None of your own yet: 1 course from your groups/,
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/You hide all of your courses/)).toBeNull();
+    await userEvent.click(
+      screen.getByRole('switch', { name: /Show everything available/ }),
+    );
+    expect(
+      await screen.findByRole('link', { name: /Algoritmi/ }),
+    ).toBeVisible();
+  });
+
   it('shows a first visit with no course where to connect a source', async () => {
     signedIn();
     server.use(

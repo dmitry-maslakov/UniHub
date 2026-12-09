@@ -8,6 +8,12 @@ export default {
     aria: 'Your courses',
     noSource: 'No source yet',
     allHidden: 'You hide all of your courses. Show one from the list below.',
+    noneOwn_one:
+      'None of your own yet: {{count}} course from your groups is available. Turn on the switch to see it.',
+    noneOwn_few:
+      'None of your own yet: {{count}} courses from your groups are available. Turn on the switch to see them.',
+    noneOwn_other:
+      'None of your own yet: {{count}} courses from your groups are available. Turn on the switch to see them.',
     loading: 'Loading your courses',
     empty: {
       title: 'No courses yet',

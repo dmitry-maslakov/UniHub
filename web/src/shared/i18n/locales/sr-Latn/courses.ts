@@ -11,6 +11,12 @@ export default {
     aria: 'Tvoji predmeti',
     noSource: 'Još nema izvora',
     allHidden: 'Svi tvoji predmeti su sakriveni. Prikaži neki sa liste ispod.',
+    noneOwn_one:
+      'Još nemaš svoj predmet: dostupan je {{count}} predmet iz tvojih grupa. Uključi prekidač da ga vidiš.',
+    noneOwn_few:
+      'Još nemaš svoj predmet: dostupna su {{count}} predmeta iz tvojih grupa. Uključi prekidač da ih vidiš.',
+    noneOwn_other:
+      'Još nemaš svoj predmet: dostupno je {{count}} predmeta iz tvojih grupa. Uključi prekidač da ih vidiš.',
     loading: 'Učitavaju se tvoji predmeti',
     empty: {
       title: 'Još nema predmeta',
