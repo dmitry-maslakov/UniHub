@@ -15,7 +15,7 @@ import { UnpackingRepository } from '../src/processing/domain/unpacking.js';
 import { bootApp } from './app.js';
 import { accounts, ORIGIN } from './accounts.js';
 import { processorsOn } from './fake-plugins.js';
-import { sources } from './sources.js';
+import { noneForEveryone, sources } from './sources.js';
 import { sha256 } from './sha256.js';
 
 // Each tool once, behind the API key, the request checks and the limit.
@@ -60,6 +60,7 @@ describe('MCP', { timeout: 20_000 }, () => {
     });
     const prisma = app.get(PrismaService);
     const commands = app.get(CommandBus);
+    await noneForEveryone(app);
 
     const src = sources(app, SPACE);
     // a group's connection nobody is in reads the course; the agent's user

@@ -81,7 +81,10 @@ describe('lifecycle', { timeout: 60_000 }, () => {
         },
       },
     });
-    return body.hits.hits.length;
+    // its names' chunks, not the record's own entry beside them
+    return body.hits.hits.filter(
+      (hit) => (hit._source as { chunk?: number }).chunk !== undefined,
+    ).length;
   };
   // the outbox has relayed the bytes' end
   const relayed = (hash: string) =>
@@ -115,6 +118,8 @@ describe('lifecycle', { timeout: 60_000 }, () => {
     expect(await prisma.contentRef.count({ where: { hash } })).toBe(1);
     expect(await prisma.item.count({ where: { key } })).toBe(1);
     expect(await hasBytes(hash)).toBe(true);
+    // seen again, so the next sweeps leave it to the specs that count theirs
+    await age(hash, 0);
   });
 
   it('takes the items, refs, texts, texts of processors and bytes of a connection that is deleted, and the index follows', async () => {

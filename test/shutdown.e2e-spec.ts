@@ -13,6 +13,7 @@ import {
   type Message,
   type RunContext,
 } from '@app/plugin-sdk';
+import * as catalog from '../src/catalog/contracts.js';
 import { RunRequestedEvent } from '../src/connections/contracts.js';
 import { PluginsOutboxTransport } from '../src/processing/contracts.js';
 import type { PluginJob } from '../src/processing/application/plugin-job.js';
@@ -68,7 +69,8 @@ describe('shutdown', () => {
     app.get(EventBus).publish(new RunRequestedEvent(connectionId, 'manual'));
     await app.get(PluginsOutboxTransport, { strict: false }).publish({
       id: `${marker}-${Date.now()}`,
-      topic: CONTENT_REFERENCED,
+      // catalog's topic, which the transport makes the sdk's message of
+      topic: catalog.CONTENT_REFERENCED,
       payload: { hash: marker },
     } as never);
     const slow = app.get(SlowAggregator);

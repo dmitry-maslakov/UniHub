@@ -13,7 +13,7 @@ import { bootApp } from './app.js';
 import { accounts, ORIGIN } from './accounts.js';
 import { processorsOn } from './fake-plugins.js';
 import { sha256 } from './sha256.js';
-import { sources } from './sources.js';
+import { noneForEveryone, sources } from './sources.js';
 
 // Each REST route once, and what only the queries decide: which files a
 // course shows, in what order, a page at a time. Who reads what is checked
@@ -52,6 +52,7 @@ describe('REST API', { timeout: 20_000 }, () => {
     });
     const prisma = app.get(PrismaService);
     const commands = app.get(CommandBus);
+    await noneForEveryone(app);
     const src = sources(app, SPACE);
 
     student = await signUp('student@rest.test');

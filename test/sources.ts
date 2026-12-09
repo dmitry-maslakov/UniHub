@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import type { INestApplicationContext } from '@nestjs/common';
 import { RunWriter, type ItemInput } from '../src/catalog/contracts.js';
+import { ALL_GROUP } from '../src/identity/domain/groups.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
 
 type Owner = { type: 'user' | 'group'; id: string };
@@ -163,4 +164,13 @@ export async function sourceOf(
       return hash;
     },
   };
+}
+
+// Everyone reads what the group of everyone's connections read, and specs
+// before this one may have left some: gone, for a spec that counts all a
+// user reads.
+export async function noneForEveryone(app: INestApplicationContext) {
+  await app.get(PrismaService).connection.deleteMany({
+    where: { ownerType: 'group', ownerId: ALL_GROUP },
+  });
 }

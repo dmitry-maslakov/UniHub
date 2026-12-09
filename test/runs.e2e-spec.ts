@@ -111,10 +111,12 @@ describe('runs', { timeout: 20_000 }, () => {
       'its lease ran out',
     );
     // a check marks the active jobs, a later one puts back those whose lock
-    // is gone: each start checks soon, not every stalledInterval
+    // is gone: each start checks at once, with the mark of the last check
+    // (which holds the next one off for stalledInterval) taken away
     const taker = app.get(BullmqRunQueues).taker(connector);
     await vi.waitFor(
       async () => {
+        await app.get<Redis>(REDIS).del(queue.toKey('stalled-check'));
         await taker.startStalledCheckTimer();
         expect(await queue.getJobState(run.id)).toBe('waiting');
       },
