@@ -1,34 +1,30 @@
-import type { ContentHash, PortalId } from '@app/kernel';
+import type { ContentHash } from '@app/kernel';
 
 // What the hub tells plugins when something actually changed (not on every
-// resend). Topic names and payloads are part of the contract.
+// resend), by sha256: bytes or a text are processed and indexed once,
+// whoever's links name them (connectors-v3.md, §4). Topic names and
+// payloads are part of the contract.
 
-export interface ItemIngested {
-  portal: PortalId;
-  itemId: string;
-}
-
-export interface ItemRemoved {
-  portal: PortalId;
-  itemId: string;
-}
-
-export interface FileContentStored {
-  portal: PortalId;
-  fileId: string;
+// Bytes the hub has now under a content id, the first time they are named
+export interface ContentReferenced {
   hash: ContentHash;
 }
 
-export interface FileRemoved {
-  portal: PortalId;
-  fileId: string;
+// Bytes no link names any longer (with their archives' members counted):
+// what was made of them goes
+export interface ContentUnreferenced {
+  hash: ContentHash;
+}
+
+// An item's text the hub keeps now, the first time a link names it
+export interface TextReferenced {
+  hash: ContentHash;
 }
 
 export interface Messages {
-  'item.ingested': ItemIngested;
-  'item.removed': ItemRemoved;
-  'file.content-stored': FileContentStored;
-  'file.removed': FileRemoved;
+  'content.referenced': ContentReferenced;
+  'content.unreferenced': ContentUnreferenced;
+  'text.referenced': TextReferenced;
 }
 
 export type Topic = keyof Messages;
@@ -39,7 +35,6 @@ export type Message<T extends Topic = Topic> = {
   [K in T]: { topic: K; payload: Messages[K] };
 }[T];
 
-export const ITEM_INGESTED = 'item.ingested' satisfies Topic;
-export const ITEM_REMOVED = 'item.removed' satisfies Topic;
-export const FILE_CONTENT_STORED = 'file.content-stored' satisfies Topic;
-export const FILE_REMOVED = 'file.removed' satisfies Topic;
+export const CONTENT_REFERENCED = 'content.referenced' satisfies Topic;
+export const CONTENT_UNREFERENCED = 'content.unreferenced' satisfies Topic;
+export const TEXT_REFERENCED = 'text.referenced' satisfies Topic;

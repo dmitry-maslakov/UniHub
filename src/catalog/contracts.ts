@@ -25,11 +25,9 @@ export {
 } from './domain/run/errors.js';
 export {
   CONTENT_REFERENCED,
+  CONTENT_UNREFERENCED,
+  TEXT_REFERENCED,
   type RunEvent,
-  FILE_CONTENT_CHANGED,
-  FILE_REMOVED,
-  ITEM_CHANGED,
-  ITEM_REMOVED,
   type CatalogEvent,
 } from './domain/events.js';
 export {

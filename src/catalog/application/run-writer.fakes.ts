@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { Json } from '@app/kernel';
-import { CONTENT_REFERENCED, type RunEvent } from '../domain/events.js';
+import {
+  CONTENT_REFERENCED,
+  TEXT_REFERENCED,
+  type RunEvent,
+} from '../domain/events.js';
 import type { Deferred, FailInput } from '../domain/run/finish.js';
 import type { Place } from '../domain/run/item.js';
 import { leaseFree } from '../domain/run/lease.js';
@@ -115,7 +119,11 @@ export class InMemoryRunStore extends RunStore {
   }
 
   async saveTexts(texts: { hash: string; body: string }[]) {
-    for (const { hash, body } of texts) this.texts.set(hash, body);
+    for (const { hash, body } of texts) {
+      if (this.texts.has(hash)) continue;
+      this.texts.set(hash, body);
+      this.events.push({ topic: TEXT_REFERENCED, payload: { hash } as never });
+    }
   }
 
   async contentRefs(space: string, contentIds: string[]) {

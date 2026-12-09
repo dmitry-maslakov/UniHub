@@ -8,8 +8,8 @@ import {
   ContentUnpacker,
   PollConnector,
   PushConnector,
-  ITEM_INGESTED,
-  ITEM_REMOVED,
+  CONTENT_REFERENCED,
+  CONTENT_UNREFERENCED,
   type ConnectorContext,
   type HandlesMessages,
   type Message,
@@ -143,9 +143,9 @@ export class FakeUnpacker implements UnpacksContent {
   }
 }
 
-type ItemMessage = Message<typeof ITEM_INGESTED | typeof ITEM_REMOVED>;
+type ItemMessage = Message<typeof CONTENT_REFERENCED | typeof CONTENT_UNREFERENCED>;
 
-@Aggregator({ name: 'fake-feed', topics: [ITEM_INGESTED, ITEM_REMOVED] })
+@Aggregator({ name: 'fake-feed', topics: [CONTENT_REFERENCED, CONTENT_UNREFERENCED] })
 @Injectable()
 export class FakeAggregator implements HandlesMessages<ItemMessage['topic']> {
   received: ItemMessage[] = [];
@@ -156,13 +156,13 @@ export class FakeAggregator implements HandlesMessages<ItemMessage['topic']> {
 }
 
 // fails the first time it sees each message
-@Aggregator({ name: 'flaky-feed', topics: [ITEM_INGESTED] })
+@Aggregator({ name: 'flaky-feed', topics: [CONTENT_REFERENCED] })
 @Injectable()
-export class FlakyAggregator implements HandlesMessages<typeof ITEM_INGESTED> {
+export class FlakyAggregator implements HandlesMessages<typeof CONTENT_REFERENCED> {
   failed = new Set<string>();
-  received: Message<typeof ITEM_INGESTED>[] = [];
+  received: Message<typeof CONTENT_REFERENCED>[] = [];
 
-  async handle(message: Message<typeof ITEM_INGESTED>) {
+  async handle(message: Message<typeof CONTENT_REFERENCED>) {
     const key = JSON.stringify(message);
     if (!this.failed.has(key)) {
       this.failed.add(key);
