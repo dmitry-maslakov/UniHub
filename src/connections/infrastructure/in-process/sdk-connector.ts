@@ -3,6 +3,7 @@ import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import {
   ConfigureResponseSchema,
   FieldSchema,
+  fieldSchema,
   OwnerKind,
   type ConfigureRequest,
   type ConfigureResponse,
@@ -14,29 +15,41 @@ import {
 } from '@app/plugin-sdk';
 import type { InProcessConnector } from './builtin-connector.js';
 
-// how long a built-in connector's step may take, as a remote one's call
-const CONFIGURE_MS = 60_000;
-
 // A connector the sdk's @Connector marked, called with the proto's
 // messages as one over the network is: the sdk's ConnectsSource speaks
 // plain objects, this turns them into the Connector service's.
 export class SdkConnector implements InProcessConnector {
-  constructor(private readonly source: ConnectsSource) {}
+  // timeoutMs: a step's time, as a remote connector's call has
+  constructor(
+    private readonly source: ConnectsSource,
+    private readonly timeoutMs: number,
+  ) {}
 
   describe() {
     return describe(this.source);
   }
 
+  // Past its time the step is given up whether or not the connector heeds
+  // the signal: the caller gets an error, as from a remote call's deadline
   async configure(request: ConfigureRequest): Promise<ConfigureResponse> {
-    const answer = await this.source.configure(
-      {
-        kind: request.kind,
-        step: request.step,
-        answers: answersOf(request.answersJson),
-        owner: request.ownerKind === OwnerKind.GROUP ? 'group' : 'user',
-      },
-      AbortSignal.timeout(CONFIGURE_MS),
+    const signal = AbortSignal.timeout(this.timeoutMs);
+    const late = new Promise<never>((_, reject) =>
+      signal.addEventListener('abort', () => reject(signal.reason as Error), {
+        once: true,
+      }),
     );
+    const answer = await Promise.race([
+      this.source.configure(
+        {
+          kind: request.kind,
+          step: request.step,
+          answers: answersOf(request.answersJson),
+          owner: request.ownerKind === OwnerKind.GROUP ? 'group' : 'user',
+        },
+        signal,
+      ),
+      late,
+    ]);
     return responseOf(answer);
   }
 }
@@ -49,6 +62,9 @@ function answersOf(json: string): Record<string, unknown> {
     : {};
 }
 
+// A form's fields are checked as a manifest's are; one that isn't fails the
+// call. A refusal with the form again is the refusal: the person still has
+// the step they were on
 export function responseOf(answer: ConfigureAnswer): ConfigureResponse {
   if ('form' in answer) {
     const { step, title, text, fields } = answer.form;
@@ -59,7 +75,9 @@ export function responseOf(answer: ConfigureAnswer): ConfigureResponse {
           step,
           title,
           text,
-          fields: fields.map((f) => fromJson(FieldSchema, f as JsonValue)),
+          fields: fields.map((f) =>
+            fromJson(FieldSchema, fieldSchema.parse(f) as JsonValue),
+          ),
         },
       },
       userError: answer.error,
@@ -75,7 +93,11 @@ export function responseOf(answer: ConfigureAnswer): ConfigureResponse {
           secretsJson: JSON.stringify(secrets),
           label,
           identity,
-          expiresAt: expiresAt && timestampFromDate(expiresAt),
+          // an invalid date is no expiry
+          expiresAt:
+            expiresAt && !Number.isNaN(expiresAt.getTime())
+              ? timestampFromDate(expiresAt)
+              : undefined,
         },
       },
     });

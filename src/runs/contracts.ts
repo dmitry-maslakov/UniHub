@@ -21,3 +21,4 @@ export {
   ConnectExpress,
 } from './infrastructure/transport/connect-express.js';
 export { ConnectorClientModule } from './infrastructure/transport/connector-client.module.js';
+export { transportConfig } from './infrastructure/transport/transport.config.js';

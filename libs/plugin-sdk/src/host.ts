@@ -3,6 +3,7 @@ import type { InstanceWrapper } from '@nestjs/core/injector/instance-wrapper.js'
 import type { AggregatorOptions, HandlesMessages } from './aggregators.js';
 import type { Manifest } from '@app/connector-kit';
 import type { ConnectsSource } from './connector.js';
+import { describe } from './decorators.js';
 import type {
   ContentProcessorOptions,
   ProcessesContent,
@@ -53,4 +54,32 @@ export function discover(discovery: DiscoveryService) {
     ),
     aggregators: find<AggregatorOptions, HandlesMessages>(AggregatorMark),
   };
+}
+
+// The one instance a provider has: a transient one's is a placeholder whose
+// constructor never ran, a request-scoped one has one per request
+export function singleton<I>(wrapper: InstanceWrapper<I>): I {
+  if (
+    !wrapper.isDependencyTreeStatic() ||
+    wrapper.isTransient ||
+    !wrapper.instance
+  )
+    throw new Error(`plugin ${wrapper.name} must be a singleton`);
+  return wrapper.instance;
+}
+
+// The connectors @Connector marked, by the name each describes itself by.
+// Two of one name keep the app from starting
+export function connectorsByName(
+  discovery: DiscoveryService,
+): Map<string, ConnectsSource> {
+  const found = new Map<string, ConnectsSource>();
+  for (const { wrapper } of discover(discovery).connectors) {
+    const connector = singleton(wrapper);
+    const { connector: name } = describe(connector);
+    if (found.has(name))
+      throw new Error(`two built-in connectors are named "${name}"`);
+    found.set(name, connector);
+  }
+  return found;
 }

@@ -21,6 +21,7 @@ import {
   BuiltinConnector,
   type InProcessConnector,
 } from './builtin-connector.js';
+import { transportConfig } from '../../../runs/contracts.js';
 import { InProcessTransport } from './in-process.transport.js';
 import { NestBuiltinConnectors } from './nest-builtin-connectors.js';
 
@@ -50,6 +51,8 @@ class Wiki implements InProcessConnector {
 @Injectable()
 class Site implements ConnectsSource {
   async configure({ step, answers, owner }: ConfigureInput) {
+    // one that never answers, nor heeds the signal
+    if (step === 'stall') return new Promise<never>(() => {});
     if (step === '')
       return {
         form: {
@@ -81,7 +84,14 @@ class Other {}
 async function boot() {
   const app = await Test.createTestingModule({
     imports: [DiscoveryModule],
-    providers: [Wiki, Site, Other, NestBuiltinConnectors, InProcessTransport],
+    providers: [
+      Wiki,
+      Site,
+      Other,
+      NestBuiltinConnectors,
+      InProcessTransport,
+      { provide: transportConfig.KEY, useValue: { callTimeoutMs: 50 } },
+    ],
   }).compile();
   await app.init();
   return app;
@@ -140,6 +150,16 @@ describe('built-in connectors', () => {
     expect(Number(settled?.expiresAt?.seconds)).toBe(
       Date.parse('2027-01-01T00:00:00Z') / 1000,
     );
+  });
+
+  it("give up a plugin's step past its time, heeded or not", async () => {
+    const transport = (await boot()).get(InProcessTransport);
+    await expect(
+      transport.configure(
+        builtin('site'),
+        create(ConfigureRequestSchema, { kind: 'page', step: 'stall' }),
+      ),
+    ).rejects.toThrow();
   });
 
   it('push no run: a built-in one runs in process, the others go by the Connect client', async () => {
