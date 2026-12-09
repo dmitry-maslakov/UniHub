@@ -1,6 +1,7 @@
 // the only file other modules import from catalog
 export * from './application/commands.js';
 export * from './application/queries.js';
+export * from './application/access.queries.js';
 export type { PortalRef } from './domain/portal-ref.js';
 export {
   atOnce,

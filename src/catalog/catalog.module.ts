@@ -38,6 +38,11 @@ import { PrismaPortalCourseRepository } from './infrastructure/prisma-portal-cou
 import { PrismaPortalFileRepository } from './infrastructure/prisma-portal-file.repository.js';
 import { PrismaViewRepository } from './infrastructure/prisma-view.repository.js';
 import {
+  CourseRootsHandler,
+  SetsInUseHandler,
+  VisibleHashesHandler,
+} from './infrastructure/read/access.read.js';
+import {
   ListPortalCatalogHandler,
   ListSharedPortalCoursesHandler,
 } from './infrastructure/read/catalog.read.js';
@@ -120,6 +125,9 @@ import {
     ListFilesWithContentHandler,
     ListPortalCatalogHandler,
     ListSharedPortalCoursesHandler,
+    SetsInUseHandler,
+    CourseRootsHandler,
+    VisibleHashesHandler,
   ],
 })
 export class CatalogModule {}
