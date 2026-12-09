@@ -1,0 +1,21 @@
+// The only file other modules import from connections. Not the module
+// itself: its controllers take access's limits, and access asks these
+// queries, so the module here would make the two barrels load each other.
+// AppModule imports it from its own file.
+export {
+  AccessibleConnectionsQuery,
+  AnnounceManifestCommand,
+  ConnectionsOfUserQuery,
+  ConnectorOfKeyQuery,
+  RejectConnectionCommand,
+  RunConnectionQuery,
+  type AccessibleConnection,
+  type RunConnection,
+} from './application/queries.js';
+export type { ConnectionView } from './application/views.js';
+export { ConnectionRemovedEvent, RunRequestedEvent } from './domain/events.js';
+export { NoSuchConnectionError } from './domain/errors.js';
+export {
+  BuiltinConnector,
+  type InProcessConnector,
+} from './infrastructure/in-process/builtin-connector.js';
