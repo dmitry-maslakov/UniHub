@@ -36,6 +36,8 @@ export const testEnv = {
   // none served, whatever .env says; metrics.e2e-spec.ts gives its apps ports
   METRICS_PORT: '',
   BETTER_AUTH_SECRET: 'e2e-secret-e2e-secret-e2e-secret-e2e',
+  // a test key, so connections with secrets can be made
+  CONNECTION_SECRETS: '1:ZTJlLWNvbm5lY3Rpb24tc2VjcmV0cy1rZXktZTJlLWM=',
   // mails are only logged; tests read them from the mailer
   SMTP_URL: '',
 };

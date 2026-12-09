@@ -237,7 +237,8 @@ describe('connections', { timeout: 20_000 }, () => {
         connectionId: id,
       },
     });
-    await db().run.create({ data: { connectionId: id, trigger: 'manual' } });
+    // its first run, queued when it was made
+    expect(await db().run.count({ where: { connectionId: id } })).toBe(1);
 
     await http()
       .delete(`/api/me/connections/${id}`)
