@@ -87,7 +87,13 @@ export class RunWorkers implements OnModuleDestroy {
       .on('lockRenewalFailed', (ids) => {
         for (const id of ids) worker.cancelJob(id, 'its lock was lost');
       })
-      .on('error', this.warn);
+      .on('error', this.warn)
+      .on('failed', (job, error) =>
+        this.logger.error(
+          `a run of ${connectorId} broke: ${error.message}`,
+          error.stack,
+        ),
+      );
     if (way !== 'in-process') void worker.startStalledCheckTimer();
     if (way === 'push')
       void this.push.dispatch(connectorId, this.shutdown.signal);
