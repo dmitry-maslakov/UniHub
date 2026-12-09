@@ -3,8 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { PageTitle } from '@/shared/ui';
 import classes from './admin-header.module.css';
 
-// The admin pages' heading and the two places under it: users and courses
-export function AdminHeader({ current }: { current: 'users' | 'courses' }) {
+// The admin pages' heading and the places under it: users, courses, groups and connections
+export function AdminHeader({
+  current,
+}: {
+  current: 'users' | 'courses' | 'groups' | 'connections';
+}) {
   const { t } = useTranslation('admin');
   return (
     <>
@@ -23,6 +27,20 @@ export function AdminHeader({ current }: { current: 'users' | 'courses' }) {
           aria-current={current === 'courses' ? 'page' : undefined}
         >
           {t('tabs.courses')}
+        </Link>
+        <Link
+          to="/admin/groups"
+          className={classes.tab}
+          aria-current={current === 'groups' ? 'page' : undefined}
+        >
+          {t('tabs.groups')}
+        </Link>
+        <Link
+          to="/admin/connections"
+          className={classes.tab}
+          aria-current={current === 'connections' ? 'page' : undefined}
+        >
+          {t('tabs.connections')}
         </Link>
       </nav>
     </>

@@ -3,6 +3,7 @@ import enAdmin from './locales/en/admin';
 import enAuth from './locales/en/auth';
 import enCommon from './locales/en/common';
 import enConnect from './locales/en/connect';
+import enConnections from './locales/en/connections';
 import enConsent from './locales/en/consent';
 import enCourses from './locales/en/courses';
 import enDevice from './locales/en/device';
@@ -18,6 +19,7 @@ import srAdmin from './locales/sr-Latn/admin';
 import srAuth from './locales/sr-Latn/auth';
 import srCommon from './locales/sr-Latn/common';
 import srConnect from './locales/sr-Latn/connect';
+import srConnections from './locales/sr-Latn/connections';
 import srConsent from './locales/sr-Latn/consent';
 import srCourses from './locales/sr-Latn/courses';
 import srDevice from './locales/sr-Latn/device';
@@ -44,6 +46,7 @@ export const resources = {
     files: enFiles,
     search: enSearch,
     sources: enSources,
+    connections: enConnections,
     connect: enConnect,
     account: enAccount,
     admin: enAdmin,
@@ -61,6 +64,7 @@ export const resources = {
     files: srFiles,
     search: srSearch,
     sources: srSources,
+    connections: srConnections,
     connect: srConnect,
     account: srAccount,
     admin: srAdmin,

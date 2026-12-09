@@ -10,10 +10,10 @@ describe('isCurrent', () => {
   });
 
   it('marks a section on its pages and nowhere else', () => {
-    expect(isCurrent('/sources', '/sources')).toBe(true);
-    expect(isCurrent('/sources/more', '/sources')).toBe(true);
-    expect(isCurrent('/sources-old', '/sources')).toBe(false);
-    expect(isCurrent('/', '/sources')).toBe(false);
+    expect(isCurrent('/connections', '/connections')).toBe(true);
+    expect(isCurrent('/connections/more', '/connections')).toBe(true);
+    expect(isCurrent('/connections-old', '/connections')).toBe(false);
+    expect(isCurrent('/', '/connections')).toBe(false);
     expect(isCurrent('/connect', '/search')).toBe(false);
   });
 });

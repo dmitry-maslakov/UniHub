@@ -93,7 +93,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "your courses, those you hide too (`hidden`). You read every public portal's course as well, by its slug and by search: one is here once you pick it",
+            "description": "the courses you read, those you hide too (`hidden`): your connections' sources' courses, your groups', and those granted you",
             "content": {
               "application/json": {
                 "schema": {
@@ -116,29 +116,10 @@
         ]
       }
     },
-    "/api/portal-courses/{portal}/{externalId}/course": {
+    "/api/course-links": {
       "put": {
         "operationId": "CoursesAdminController_link",
-        "parameters": [
-          {
-            "name": "portal",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "pattern": "^[a-z0-9-]+$"
-            }
-          },
-          {
-            "name": "externalId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ],
+        "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -146,6 +127,16 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "space": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "key": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048
+                  },
                   "course": {
                     "type": "string",
                     "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
@@ -159,6 +150,8 @@
                   }
                 },
                 "required": [
+                  "space",
+                  "key",
                   "course"
                 ]
               }
@@ -167,7 +160,7 @@
         },
         "responses": {
           "204": {
-            "description": "linked, whether the hub has the portal course yet or not; one linked elsewhere moves here"
+            "description": "linked, whether a connector has reported the top item yet or not; one linked elsewhere moves here"
           },
           "403": {
             "description": "for admins only"
@@ -189,21 +182,23 @@
         "operationId": "CoursesAdminController_unlink",
         "parameters": [
           {
-            "name": "portal",
+            "name": "space",
             "required": true,
-            "in": "path",
+            "in": "query",
             "schema": {
               "type": "string",
-              "pattern": "^[a-z0-9-]+$"
+              "minLength": 1,
+              "maxLength": 256
             }
           },
           {
-            "name": "externalId",
+            "name": "key",
             "required": true,
-            "in": "path",
+            "in": "query",
             "schema": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "maxLength": 2048
             }
           }
         ],
@@ -246,6 +241,350 @@
         ]
       }
     },
+    "/api/admin/groups": {
+      "get": {
+        "operationId": "GroupsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "by name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GroupResponse"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "for admins only"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "operationId": "GroupsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "slug": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "emailDomains": {
+                    "default": [],
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 253
+                    }
+                  }
+                },
+                "required": [
+                  "slug",
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedGroupResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "for admins only"
+          },
+          "409": {
+            "description": "GROUP_SLUG_TAKEN"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/groups/{groupId}": {
+      "patch": {
+        "operationId": "GroupsController_update",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "emailDomains": {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 253
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "the name and the domains are replaced; a member the rule takes or no longer takes counts from the next request"
+          },
+          "403": {
+            "description": "for admins only"
+          },
+          "404": {
+            "description": "no such group"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      },
+      "delete": {
+        "operationId": "GroupsController_remove",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "the group and its members are gone"
+          },
+          "403": {
+            "description": "for admins only"
+          },
+          "404": {
+            "description": "no such group"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/groups/{groupId}/members": {
+      "get": {
+        "operationId": "GroupsController_members",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "a page by email: manual members and those the rule takes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GroupMemberResponse"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "for admins only"
+          },
+          "404": {
+            "description": "no such group"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/groups/{groupId}/members/{userId}": {
+      "put": {
+        "operationId": "GroupsController_add",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "the user is in the group from now"
+          },
+          "403": {
+            "description": "for admins only"
+          },
+          "404": {
+            "description": "no such group or user"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      },
+      "delete": {
+        "operationId": "GroupsController_removeMember",
+        "parameters": [
+          {
+            "name": "groupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "the user is out of the group from now, unless the rule takes them"
+          },
+          "403": {
+            "description": "for admins only"
+          },
+          "404": {
+            "description": "no such group or user"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/courses/{slug}": {
       "get": {
         "operationId": "CoursesController_course",
@@ -256,13 +595,13 @@
             "in": "path",
             "schema": {
               "type": "string",
-              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|[a-z0-9-]+~(?:~[A-Za-z0-9_-]{22}|[A-Za-z0-9._-]+))$"
+              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|t~[a-z2-7]{16})$"
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "one course you read, yours or not: a public portal's you didn't pick too",
+            "description": "one course you read, hidden or not",
             "content": {
               "application/json": {
                 "schema": {
@@ -295,19 +634,19 @@
             "in": "path",
             "schema": {
               "type": "string",
-              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|[a-z0-9-]+~(?:~[A-Za-z0-9_-]{22}|[A-Za-z0-9._-]+))$"
+              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|t~[a-z2-7]{16})$"
             }
           }
         ],
         "responses": {
           "204": {
-            "description": "hidden: left out of your courses, and read as before by every route, search and MCP"
+            "description": "hidden: marked `hidden` among your courses, and read as before by every route, search and MCP"
           },
           "404": {
             "description": ""
           },
           "429": {
-            "description": "30 a minute, with the picks"
+            "description": "30 a minute"
           }
         },
         "security": [
@@ -328,19 +667,19 @@
             "in": "path",
             "schema": {
               "type": "string",
-              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|[a-z0-9-]+~(?:~[A-Za-z0-9_-]{22}|[A-Za-z0-9._-]+))$"
+              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|t~[a-z2-7]{16})$"
             }
           }
         ],
         "responses": {
           "204": {
-            "description": "shown among your courses: one you hid, or a public portal's you didn't pick, which picks it"
+            "description": "shown among your courses again"
           },
           "404": {
             "description": ""
           },
           "429": {
-            "description": "30 a minute, with the picks"
+            "description": "30 a minute"
           }
         },
         "security": [
@@ -363,7 +702,7 @@
             "in": "path",
             "schema": {
               "type": "string",
-              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|[a-z0-9-]+~(?:~[A-Za-z0-9_-]{22}|[A-Za-z0-9._-]+))$"
+              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|t~[a-z2-7]{16})$"
             }
           }
         ],
@@ -402,7 +741,7 @@
             "in": "path",
             "schema": {
               "type": "string",
-              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|[a-z0-9-]+~(?:~[A-Za-z0-9_-]{22}|[A-Za-z0-9._-]+))$"
+              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|t~[a-z2-7]{16})$"
             }
           },
           {
@@ -430,7 +769,7 @@
         ],
         "responses": {
           "200": {
-            "description": "newest first",
+            "description": "the items of the course without bytes (posts, pages, folders, events), newest first",
             "content": {
               "application/json": {
                 "schema": {
@@ -466,7 +805,7 @@
             "in": "path",
             "schema": {
               "type": "string",
-              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|[a-z0-9-]+~(?:~[A-Za-z0-9_-]{22}|[A-Za-z0-9._-]+))$"
+              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|t~[a-z2-7]{16})$"
             }
           },
           {
@@ -495,9 +834,9 @@
             "name": "item",
             "required": false,
             "in": "query",
-            "description": "only the files attached to this post, by its id",
+            "description": "only the files right under this item (a post, a folder), by its id",
             "schema": {
-              "description": "only the files attached to this post, by its id",
+              "description": "only the files right under this item (a post, a folder), by its id",
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
@@ -506,7 +845,7 @@
         ],
         "responses": {
           "200": {
-            "description": "by folder and name; with `item`, only the files attached to that post",
+            "description": "by path and name; with `item`, only the files right under that item (a post, a folder)",
             "content": {
               "application/json": {
                 "schema": {
@@ -547,7 +886,7 @@
         ],
         "responses": {
           "200": {
-            "description": "a post of one of your courses, as search finds it",
+            "description": "an item of one of your courses, as search finds it",
             "content": {
               "application/json": {
                 "schema": {
@@ -585,7 +924,7 @@
         ],
         "responses": {
           "200": {
-            "description": "the post's text as the hub reads it: every string the portal sent but links and dates, HTML read as plain text",
+            "description": "the text its connector sent with the item; none (404) for one without",
             "content": {
               "application/json": {
                 "schema": {
@@ -953,7 +1292,7 @@
         },
         "responses": {
           "201": {
-            "description": "the zip is ready to fetch from `url` for ten minutes, as often as needed",
+            "description": "the zip is ready to fetch from `url` for five minutes, as often as needed",
             "content": {
               "application/json": {
                 "schema": {
@@ -1173,7 +1512,7 @@
         ]
       }
     },
-    "/api/admin/portal-courses": {
+    "/api/admin/top-items": {
       "get": {
         "operationId": "HubCoursesController_linkable",
         "parameters": [
@@ -1203,9 +1542,9 @@
             "name": "q",
             "required": false,
             "in": "query",
-            "description": "words in a portal course's name, in any case, with or without diacritics",
+            "description": "words in a top item's title, in any case, with or without diacritics",
             "schema": {
-              "description": "words in a portal course's name, in any case, with or without diacritics",
+              "description": "words in a top item's title, in any case, with or without diacritics",
               "type": "string",
               "maxLength": 200
             }
@@ -1213,7 +1552,7 @@
         ],
         "responses": {
           "200": {
-            "description": "a page of the courses of the shared and public portals whose names have the words, by name: those a course can link (never a portal read with users' own accounts)",
+            "description": "a page of the sources' courses of groups' connections whose titles have the words, by title: those a course can link (never what users' own connections hold)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1260,7 +1599,7 @@
             "schema": {
               "description": "course slug: search only there",
               "type": "string",
-              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|[a-z0-9-]+~(?:~[A-Za-z0-9_-]{22}|[A-Za-z0-9._-]+))$"
+              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|t~[a-z2-7]{16})$"
             }
           },
           {
@@ -1329,19 +1668,19 @@
         ]
       }
     },
-    "/api/me/portals": {
+    "/api/connectors": {
       "get": {
-        "operationId": "PortalAccountsController_list",
+        "operationId": "ConnectorsController_list",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "the portals you may link an account of, and yours",
+            "description": "the connectors you may connect, each with the kinds of connection you may make and their first fields",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/PortalResponse"
+                    "$ref": "#/components/schemas/ConnectorResponse"
                   }
                 }
               }
@@ -1354,21 +1693,156 @@
           }
         ],
         "tags": [
-          "portals"
+          "connections"
         ]
       }
     },
-    "/api/me/portals/{portal}/token": {
-      "put": {
-        "operationId": "PortalAccountsController_setToken",
+    "/api/me/connections": {
+      "get": {
+        "operationId": "ConnectionsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectionResponse"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "connections"
+        ]
+      }
+    },
+    "/api/me/connections/configure": {
+      "post": {
+        "operationId": "ConnectionsController_configure",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "step": {
+                    "description": "the step answered, as its form named it; none for the first",
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "answers": {
+                    "writeOnly": true,
+                    "description": "the answers to the form's fields by their keys, the earlier steps' too; secret ones are never read back",
+                    "default": {},
+                    "type": "object",
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 8192
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": [
+                            null
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "connector": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+                    "description": "the connector, as GET /connectors names it"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+                    "description": "one of the connector's kinds"
+                  }
+                },
+                "required": [
+                  "connector",
+                  "kind"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the next step of the form, to answer with all the answers so far; or the connection, made (or, for the same account of the source, configured again)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigureResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not answers the hub takes; or the connector settled what the hub cannot keep"
+          },
+          "403": {
+            "description": "sign in again: this needs a session signed in within a day"
+          },
+          "404": {
+            "description": "no such connector or kind (code NO_SUCH_CONNECTOR, NO_SUCH_KIND)"
+          },
+          "409": {
+            "description": "the kind makes one connection per owner and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED)"
+          },
+          "422": {
+            "description": "the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup"
+          },
+          "429": {
+            "description": "10 a minute"
+          },
+          "503": {
+            "description": "the connector could not be asked (code CONNECTOR_UNAVAILABLE); try again later"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "connections"
+        ]
+      }
+    },
+    "/api/me/connections/{id}/configure": {
+      "post": {
+        "operationId": "ConnectionsController_configureAgain",
         "parameters": [
           {
-            "name": "portal",
+            "name": "id",
             "required": true,
             "in": "path",
             "schema": {
               "type": "string",
-              "pattern": "^[a-z0-9-]+$"
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             }
           }
         ],
@@ -1379,20 +1853,445 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "token": {
+                  "step": {
+                    "description": "the step answered, as its form named it; none for the first",
                     "type": "string",
-                    "pattern": "^[\\x21-\\x7e]{1,4096}$",
-                    "writeOnly": true,
-                    "description": "a token of your own the portal gave you; never read back"
+                    "maxLength": 256
                   },
-                  "url": {
-                    "description": "your school's address on a portal that is a site per school (Canvas), https://canvas.example.edu; none for any other",
+                  "answers": {
+                    "writeOnly": true,
+                    "description": "the answers to the form's fields by their keys, the earlier steps' too; secret ones are never read back",
+                    "default": {},
+                    "type": "object",
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 8192
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": [
+                            null
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the next step of the form; or the connection, configured again, active again. Another account of the source makes a new connection in this one's place",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigureResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not answers the hub takes; or the connector settled what the hub cannot keep"
+          },
+          "403": {
+            "description": "sign in again: this needs a session signed in within a day"
+          },
+          "404": {
+            "description": "no connection of yours of that id"
+          },
+          "409": {
+            "description": "the kind makes one connection per owner and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED)"
+          },
+          "422": {
+            "description": "the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup"
+          },
+          "429": {
+            "description": "10 a minute"
+          },
+          "503": {
+            "description": "the connector could not be asked (code CONNECTOR_UNAVAILABLE); try again later"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "connections"
+        ]
+      }
+    },
+    "/api/me/connections/{id}": {
+      "delete": {
+        "operationId": "ConnectionsController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "gone, with its secrets and all that was read through it"
+          },
+          "404": {
+            "description": "no connection of yours of that id"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "connections"
+        ]
+      }
+    },
+    "/api/me/connections/{id}/sync": {
+      "post": {
+        "operationId": "ConnectionsController_sync",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "a run of it is asked for"
+          },
+          "404": {
+            "description": "no connection of yours of that id"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "connections"
+        ]
+      }
+    },
+    "/api/me/subscriptions": {
+      "get": {
+        "operationId": "SubscriptionsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "your groups' connections, and which you subscribed to",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GroupConnectionResponse"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "connections"
+        ]
+      }
+    },
+    "/api/me/subscriptions/{id}": {
+      "put": {
+        "operationId": "SubscriptionsController_subscribe",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "subscribed"
+          },
+          "404": {
+            "description": "no connection of one of your groups' of that id"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "connections"
+        ]
+      },
+      "delete": {
+        "operationId": "SubscriptionsController_unsubscribe",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "not subscribed"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "connections"
+        ]
+      }
+    },
+    "/api/admin/connections": {
+      "get": {
+        "operationId": "AdminConnectionsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectionResponse"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/connections/configure": {
+      "post": {
+        "operationId": "AdminConnectionsController_configure",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "step": {
+                    "description": "the step answered, as its form named it; none for the first",
                     "type": "string",
-                    "maxLength": 2048
+                    "maxLength": 256
+                  },
+                  "answers": {
+                    "writeOnly": true,
+                    "description": "the answers to the form's fields by their keys, the earlier steps' too; secret ones are never read back",
+                    "default": {},
+                    "type": "object",
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 8192
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": [
+                            null
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "connector": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+                    "description": "the connector, as GET /connectors names it"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+                    "description": "one of the connector's kinds"
+                  },
+                  "group": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "description": "the group it is for"
                   }
                 },
                 "required": [
-                  "token"
+                  "connector",
+                  "kind",
+                  "group"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the next step of the form; or the group's connection, made (or, for the same account of the source, configured again)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigureResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not answers the hub takes; or the connector settled what the hub cannot keep"
+          },
+          "403": {
+            "description": "sign in again: this needs a session signed in within a day"
+          },
+          "404": {
+            "description": "no such group, connector or kind (code NO_SUCH_GROUP, NO_SUCH_CONNECTOR, NO_SUCH_KIND)"
+          },
+          "409": {
+            "description": "the kind makes one connection per owner and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED)"
+          },
+          "422": {
+            "description": "the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup"
+          },
+          "429": {
+            "description": "10 a minute"
+          },
+          "503": {
+            "description": "the connector could not be asked (code CONNECTOR_UNAVAILABLE); try again later"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/connectors": {
+      "get": {
+        "operationId": "AdminConnectorsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminConnectorResponse"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "operationId": "AdminConnectorsController_register",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+                    "description": "the connector's name, the one it describes itself by"
+                  },
+                  "transport": {
+                    "type": "string",
+                    "enum": [
+                      "grpc",
+                      "http"
+                    ]
+                  },
+                  "url": {
+                    "default": null,
+                    "description": "where the hub calls it; none for a connector that only pulls",
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 2048,
+                    "format": "uri"
+                  }
+                },
+                "required": [
+                  "id",
+                  "transport"
                 ]
               }
             }
@@ -1400,25 +2299,10 @@
         },
         "responses": {
           "204": {
-            "description": "linked; a token of the same portal user of the same school's site keeps the account, any other makes a new one"
+            "description": "registered, trusted; it makes connections once it describes or announces itself"
           },
-          "400": {
-            "description": "not a token, or the school's address missing on a portal that is a site per school (Canvas; code URL_NEEDED), not an https one, or given for any other portal (URL_NOT_TAKEN)"
-          },
-          "403": {
-            "description": "sign in again: this needs a session signed in within a day"
-          },
-          "404": {
-            "description": "the portal links no account of yours by token"
-          },
-          "422": {
-            "description": "the portal didn't take the token (code TOKEN_REFUSED), or its site takes no pasted tokens, as a Canvas Instructure hosts (TOKENS_NOT_ALLOWED)"
-          },
-          "429": {
-            "description": "10 a minute"
-          },
-          "503": {
-            "description": "the portal could not be asked, or no such portal answers at the address, within 30 s (code PORTAL_UNREACHABLE); try again later"
+          "409": {
+            "description": "a connector of that name is there (code CONNECTOR_EXISTS)"
           }
         },
         "security": [
@@ -1427,25 +2311,119 @@
           }
         ],
         "tags": [
-          "portals"
+          "admin"
         ]
-      },
-      "delete": {
-        "operationId": "PortalAccountsController_unlink",
+      }
+    },
+    "/api/admin/connectors/{connector}/keys": {
+      "get": {
+        "operationId": "AdminConnectorsController_keysOf",
         "parameters": [
           {
-            "name": "portal",
+            "name": "connector",
             "required": true,
             "in": "path",
             "schema": {
               "type": "string",
-              "pattern": "^[a-z0-9-]+$"
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectorKeyResponse"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such connector"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "operationId": "AdminConnectorsController_issue",
+        "parameters": [
+          {
+            "name": "connector",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedKeyResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no external connector of that name: a built-in one has none"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/connectors/{connector}/keys/{id}": {
+      "delete": {
+        "operationId": "AdminConnectorsController_revoke",
+        "parameters": [
+          {
+            "name": "connector",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             }
           }
         ],
         "responses": {
           "204": {
-            "description": "no account of yours of the portal now, nor its token"
+            "description": "revoked: it opens nothing any more"
+          },
+          "404": {
+            "description": "no such key not revoked yet"
           }
         },
         "security": [
@@ -1454,32 +2432,92 @@
           }
         ],
         "tags": [
-          "portals"
+          "admin"
         ]
       }
     },
-    "/api/portals/{portal}/catalog": {
+    "/api/me/connections/{id}/runs": {
       "get": {
-        "operationId": "PortalCatalogController_catalog",
+        "operationId": "RunsController_ofConnection",
         "parameters": [
           {
-            "name": "portal",
+            "name": "id",
             "required": true,
             "in": "path",
             "schema": {
               "type": "string",
-              "pattern": "^[a-z0-9-]+$"
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             }
           },
           {
-            "name": "offset",
+            "name": "limit",
             "required": false,
             "in": "query",
             "schema": {
-              "default": 0,
+              "default": 10,
               "type": "integer",
-              "minimum": 0,
-              "maximum": 1000000000
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RunResponse"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no connection you read through"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "connections"
+        ]
+      }
+    },
+    "/api/admin/runs": {
+      "get": {
+        "operationId": "AdminRunsController_list",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "queued",
+                "running",
+                "succeeded",
+                "partial",
+                "failed",
+                "cancelled"
+              ]
             }
           },
           {
@@ -1492,178 +2530,21 @@
               "minimum": 1,
               "maximum": 200
             }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "words in a course's name, in any case, with or without diacritics",
-            "schema": {
-              "description": "words in a course's name, in any case, with or without diacritics",
-              "type": "string",
-              "maxLength": 200
-            }
           }
         ],
         "responses": {
           "200": {
-            "description": "a page of its courses whose names have the words, by name",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CatalogResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "the portal is no public one"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "portals"
-        ]
-      }
-    },
-    "/api/me/picks/{portal}/{externalId}": {
-      "put": {
-        "operationId": "PicksController_pick",
-        "parameters": [
-          {
-            "name": "portal",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "pattern": "^[a-z0-9-]+$"
-            }
-          },
-          {
-            "name": "externalId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ],
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "into": {
-                    "description": "the slug of your course to show it with, one you read through your own account; null to show it on its own; left out, it stays as it was",
-                    "nullable": true,
-                    "type": "string",
-                    "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|[a-z0-9-]+~(?:~[A-Za-z0-9_-]{22}|[A-Za-z0-9._-]+))$"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": "picked, with no body or {}: it shows among your courses from now on, with the course `into` names if it does"
-          },
-          "404": {
-            "description": "the portal is no public one, or has no such course"
-          },
-          "422": {
-            "description": "NOT_YOUR_COURSE: `into` is no course you read through your own account"
-          },
-          "429": {
-            "description": "30 a minute"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "portals"
-        ]
-      },
-      "delete": {
-        "operationId": "PicksController_unpick",
-        "parameters": [
-          {
-            "name": "portal",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "pattern": "^[a-z0-9-]+$"
-            }
-          },
-          {
-            "name": "externalId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "not picked by you now, whether it was or wasn't"
-          },
-          "429": {
-            "description": "30 a minute"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "portals"
-        ]
-      }
-    },
-    "/api/me/requests/{portal}": {
-      "get": {
-        "operationId": "RequestsController_list",
-        "parameters": [
-          {
-            "name": "portal",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "pattern": "^[a-z0-9-]+$"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "the courses you asked for, the first first",
+            "description": "newest first",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/RequestResponse"
+                    "$ref": "#/components/schemas/RunResponse"
                   }
                 }
               }
             }
-          },
-          "404": {
-            "description": "the portal takes no requests, or none of yours"
           }
         },
         "security": [
@@ -1672,118 +2553,7 @@
           }
         ],
         "tags": [
-          "portals"
-        ]
-      },
-      "post": {
-        "operationId": "RequestsController_ask",
-        "parameters": [
-          {
-            "name": "portal",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "pattern": "^[a-z0-9-]+$"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "address": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 2048,
-                    "description": "the course's address, e.g. a public repository's https://github.com/owner/name"
-                  }
-                },
-                "required": [
-                  "address"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "asked for: read for you from now on, the first time within minutes; asked for again, it stays as it was",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "the portal takes no requests, or none of yours"
-          },
-          "409": {
-            "description": "you asked for as many as one may (code TOO_MANY_REQUESTS)"
-          },
-          "422": {
-            "description": "the portal doesn't take the address (code ADDRESS_REFUSED, its message says why)"
-          },
-          "429": {
-            "description": "10 a minute"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "portals"
-        ]
-      }
-    },
-    "/api/me/requests/{portal}/{externalId}": {
-      "delete": {
-        "operationId": "RequestsController_drop",
-        "parameters": [
-          {
-            "name": "portal",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "pattern": "^[a-z0-9-]+$"
-            }
-          },
-          {
-            "name": "externalId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "not yours now, whether you'd asked for it or not: it goes from what you read"
-          },
-          "404": {
-            "description": "the portal takes no requests, or none of yours"
-          },
-          "429": {
-            "description": "10 a minute"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "portals"
+          "admin"
         ]
       }
     }
@@ -1853,47 +2623,123 @@
           "google"
         ]
       },
-      "PortalCourseResponse": {
+      "GroupResponse": {
         "type": "object",
         "properties": {
-          "portal": {
-            "type": "string",
-            "example": "canvas"
+          "id": {
+            "type": "string"
           },
-          "externalId": {
-            "type": "string",
-            "description": "the course's id on its portal",
-            "example": "297"
+          "slug": {
+            "type": "string"
           },
           "name": {
             "type": "string"
           },
+          "emailDomains": {
+            "description": "a verified email on one of these domains, exactly, makes a user a member",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "emailDomains"
+        ]
+      },
+      "CreatedGroupResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "GroupMemberResponse": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "rule"
+            ],
+            "description": "put there by an admin, or taken by the email rule"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "email",
+          "source"
+        ]
+      },
+      "SourceCourseResponse": {
+        "type": "object",
+        "properties": {
+          "space": {
+            "type": "string",
+            "example": "canvas",
+            "description": "the space of its connector the hub keys it in"
+          },
+          "key": {
+            "type": "string",
+            "example": "canvas.example.edu/course:297",
+            "description": "its key, as its connector gave it"
+          },
+          "title": {
+            "type": "string",
+            "example": "Operativni sistemi 2026"
+          },
           "url": {
             "type": "string",
             "nullable": true,
-            "description": "the course on its portal"
+            "description": "the course at its source"
           },
           "year": {
             "type": "number",
             "nullable": true,
             "example": 2026
           },
+          "connector": {
+            "type": "string",
+            "nullable": true,
+            "example": "canvas",
+            "description": "the connector it comes from"
+          },
           "via": {
             "type": "string",
             "enum": [
-              "account",
-              "public",
-              "link"
+              "own",
+              "subscribed",
+              "group",
+              "other"
             ],
-            "description": "how you read it: account, through your own account of its portal; public, a public portal's course, as everyone does; link, through the hub's account, in a course an admin made"
+            "description": "how you read it: own, through a connection of yours; subscribed, through a group's you subscribed to; group, through another of your groups'; other, through a course an admin granted you"
           }
         },
         "required": [
-          "portal",
-          "externalId",
-          "name",
+          "space",
+          "key",
+          "title",
           "url",
           "year",
+          "connector",
           "via"
         ]
       },
@@ -1902,7 +2748,8 @@
         "properties": {
           "slug": {
             "type": "string",
-            "example": "os"
+            "example": "os",
+            "description": "an admin's course's slug, or t~ and 16 letters for a source's course of its own"
           },
           "name": {
             "type": "string",
@@ -1912,29 +2759,29 @@
             "example": [
               "canvas"
             ],
-            "description": "the portals its portal courses come from, each once",
+            "description": "the connectors its source courses come from, each once",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
-          "portalCourses": {
-            "description": "by year, those that span years last; a pick you show with this course after them",
+          "sourceCourses": {
+            "description": "by year, those that span years last",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PortalCourseResponse"
+              "$ref": "#/components/schemas/SourceCourseResponse"
             }
           },
           "hidden": {
             "type": "boolean",
-            "description": "not shown among your courses: you hid it, or it's a public portal's you didn't pick. Read as any other"
+            "description": "not shown among your courses: you hid it. Read as any other"
           }
         },
         "required": [
           "slug",
           "name",
           "sources",
-          "portalCourses",
+          "sourceCourses",
           "hidden"
         ]
       },
@@ -1977,17 +2824,18 @@
           "id": {
             "type": "string"
           },
-          "portal": {
+          "parentId": {
             "type": "string",
-            "example": "canvas"
+            "nullable": true,
+            "description": "the item it is under, null right under its course"
           },
-          "kind": {
+          "type": {
             "type": "string",
-            "example": "announcement"
+            "example": "announcement",
+            "description": "what it is, as its connector names it"
           },
           "title": {
-            "type": "string",
-            "nullable": true
+            "type": "string"
           },
           "url": {
             "type": "string",
@@ -1998,21 +2846,40 @@
             "type": "string",
             "nullable": true
           },
-          "raw": {
+          "changedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "when its source last changed it, as the source dates it"
+          },
+          "meta": {
             "type": "object",
-            "description": "the portal's own data, as the connector sent it; null while the post is locked for your account, or not open yet",
+            "description": "its source's own data, as the connector sent it",
             "additionalProperties": true,
             "nullable": true
+          },
+          "attrs": {
+            "type": "object",
+            "description": "structured facts of an item without bytes (an event's time, a message's sender)",
+            "additionalProperties": true,
+            "nullable": true
+          },
+          "hasText": {
+            "type": "boolean",
+            "description": "GET /api/items/{id}/text has its text"
           }
         },
         "required": [
           "id",
-          "portal",
-          "kind",
+          "parentId",
+          "type",
           "title",
           "url",
           "publishedAt",
-          "raw"
+          "changedAt",
+          "meta",
+          "attrs",
+          "hasText"
         ]
       },
       "FileResponse": {
@@ -2021,14 +2888,15 @@
           "id": {
             "type": "string"
           },
-          "portal": {
-            "type": "string",
-            "example": "canvas"
-          },
-          "itemId": {
+          "parentId": {
             "type": "string",
             "nullable": true,
-            "description": "the item (post) it came with"
+            "description": "the item it is under (a post, a folder), null right under its course"
+          },
+          "type": {
+            "type": "string",
+            "example": "file",
+            "description": "what it is, as its connector names it"
           },
           "name": {
             "type": "string",
@@ -2036,7 +2904,7 @@
           },
           "path": {
             "type": "string",
-            "description": "folder in the portal, '' for the root"
+            "description": "the titles of the items between its course and it, '' for none"
           },
           "url": {
             "type": "string",
@@ -2055,7 +2923,7 @@
             "format": "date-time",
             "type": "string",
             "nullable": true,
-            "description": "when the file last changed on its portal, as the portal dates it (Canvas: when its content was last replaced), never when the hub read it; null when the portal gives no date"
+            "description": "when the file last changed at its source, as the source dates it, never when the hub read it; null when the source gives no date"
           },
           "hasContent": {
             "type": "boolean",
@@ -2064,8 +2932,8 @@
         },
         "required": [
           "id",
-          "portal",
-          "itemId",
+          "parentId",
+          "type",
           "name",
           "path",
           "url",
@@ -2080,7 +2948,7 @@
         "properties": {
           "text": {
             "type": "string",
-            "description": "the post's text as the hub reads it, plain text: render it as text"
+            "description": "the item's text as its connector sent it, plain text: render it as text"
           }
         },
         "required": [
@@ -2114,14 +2982,15 @@
           "id": {
             "type": "string"
           },
-          "portal": {
-            "type": "string",
-            "example": "canvas"
-          },
-          "itemId": {
+          "parentId": {
             "type": "string",
             "nullable": true,
-            "description": "the item (post) it came with"
+            "description": "the item it is under (a post, a folder), null right under its course"
+          },
+          "type": {
+            "type": "string",
+            "example": "file",
+            "description": "what it is, as its connector names it"
           },
           "name": {
             "type": "string",
@@ -2129,7 +2998,7 @@
           },
           "path": {
             "type": "string",
-            "description": "folder in the portal, '' for the root"
+            "description": "the titles of the items between its course and it, '' for none"
           },
           "url": {
             "type": "string",
@@ -2148,7 +3017,7 @@
             "format": "date-time",
             "type": "string",
             "nullable": true,
-            "description": "when the file last changed on its portal, as the portal dates it (Canvas: when its content was last replaced), never when the hub read it; null when the portal gives no date"
+            "description": "when the file last changed at its source, as the source dates it, never when the hub read it; null when the source gives no date"
           },
           "hasContent": {
             "type": "boolean",
@@ -2163,8 +3032,8 @@
         },
         "required": [
           "id",
-          "portal",
-          "itemId",
+          "parentId",
+          "type",
           "name",
           "path",
           "url",
@@ -2254,7 +3123,7 @@
           "url": {
             "type": "string",
             "example": "/api/downloads/qWmZ0cPj3o8bX1x2l9aYtA",
-            "description": "GET it for the zip, within ten minutes"
+            "description": "GET it for the zip, within five minutes"
           },
           "name": {
             "type": "string",
@@ -2282,59 +3151,36 @@
       "HubLinkResponse": {
         "type": "object",
         "properties": {
-          "portal": {
+          "space": {
             "type": "string",
             "example": "canvas"
           },
-          "label": {
+          "key": {
             "type": "string",
-            "example": "Canvas",
-            "description": "the name the portal is shown by, its id unless the hub names it"
-          },
-          "mode": {
-            "type": "string",
-            "enum": [
-              "shared",
-              "token",
-              "public",
-              "requests"
-            ],
-            "description": "how the portal is read: shared, by the hub account; token, by users' own accounts; public, by whoever picked the course; requests, by whoever asked for it"
-          },
-          "instance": {
-            "type": "string",
-            "nullable": true,
-            "example": "https://canvas.example.edu",
-            "description": "the school's site the portal course is of, for a portal that is a site per school; null for a portal of one site"
-          },
-          "externalId": {
-            "type": "string",
-            "description": "the course's id on its portal"
+            "example": "canvas.example.edu/course:1388"
           },
           "year": {
             "type": "number",
             "nullable": true,
             "example": 2026
           },
-          "unlinkable": {
-            "type": "boolean",
-            "description": "whether unlinking reaches this link: it is of the site the portal's settings read now"
-          },
-          "name": {
+          "title": {
             "type": "string",
             "nullable": true,
-            "description": "the portal course's name as the hub account sees it; null for a portal read with users' own accounts (what those hold is theirs), or when the hub account sees none"
+            "description": "its title as a group's connection reads it; null when none does (what users' own connections hold is theirs), or no connector reported it yet"
+          },
+          "connectorId": {
+            "type": "string",
+            "nullable": true,
+            "example": "canvas"
           }
         },
         "required": [
-          "portal",
-          "label",
-          "mode",
-          "instance",
-          "externalId",
+          "space",
+          "key",
           "year",
-          "unlinkable",
-          "name"
+          "title",
+          "connectorId"
         ]
       },
       "HubCourseResponse": {
@@ -2356,7 +3202,7 @@
             "description": "how many users are granted the course"
           },
           "links": {
-            "description": "the portal courses linked to it, by year",
+            "description": "the source courses linked to it, by year",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/HubLinkResponse"
@@ -2416,30 +3262,24 @@
           "name"
         ]
       },
-      "LinkablePortalCourseResponse": {
+      "LinkableTopItemResponse": {
         "type": "object",
         "properties": {
-          "portal": {
+          "space": {
             "type": "string",
-            "example": "canvas"
+            "example": "pmwiki"
           },
-          "label": {
+          "key": {
             "type": "string",
-            "example": "Canvas"
+            "example": "wiki.example.edu/os"
           },
-          "mode": {
-            "type": "string",
-            "enum": [
-              "shared",
-              "public"
-            ]
-          },
-          "externalId": {
-            "type": "string",
-            "description": "the course's id on its portal"
-          },
-          "name": {
+          "title": {
             "type": "string"
+          },
+          "connectorId": {
+            "type": "string",
+            "nullable": true,
+            "example": "pmwiki"
           },
           "course": {
             "nullable": true,
@@ -2453,11 +3293,10 @@
           }
         },
         "required": [
-          "portal",
-          "label",
-          "mode",
-          "externalId",
-          "name",
+          "space",
+          "key",
+          "title",
+          "connectorId",
           "course"
         ]
       },
@@ -2466,19 +3305,19 @@
         "properties": {
           "total": {
             "type": "number",
-            "description": "how many portal courses match, on every page"
+            "description": "how many match, on every page"
           },
-          "portalCourses": {
-            "description": "by name",
+          "topItems": {
+            "description": "by title",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/LinkablePortalCourseResponse"
+              "$ref": "#/components/schemas/LinkableTopItemResponse"
             }
           }
         },
         "required": [
           "total",
-          "portalCourses"
+          "topItems"
         ]
       },
       "SnippetResponse": {
@@ -2545,30 +3384,30 @@
             ],
             "description": "a file, or a member of an archive the file is"
           },
-          "fileId": {
-            "type": "string"
+          "itemId": {
+            "type": "string",
+            "description": "the file, as your links show it"
           },
           "name": {
             "type": "string",
-            "example": "l5.pdf"
-          },
-          "path": {
-            "type": "string",
-            "description": "folder in the portal, '' for the root"
+            "example": "l5.pdf",
+            "description": "its name as you see it"
           },
           "member": {
             "type": "string",
             "nullable": true,
             "example": "lab1/src/main.c",
-            "description": "the path in the file of the member found (GET /api/files/{fileId}/members), null for the file itself"
+            "description": "the path in the file of the member found, null for the file itself"
           },
           "course": {
             "type": "string",
+            "nullable": true,
             "example": "os",
-            "description": "the course's slug"
+            "description": "the course's slug; null for a file under no course"
           },
           "courseName": {
             "type": "string",
+            "nullable": true,
             "example": "Operativni sistemi"
           },
           "pages": {
@@ -2589,7 +3428,7 @@
             ]
           },
           "sameContentIn": {
-            "description": "other files of your courses with the same content",
+            "description": "other files you read with the same content",
             "type": "array",
             "items": {
               "type": "string"
@@ -2598,9 +3437,8 @@
         },
         "required": [
           "type",
-          "fileId",
+          "itemId",
           "name",
-          "path",
           "member",
           "course",
           "courseName",
@@ -2620,15 +3458,15 @@
           },
           "itemId": {
             "type": "string",
-            "description": "GET /api/items/{itemId}"
+            "description": "the item, as your links show it"
           },
           "kind": {
             "type": "string",
-            "example": "announcement"
+            "example": "announcement",
+            "description": "its type, as its source says"
           },
           "title": {
-            "type": "string",
-            "nullable": true
+            "type": "string"
           },
           "url": {
             "type": "string",
@@ -2641,15 +3479,17 @@
           },
           "course": {
             "type": "string",
+            "nullable": true,
             "example": "os",
-            "description": "the course's slug"
+            "description": "the course's slug; null for an item under no course"
           },
           "courseName": {
             "type": "string",
+            "nullable": true,
             "example": "Operativni sistemi"
           },
           "snippet": {
-            "description": "its best fragment, of its title and what the portal gave as plain text",
+            "description": "its best fragment, of its text as plain text",
             "allOf": [
               {
                 "$ref": "#/components/schemas/SnippetResponse"
@@ -2699,168 +3539,506 @@
           "results"
         ]
       },
-      "PortalResponse": {
+      "OptionResponse": {
         "type": "object",
         "properties": {
-          "portal": {
+          "value": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "label"
+        ]
+      },
+      "FieldResponse": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "the key its answer goes by"
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "url",
+              "number",
+              "boolean",
+              "select"
+            ]
+          },
+          "secret": {
+            "type": "boolean",
+            "description": "asked for and never shown again: a password field"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "options": {
+            "description": "a select's options",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionResponse"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "description",
+          "type",
+          "secret",
+          "required",
+          "options"
+        ]
+      },
+      "KindResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "fields": {
+            "description": "the first step's",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldResponse"
+            }
+          },
+          "multiple": {
+            "type": "boolean",
+            "description": "many connections of it per owner, or one"
+          },
+          "stepped": {
+            "type": "boolean",
+            "description": "more steps follow the first"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "description",
+          "fields",
+          "multiple",
+          "stepped"
+        ]
+      },
+      "ConnectorResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
             "type": "string",
             "example": "canvas"
           },
-          "label": {
-            "type": "string",
-            "example": "Canvas",
-            "description": "the name it is shown by, its id unless the hub names it"
+          "title": {
+            "type": "string"
           },
-          "mode": {
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "personal": {
+            "type": "boolean",
+            "description": "someone else's code, yours: its items are its own"
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KindResponse"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "description",
+          "personal",
+          "kinds"
+        ]
+      },
+      "OwnerResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
             "type": "string",
             "enum": [
-              "shared",
-              "token",
-              "public",
-              "requests"
-            ],
-            "description": "how it is read: shared, by the one account the hub reads with; token, by your own; public, a catalog everyone reads, of which you pick the courses to show among yours; requests, the courses you ask for by their address, which you alone read"
+              "user",
+              "group"
+            ]
           },
-          "linked": {
-            "type": "boolean",
-            "description": "you have an account of it linked; never of a public one"
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id"
+        ]
+      },
+      "ConnectionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
           },
-          "instance": {
+          "connector": {
             "type": "string",
-            "nullable": true,
-            "example": "https://canvas.example.edu",
-            "description": "the address of the school's site your account is of, on a portal that is a site per school; null when not linked, or for a portal of one site"
+            "example": "canvas"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/OwnerResponse"
+          },
+          "settings": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "what the connector settled, none of it secret"
           },
           "status": {
             "type": "string",
             "enum": [
-              "linked",
-              "expired",
-              "revoked"
+              "active",
+              "rejected",
+              "disabled"
             ],
-            "nullable": true,
-            "description": "null when not linked"
+            "description": "rejected: the source refused its credential, configure it again"
           },
           "expiresAt": {
             "format": "date-time",
             "type": "string",
             "nullable": true,
-            "description": "when the token stops working, if the portal says"
+            "description": "when the source said its credential stops working"
           },
-          "picked": {
-            "type": "number",
-            "nullable": true,
-            "description": "how many courses of a public portal's catalog you picked; null for any other portal"
-          },
-          "firstSync": {
-            "type": "boolean",
-            "description": "your own account of it was just linked and is being read for the first time: true until the course list that first read finds shows (its posts and files follow, course by course); false when not linked, expired or revoked. No counts or times, which could tell how long a read took"
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
           }
         },
         "required": [
-          "portal",
+          "id",
+          "connector",
+          "kind",
           "label",
-          "mode",
-          "linked",
-          "instance",
+          "owner",
+          "settings",
           "status",
           "expiresAt",
-          "picked",
-          "firstSync"
+          "createdAt"
         ]
       },
-      "CatalogCourseResponse": {
+      "FormResponse": {
         "type": "object",
         "properties": {
-          "externalId": {
+          "step": {
             "type": "string",
-            "description": "the course's id on its portal"
+            "description": "the step to name when answering it"
           },
-          "name": {
+          "title": {
             "type": "string"
           },
-          "url": {
+          "text": {
             "type": "string",
             "nullable": true,
-            "description": "the course on its portal"
+            "description": "what to say above the fields, plain text"
           },
-          "picked": {
-            "type": "boolean",
-            "description": "you picked it: it shows among your courses"
-          },
-          "isNew": {
-            "type": "boolean",
-            "description": "the hub first saw it within 14 days"
-          },
-          "into": {
-            "type": "string",
-            "nullable": true,
-            "description": "the slug of your course you show it with, one you read through your own account; null when it's a course of its own, in a course an admin linked it to, or not picked"
-          },
-          "suggestedInto": {
-            "type": "string",
-            "nullable": true,
-            "description": "the slug of a course of yours to show it with: the one you read through your own account that shares the most files with it, at least 2, of those you see; null when none does, an admin linked it to a course, or not picked"
-          }
-        },
-        "required": [
-          "externalId",
-          "name",
-          "url",
-          "picked",
-          "isNew",
-          "into",
-          "suggestedInto"
-        ]
-      },
-      "CatalogResponse": {
-        "type": "object",
-        "properties": {
-          "total": {
-            "type": "number",
-            "description": "how many courses match, on every page"
-          },
-          "courses": {
-            "description": "by name",
+          "fields": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CatalogCourseResponse"
+              "$ref": "#/components/schemas/FieldResponse"
             }
           }
         },
         "required": [
-          "total",
-          "courses"
+          "step",
+          "title",
+          "text",
+          "fields"
         ]
       },
-      "RequestResponse": {
+      "ConfigureResponse": {
         "type": "object",
         "properties": {
-          "externalId": {
-            "type": "string",
-            "example": "https://github.com/ftn/os-labs",
-            "description": "the course's id as the portal has it; the one to drop it by, URL-encoded"
+          "form": {
+            "nullable": true,
+            "description": "the next step to answer; null once settled",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FormResponse"
+              }
+            ]
           },
-          "name": {
-            "type": "string",
-            "example": "ftn/os-labs",
-            "description": "what it goes by till it is read"
-          },
-          "url": {
-            "type": "string",
-            "example": "https://github.com/ftn/os-labs"
-          },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string",
-            "description": "when you asked for it"
+          "connection": {
+            "nullable": true,
+            "description": "the connection settled; null while steps remain",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConnectionResponse"
+              }
+            ]
           }
         },
         "required": [
-          "externalId",
-          "name",
+          "form",
+          "connection"
+        ]
+      },
+      "GroupConnectionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "connector": {
+            "type": "string",
+            "example": "canvas"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "rejected",
+              "disabled"
+            ]
+          },
+          "subscribed": {
+            "type": "boolean",
+            "description": "a search covers it by default"
+          }
+        },
+        "required": [
+          "id",
+          "connector",
+          "kind",
+          "label",
+          "status",
+          "subscribed"
+        ]
+      },
+      "AdminConnectorResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "transport": {
+            "type": "string",
+            "enum": [
+              "builtin",
+              "grpc",
+              "http"
+            ]
+          },
+          "trust": {
+            "type": "string",
+            "enum": [
+              "trusted",
+              "personal"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "nullable": true
+          },
+          "described": {
+            "type": "boolean",
+            "description": "it described or announced itself: it makes connections"
+          },
+          "groupKinds": {
+            "description": "the kinds an admin connects for a group",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KindResponse"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "transport",
+          "trust",
           "url",
-          "createdAt"
+          "described",
+          "groupKinds"
+        ]
+      },
+      "ConnectorKeyResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revokedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "createdAt",
+          "revokedAt"
+        ]
+      },
+      "IssuedKeyResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string",
+            "description": "the key, shown this once: the hub keeps only its hash"
+          }
+        },
+        "required": [
+          "id",
+          "key"
+        ]
+      },
+      "RunResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "connectionId": {
+            "type": "string"
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "schedule",
+              "manual",
+              "connector",
+              "configure"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "partial",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "attempt": {
+            "type": "number",
+            "description": "how many times it was taken"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "finishedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "upserts": {
+            "type": "number",
+            "description": "things the run sent"
+          },
+          "blobs": {
+            "type": "number",
+            "description": "contents the run uploaded"
+          },
+          "bytes": {
+            "type": "number",
+            "description": "the bytes of those"
+          },
+          "expected": {
+            "type": "number",
+            "nullable": true,
+            "description": "the connector's estimate of things to send"
+          },
+          "failCode": {
+            "type": "string",
+            "enum": [
+              "auth",
+              "not_found",
+              "forbidden",
+              "rate_limited",
+              "down"
+            ],
+            "nullable": true,
+            "description": "what the source said, last: auth means connect it again (configure)"
+          },
+          "failScope": {
+            "type": "string",
+            "nullable": true,
+            "description": "the key it was said of; none for the whole connection"
+          },
+          "failMessage": {
+            "type": "string",
+            "nullable": true,
+            "description": "plain text"
+          },
+          "retryAfter": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "the next run starts no sooner"
+          }
+        },
+        "required": [
+          "id",
+          "connectionId",
+          "trigger",
+          "status",
+          "attempt",
+          "createdAt",
+          "startedAt",
+          "finishedAt",
+          "upserts",
+          "blobs",
+          "bytes",
+          "expected",
+          "failCode",
+          "failScope",
+          "failMessage",
+          "retryAfter"
         ]
       }
     }

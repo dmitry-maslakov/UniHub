@@ -8,14 +8,11 @@ import { auth, server, signedInAsAdmin } from './server';
 const api = (path: string) => `http://localhost:3000/api${path}`;
 
 const link = (over: object = {}) => ({
-  portal: 'courses',
-  label: 'Course site',
-  mode: 'shared',
-  instance: null,
-  externalId: '1388',
+  space: 'canvas',
+  key: 'canvas.example.edu/course:1388',
   year: 2026,
-  unlinkable: true,
-  name: 'OS 2026/27',
+  title: 'OS 2026/27',
+  connectorId: 'canvas',
   ...over,
 });
 
@@ -27,22 +24,18 @@ const os = {
   links: [
     link(),
     link({
-      portal: 'canvas',
-      label: 'Canvas',
-      mode: 'token',
-      instance: 'https://canvas.example.edu',
-      externalId: '297',
+      space: 'pmwiki',
+      key: 'wiki.example.edu/os',
       year: null,
-      unlinkable: false,
-      name: null,
+      title: null,
+      connectorId: 'pmwiki',
     }),
     link({
-      portal: 'catalog',
-      label: 'Course catalog',
-      mode: 'public',
-      externalId: 'os-open',
+      space: 'website',
+      key: 'www.example.edu/os',
       year: 2025,
-      name: 'OS open',
+      title: 'OS open',
+      connectorId: null,
     }),
   ],
 };
@@ -229,8 +222,8 @@ describe('admin, courses', () => {
         http.get(api('/admin/courses/c1/readers'), () =>
           HttpResponse.json(found.readers),
         ),
-        http.get(api('/admin/portal-courses'), () =>
-          HttpResponse.json({ total: 0, portalCourses: [] }),
+        http.get(api('/admin/top-items'), () =>
+          HttpResponse.json({ total: 0, topItems: [] }),
         ),
         http.get(auth('/admin/list-users'), () =>
           HttpResponse.json({ users: [], total: 0, limit: 20, offset: 0 }),
@@ -240,87 +233,68 @@ describe('admin, courses', () => {
       return { state, found };
     };
 
-    it("names portals by the hub's labels, a shared one's too", async () => {
+    it('names each link by its title, or its key, with where it comes from and its year', async () => {
       open();
 
       const list = await screen.findByRole('list', {
-        name: 'Linked portal courses',
+        name: 'Linked source courses',
       });
       const rows = within(list).getAllByRole('listitem');
-      expect(rows[0]).toHaveTextContent('OS 2026/27Course site · 2026/27');
-      expect(rows[2]).toHaveTextContent('OS openCourse catalog · 2025/26');
-    });
-
-    it("shows a token portal's link by its id alone", async () => {
-      open();
-
-      const list = await screen.findByRole('list', {
-        name: 'Linked portal courses',
-      });
-      const row = within(list).getAllByRole('listitem')[1]!;
-      expect(row).toHaveTextContent(
-        "297Canvas · canvas.example.edu · Every year · Read by users' own accounts",
+      expect(rows[0]).toHaveTextContent(
+        'OS 2026/27canvas · canvas.example.edu/course:1388 · 2026/27',
+      );
+      expect(rows[1]).toHaveTextContent(
+        'wiki.example.edu/ospmwiki · wiki.example.edu/os · Every year',
+      );
+      expect(rows[2]).toHaveTextContent(
+        'OS openwebsite · www.example.edu/os · 2025/26',
       );
     });
 
-    it("says everyone reads a public site's course, shown to whoever picked it", async () => {
+    it('offers an unlink for every link', async () => {
       open();
-
       const list = await screen.findByRole('list', {
-        name: 'Linked portal courses',
+        name: 'Linked source courses',
       });
-      expect(
-        within(within(list).getAllByRole('listitem')[2]!).getByText(
-          /Read by everyone, shown to whoever picked it/,
-        ),
-      ).toBeVisible();
-      expect(
-        screen.getByText(
-          /A public site's course linked here is read here by everyone, and shows here for everyone who picked it/,
-        ),
-      ).toBeVisible();
+      for (const row of within(list).getAllByRole('listitem'))
+        expect(within(row).getByRole('button')).toBeVisible();
     });
 
-    it('links a portal course found by name, with its year', async () => {
+    it('links a top item found by title, with its year, by its space and key', async () => {
       open();
       const asked: URLSearchParams[] = [];
       const bodies: unknown[] = [];
       server.use(
-        http.get(api('/admin/portal-courses'), ({ request }) => {
+        http.get(api('/admin/top-items'), ({ request }) => {
           asked.push(new URL(request.url).searchParams);
           return HttpResponse.json({
             total: 2,
-            portalCourses: [
+            topItems: [
               {
-                portal: 'courses',
-                label: 'Course site',
-                mode: 'shared',
-                externalId: '77',
-                name: 'Računarske mreže',
+                space: 'canvas',
+                key: 'canvas.example.edu/course:77',
+                title: 'Računarske mreže',
+                connectorId: 'canvas',
                 course: null,
               },
               {
-                portal: 'catalog',
-                label: 'Course catalog',
-                mode: 'public',
-                externalId: 'net',
-                name: 'Računarske mreže 2',
+                space: 'pmwiki',
+                key: 'wiki.example.edu/net',
+                title: 'Računarske mreže 2',
+                connectorId: 'pmwiki',
                 course: { id: 'c2', slug: 'ar', name: 'Arhitektura računara' },
               },
             ],
           });
         }),
-        http.put(
-          api('/portal-courses/courses/77/course'),
-          async ({ request }) => {
-            bodies.push(await request.json());
-            return new HttpResponse(null, { status: 204 });
-          },
-        ),
+        http.put(api('/course-links'), async ({ request }) => {
+          bodies.push(await request.json());
+          return new HttpResponse(null, { status: 204 });
+        }),
       );
 
       const box = await screen.findByRole('combobox', {
-        name: 'Portal course',
+        name: 'Source course',
       });
       await userEvent.type(box, 'mre');
       await waitFor(() =>
@@ -328,132 +302,109 @@ describe('admin, courses', () => {
       );
       expect(
         await screen.findByRole('option', {
-          name: 'Računarske mreže 2 · Course catalog (in Arhitektura računara)',
+          name: 'Računarske mreže 2 · pmwiki (in Arhitektura računara)',
         }),
       ).toBeVisible();
       await userEvent.click(
-        screen.getByRole('option', { name: 'Računarske mreže · Course site' }),
+        screen.getByRole('option', { name: 'Računarske mreže · canvas' }),
       );
       await userEvent.type(screen.getByLabelText('Academic year'), '2027');
       await userEvent.click(screen.getByRole('button', { name: 'Link' }));
 
       expect(await screen.findByText('Linked.')).toBeVisible();
-      expect(bodies).toEqual([{ course: 'os', year: 2027 }]);
+      expect(bodies).toEqual([
+        {
+          space: 'canvas',
+          key: 'canvas.example.edu/course:77',
+          course: 'os',
+          year: 2027,
+        },
+      ]);
       expect(asked.every((p) => p.get('limit') === '50')).toBe(true);
     });
 
-    it('links a portal course for every year', async () => {
-      open();
-      const bodies: unknown[] = [];
-      server.use(
-        http.get(api('/admin/portal-courses'), () =>
-          HttpResponse.json({
-            total: 1,
-            portalCourses: [
-              {
-                portal: 'courses',
-                label: 'Course site',
-                mode: 'shared',
-                externalId: '77',
-                name: 'Računarske mreže',
-                course: null,
-              },
-            ],
-          }),
-        ),
-        http.put(
-          api('/portal-courses/courses/77/course'),
-          async ({ request }) => {
+    describe('with one top item found', () => {
+      const found = () => {
+        const bodies: unknown[] = [];
+        server.use(
+          http.get(api('/admin/top-items'), () =>
+            HttpResponse.json({
+              total: 1,
+              topItems: [
+                {
+                  space: 'canvas',
+                  key: 'canvas.example.edu/course:77',
+                  title: 'Računarske mreže',
+                  connectorId: 'canvas',
+                  course: null,
+                },
+              ],
+            }),
+          ),
+          http.put(api('/course-links'), async ({ request }) => {
             bodies.push(await request.json());
             return new HttpResponse(null, { status: 204 });
+          }),
+        );
+        return bodies;
+      };
+      const choose = async () => {
+        await userEvent.click(
+          await screen.findByRole('combobox', { name: 'Source course' }),
+        );
+        await userEvent.click(
+          await screen.findByRole('option', {
+            name: 'Računarske mreže · canvas',
+          }),
+        );
+      };
+
+      it('links it for every year', async () => {
+        open();
+        const bodies = found();
+
+        await choose();
+        await userEvent.click(screen.getByRole('button', { name: 'Link' }));
+
+        await screen.findByText('Linked.');
+        expect(bodies).toEqual([
+          {
+            space: 'canvas',
+            key: 'canvas.example.edu/course:77',
+            course: 'os',
+            year: null,
           },
-        ),
-      );
-
-      await userEvent.click(
-        await screen.findByRole('combobox', { name: 'Portal course' }),
-      );
-      await userEvent.click(
-        await screen.findByRole('option', {
-          name: 'Računarske mreže · Course site',
-        }),
-      );
-      await userEvent.click(screen.getByRole('button', { name: 'Link' }));
-
-      await screen.findByText('Linked.');
-      expect(bodies).toEqual([{ course: 'os', year: null }]);
-    });
-
-    it('offers an unlink only where it reaches the link', async () => {
-      open();
-      const list = await screen.findByRole('list', {
-        name: 'Linked portal courses',
+        ]);
       });
-      const rows = within(list).getAllByRole('listitem');
-      expect(within(rows[0]!).getByRole('button')).toBeVisible();
-      expect(within(rows[1]!).queryByRole('button')).toBeNull();
+
+      it('does not link a year it cannot read as one', async () => {
+        open();
+        const bodies = found();
+
+        await choose();
+        await userEvent.type(screen.getByLabelText('Academic year'), '26');
+        await userEvent.click(screen.getByRole('button', { name: 'Link' }));
+
+        expect(
+          await screen.findByText(/Enter a year from 1901 to 2999/),
+        ).toBeVisible();
+        expect(bodies).toEqual([]);
+      });
     });
 
-    it('does not link a year it cannot read as one', async () => {
-      open();
-      const bodies: unknown[] = [];
-      server.use(
-        http.get(api('/admin/portal-courses'), () =>
-          HttpResponse.json({
-            total: 1,
-            portalCourses: [
-              {
-                portal: 'courses',
-                label: 'Course site',
-                mode: 'shared',
-                externalId: '77',
-                name: 'Računarske mreže',
-                course: null,
-              },
-            ],
-          }),
-        ),
-        http.put(
-          api('/portal-courses/courses/77/course'),
-          async ({ request }) => {
-            bodies.push(await request.json());
-            return new HttpResponse(null, { status: 204 });
-          },
-        ),
-      );
-
-      await userEvent.click(
-        await screen.findByRole('combobox', { name: 'Portal course' }),
-      );
-      await userEvent.click(
-        await screen.findByRole('option', {
-          name: 'Računarske mreže · Course site',
-        }),
-      );
-      await userEvent.type(screen.getByLabelText('Academic year'), '26');
-      await userEvent.click(screen.getByRole('button', { name: 'Link' }));
-
-      expect(
-        await screen.findByText(/Enter a year from 1901 to 2999/),
-      ).toBeVisible();
-      expect(bodies).toEqual([]);
-    });
-
-    it('unlinks after a confirm', async () => {
+    it('unlinks after a confirm, by space and key', async () => {
       open();
       const deleted: string[] = [];
       server.use(
-        http.delete(
-          api('/portal-courses/courses/1388/course'),
-          ({ request }) => {
-            deleted.push(new URL(request.url).pathname);
-            return new HttpResponse(null, { status: 204 });
-          },
-        ),
+        http.delete(api('/course-links'), ({ request }) => {
+          const { pathname, search } = new URL(request.url);
+          deleted.push(pathname + search);
+          return new HttpResponse(null, { status: 204 });
+        }),
       );
 
       const list = await screen.findByRole('list', {
-        name: 'Linked portal courses',
+        name: 'Linked source courses',
       });
       await userEvent.click(
         within(within(list).getAllByRole('listitem')[0]!).getByRole('button', {
@@ -469,7 +420,9 @@ describe('admin, courses', () => {
       );
 
       expect(await screen.findByText('Unlinked.')).toBeVisible();
-      expect(deleted).toEqual(['/api/portal-courses/courses/1388/course']);
+      expect(deleted).toEqual([
+        '/api/course-links?space=canvas&key=canvas.example.edu%2Fcourse%3A1388',
+      ]);
     });
 
     it('gives a user access and takes it back', async () => {
