@@ -1,0 +1,34 @@
+import type {
+  ConfigureRequest,
+  ConfigureResponse,
+  Manifest,
+} from '@app/connector-kit';
+import type { ConnectorEntry } from '../domain/connector.js';
+
+// The connectors built into the hub, as they describe themselves
+export abstract class BuiltinConnectors {
+  abstract manifests(): Promise<Manifest[]>;
+}
+
+// How the hub calls a connector, whichever way it's reached (built in, an
+// operator's service, someone's over HTTP): the rules are the same.
+// ConnectorUnavailableError when it can't be asked.
+export abstract class ConnectorTransport {
+  abstract configure(
+    connector: ConnectorEntry,
+    request: ConfigureRequest,
+  ): Promise<ConfigureResponse>;
+}
+
+// Identity's groups (connectors-v3.md, §2), as connections need them: which
+// a user is in now, the implicit one everyone is in included, and whether
+// one is there at all
+export abstract class GroupsPort {
+  abstract groupsOf(userId: string): Promise<string[]>;
+  abstract exists(groupId: string): Promise<boolean>;
+}
+
+// whether the user may do what only admins may, now
+export abstract class AdminsPort {
+  abstract isAdmin(userId: string): Promise<boolean>;
+}

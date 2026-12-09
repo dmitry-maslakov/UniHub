@@ -1,0 +1,399 @@
+import { create, type MessageInitShape } from '@bufbuild/protobuf';
+import type { EventBus } from '@nestjs/cqrs';
+import {
+  ConfigureDoneSchema,
+  ConfigureResponseSchema,
+  FieldSchema,
+  FormSchema,
+  type ConfigureRequest,
+  type Manifest,
+} from '@app/connector-kit';
+import {
+  Connection,
+  ConnectionRepository,
+  type ConnectionState,
+} from '../domain/connection.js';
+import {
+  ConnectorRepository,
+  type ConnectorEntry,
+} from '../domain/connector.js';
+import {
+  ConnectorExistsError,
+  UnreadableSecretsError,
+} from '../domain/errors.js';
+import { ConnectorKeyRepository, type ConnectorKey } from '../domain/keys.js';
+import { sameOwner, type Owner } from '../domain/owner.js';
+import {
+  SecretsVault,
+  type Sealed,
+  type SealedFor,
+} from '../domain/secrets-vault.js';
+import { SubscriptionRepository } from '../domain/subscriptions.js';
+import { Configure } from './configure.js';
+import { Connections } from './connections.js';
+import { Connectors } from './connectors.js';
+import { ConnectorKeys } from './keys.js';
+import {
+  AdminsPort,
+  BuiltinConnectors,
+  ConnectorTransport,
+  GroupsPort,
+} from './ports.js';
+import { Subscriptions } from './subscriptions.js';
+
+// In-memory ports for the application's unit tests.
+
+// what a fake connector answers Configure
+export type Answer = MessageInitShape<typeof ConfigureResponseSchema>;
+
+import { builtin } from '../domain/connectors.fixtures.js';
+
+export { builtin, manifest, personal } from '../domain/connectors.fixtures.js';
+
+export class InMemoryConnectors extends ConnectorRepository {
+  readonly rows = new Map<string, ConnectorEntry>();
+
+  constructor(connectors: ConnectorEntry[] = []) {
+    super();
+    for (const c of connectors) this.rows.set(c.id, c);
+  }
+
+  async all() {
+    return [...this.rows.values()];
+  }
+
+  async find(id: string) {
+    return this.rows.get(id) ?? null;
+  }
+
+  async saveBuiltin(connectors: readonly ConnectorEntry[]) {
+    for (const c of connectors) {
+      const kept = this.rows.get(c.id);
+      if (kept && kept.transport !== 'builtin')
+        throw new ConnectorExistsError(c.id);
+      this.rows.set(c.id, c);
+    }
+  }
+
+  async add(connector: ConnectorEntry) {
+    if (this.rows.has(connector.id))
+      throw new ConnectorExistsError(connector.id);
+    this.rows.set(connector.id, connector);
+  }
+
+  async saveManifest(id: string, manifest: Manifest) {
+    this.rows.set(id, { ...this.rows.get(id)!, manifest });
+  }
+
+  async removeOwnedBy(userId: string) {
+    for (const [id, c] of this.rows)
+      if (c.trust === 'personal' && c.ownerUserId === userId)
+        this.rows.delete(id);
+  }
+}
+
+// connections as last saved, with what sealed their secrets
+export class InMemoryConnections extends ConnectionRepository {
+  readonly rows = new Map<
+    string,
+    { state: ConnectionState; sealed: string | null }
+  >();
+
+  private all() {
+    return [...this.rows.values()].map(({ state }) =>
+      Connection.restore(state),
+    );
+  }
+
+  async find(id: string) {
+    const row = this.rows.get(id);
+    return row ? Connection.restore(row.state) : null;
+  }
+
+  async ofOwner(owner: Owner) {
+    return this.all().filter((c) => sameOwner(c.owner, owner));
+  }
+
+  async ofOwners(owners: readonly Owner[]) {
+    return this.all().filter((c) => owners.some((o) => sameOwner(c.owner, o)));
+  }
+
+  async ofGroups() {
+    return this.all().filter((c) => c.owner.type === 'group');
+  }
+
+  async ofKind(connectorId: string, kind: string, owner: Owner) {
+    return this.all().filter(
+      ({ snapshot: s }) =>
+        s.connectorId === connectorId &&
+        s.kind === kind &&
+        sameOwner(s.owner, owner),
+    );
+  }
+
+  async byIdentity(connectorId: string, owner: Owner, identity: string) {
+    return (
+      this.all().find(
+        ({ snapshot: s }) =>
+          s.connectorId === connectorId &&
+          s.identity === identity &&
+          sameOwner(s.owner, owner),
+      ) ?? null
+    );
+  }
+
+  async sealedOf(id: string) {
+    return this.rows.get(id)?.sealed ?? null;
+  }
+
+  async save(connection: Connection, sealed: string | null) {
+    this.rows.set(connection.id, { state: { ...connection.snapshot }, sealed });
+  }
+
+  async saveStatus(connection: Connection) {
+    const row = this.rows.get(connection.id)!;
+    const { status, epoch } = connection.snapshot;
+    row.state = { ...row.state, status, epoch };
+  }
+
+  async remove(id: string) {
+    this.rows.delete(id);
+  }
+}
+
+export class InMemorySubscriptions extends SubscriptionRepository {
+  readonly rows = new Set<string>();
+
+  async add(userId: string, connectionId: string) {
+    this.rows.add(`${userId} ${connectionId}`);
+  }
+
+  async remove(userId: string, connectionId: string) {
+    this.rows.delete(`${userId} ${connectionId}`);
+  }
+
+  async ofUser(userId: string) {
+    return new Set(
+      [...this.rows]
+        .filter((r) => r.startsWith(`${userId} `))
+        .map((r) => r.slice(userId.length + 1)),
+    );
+  }
+
+  async removeAllOf(userId: string) {
+    for (const r of this.rows)
+      if (r.startsWith(`${userId} `)) this.rows.delete(r);
+  }
+}
+
+export class InMemoryKeys extends ConnectorKeyRepository {
+  readonly rows: (ConnectorKey & { hash: string })[] = [];
+
+  async add(connectorId: string, hash: string) {
+    const key = {
+      id: `key-${this.rows.length + 1}`,
+      connectorId,
+      hash,
+      createdAt: new Date(),
+      revokedAt: null,
+    };
+    this.rows.push(key);
+    return key;
+  }
+
+  async ofConnector(connectorId: string) {
+    return this.rows.filter((k) => k.connectorId === connectorId);
+  }
+
+  async revoke(connectorId: string, keyId: string, at: Date) {
+    const key = this.rows.find(
+      (k) => k.id === keyId && k.connectorId === connectorId && !k.revokedAt,
+    );
+    if (key) key.revokedAt = at;
+    return !!key;
+  }
+
+  async connectorOf(hash: string) {
+    return (
+      this.rows.find((k) => k.hash === hash && !k.revokedAt)?.connectorId ??
+      null
+    );
+  }
+}
+
+// seals as readable JSON, bound to what it was sealed for: opens only for
+// the same
+export class FakeVault extends SecretsVault {
+  seal(sealed: Sealed, sealedFor: SealedFor) {
+    return JSON.stringify({ sealed, sealedFor });
+  }
+
+  open(text: string, sealedFor: SealedFor) {
+    const { sealed, sealedFor: was } = JSON.parse(text) as {
+      sealed: Sealed;
+      sealedFor: SealedFor;
+    };
+    if (JSON.stringify(was) !== JSON.stringify(sealedFor))
+      throw new UnreadableSecretsError();
+    return sealed;
+  }
+}
+
+// a connector's answers to Configure, by a function of the request; the
+// requests kept in the order they came
+export class FakeTransport extends ConnectorTransport {
+  readonly requests: { connector: string; request: ConfigureRequest }[] = [];
+
+  constructor(
+    public answer: (request: ConfigureRequest) => Answer | Promise<Answer>,
+  ) {
+    super();
+  }
+
+  async configure(connector: ConnectorEntry, request: ConfigureRequest) {
+    this.requests.push({ connector: connector.id, request });
+    return create(ConfigureResponseSchema, await this.answer(request));
+  }
+}
+
+export const form = (
+  step: string,
+  fields: Parameters<typeof create<typeof FieldSchema>>[1][] = [],
+): Answer => ({
+  next: {
+    case: 'form',
+    value: create(FormSchema, {
+      step,
+      title: `Step ${step}`,
+      fields: fields.map((f) => create(FieldSchema, f)),
+    }),
+  },
+});
+
+export const done = (
+  value: {
+    settings?: object;
+    secrets?: object;
+    label?: string;
+    identity?: string;
+  } = {},
+): Answer => ({
+  next: {
+    case: 'done',
+    value: create(ConfigureDoneSchema, {
+      settingsJson: JSON.stringify(value.settings ?? {}),
+      secretsJson: JSON.stringify(value.secrets ?? {}),
+      label: value.label ?? 'A connection',
+      identity: value.identity,
+    }),
+  },
+});
+
+export class FakeGroups extends GroupsPort {
+  constructor(public readonly members: Record<string, string[]> = {}) {
+    super();
+  }
+
+  async groupsOf(userId: string) {
+    return ['all', ...(this.members[userId] ?? [])];
+  }
+
+  async exists(groupId: string) {
+    return (
+      groupId === 'all' ||
+      Object.values(this.members).some((groups) => groups.includes(groupId))
+    );
+  }
+}
+
+export class FakeAdmins extends AdminsPort {
+  constructor(public readonly admins: string[] = []) {
+    super();
+  }
+
+  async isAdmin(userId: string) {
+    return this.admins.includes(userId);
+  }
+}
+
+export class FakeBuiltin extends BuiltinConnectors {
+  constructor(public found: Manifest[] = []) {
+    super();
+  }
+
+  async manifests() {
+    return this.found;
+  }
+}
+
+// what was published, in order
+export class FakeEvents {
+  readonly published: object[] = [];
+
+  publish(event: object) {
+    this.published.push(event);
+  }
+
+  get bus() {
+    return this as unknown as EventBus;
+  }
+}
+
+// the use cases on fakes of their ports
+export function setup(
+  connectors: ConnectorEntry[] = [builtin('canvas')],
+  {
+    answer = () => done(),
+    members = {},
+    admins = [],
+  }: {
+    answer?: FakeTransport['answer'];
+    members?: Record<string, string[]>;
+    admins?: string[];
+  } = {},
+) {
+  const connectorRows = new InMemoryConnectors(connectors);
+  const connections = new InMemoryConnections();
+  const subscriptions = new InMemorySubscriptions();
+  const keys = new InMemoryKeys();
+  const vault = new FakeVault();
+  const transport = new FakeTransport(answer);
+  const groups = new FakeGroups(members);
+  const adminsPort = new FakeAdmins(admins);
+  const events = new FakeEvents();
+  const builtinFound = new FakeBuiltin();
+  const registry = new Connectors(connectorRows, builtinFound);
+  const owned = new Connections(
+    connections,
+    connectorRows,
+    subscriptions,
+    vault,
+    groups,
+    adminsPort,
+    events.bus,
+  );
+  return {
+    connectorRows,
+    connections,
+    subscriptions,
+    keyRows: keys,
+    vault,
+    transport,
+    events,
+    builtinFound,
+    registry,
+    owned,
+    configure: new Configure(
+      registry,
+      transport,
+      connections,
+      owned,
+      vault,
+      groups,
+      adminsPort,
+      events.bus,
+    ),
+    subscribing: new Subscriptions(connections, subscriptions, groups),
+    keys: new ConnectorKeys(registry, keys),
+  };
+}
