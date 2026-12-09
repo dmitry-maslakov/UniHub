@@ -1,0 +1,194 @@
+// Shapes shared by the Connector and the Hub (connectors-v3.md). The schema
+// changes only by adding fields; json fields are json text.
+// A call the hub refuses carries the standard google.rpc.Status in the
+// grpc-status-details-bin trailer, with a google.rpc.ErrorInfo whose domain
+// is "unihub" and whose reason is one of ErrorReason's names (without the
+// prefix) and never changes.
+
+syntax = "proto3";
+
+package unihub.connector.v2;
+
+import "google/protobuf/timestamp.proto";
+
+// Who owns a connection: the person who made it, or a group, for a connection
+// the operator made
+enum OwnerKind {
+  OWNER_KIND_UNSPECIFIED = 0;
+  OWNER_KIND_USER = 1;
+  OWNER_KIND_GROUP = 2;
+}
+
+// Who decides when a run goes
+enum RunInitiator {
+  RUN_INITIATOR_UNSPECIFIED = 0;
+  // the hub, by schedule
+  RUN_INITIATOR_HUB = 1;
+  // the connector itself (OpenRun)
+  RUN_INITIATOR_CONNECTOR = 2;
+}
+
+// How a run reaches the connector
+enum Delivery {
+  DELIVERY_UNSPECIFIED = 0;
+  // the hub calls Connector.Sync
+  DELIVERY_PUSH = 1;
+  // the connector takes work from the hub (NextRun, OpenRun)
+  DELIVERY_PULL = 2;
+}
+
+enum FieldType {
+  FIELD_TYPE_UNSPECIFIED = 0;
+  FIELD_TYPE_TEXT = 1;
+  FIELD_TYPE_URL = 2;
+  FIELD_TYPE_NUMBER = 3;
+  FIELD_TYPE_BOOLEAN = 4;
+  // one of `options`
+  FIELD_TYPE_SELECT = 5;
+}
+
+message FieldOption {
+  string value = 1;
+  string label = 2;
+}
+
+message Field {
+  string key = 1;
+  string label = 2;
+  optional string description = 3;
+  FieldType type = 4;
+  // kept apart from settings, never shown again
+  bool secret = 5;
+  bool required = 6;
+  repeated FieldOption options = 7;
+}
+
+// A kind of connection a connector makes (Canvas with a token, git repository)
+message ConnectionKind {
+  string id = 1;
+  string title = 2;
+  optional string description = 3;
+  // the first step's fields; a connector that configures by steps answers
+  // the rest from Configure
+  repeated Field fields = 4;
+  // one connection of the kind per owner, or many
+  bool multiple = 5;
+  // who may own one; none named means a person
+  repeated OwnerKind owners = 6;
+  // Configure is called step by step, `fields` are only the first
+  bool stepped = 7;
+}
+
+message Manifest {
+  // the connector's own name, the same for all its connections
+  string connector = 1;
+  string title = 2;
+  optional string description = 3;
+  repeated ConnectionKind kinds = 4;
+  RunInitiator initiator = 5;
+  Delivery delivery = 6;
+  // the type of a thing the hub lists on top (a course)
+  string top_type = 7;
+}
+
+// A step of a form a person fills in
+message Form {
+  string step = 1;
+  string title = 2;
+  optional string text = 3;
+  repeated Field fields = 4;
+}
+
+// What the connector settles at the end of Configure
+message ConfigureDone {
+  string settings_json = 1;
+  string secrets_json = 2;
+  // what the connection is called to its owner
+  string label = 3;
+  // who the source says the owner is there: one key for the connection
+  optional string identity = 4;
+  optional google.protobuf.Timestamp expires_at = 5;
+}
+
+// A connection as a run sees it
+message RunConnection {
+  string id = 1;
+  string kind = 2;
+  string settings_json = 3;
+  string secrets_json = 4;
+  // opaque, up to 64 KiB
+  string state_json = 5;
+}
+
+// The right to one run. `token` writes to this run's connection only
+message RunGrant {
+  string run_id = 1;
+  string token = 2;
+  RunConnection connection = 3;
+  google.protobuf.Timestamp deadline = 4;
+}
+
+// A thing in a connection's view. The key is unique across all of the
+// connector's sources (it carries the source's address)
+message Item {
+  string key = 1;
+  // the key of the parent, which comes earlier or already is known
+  optional string parent = 2;
+  string type = 3;
+  optional string title = 4;
+  optional string url = 5;
+  optional string mime = 6;
+  optional int64 size = 7;
+  optional google.protobuf.Timestamp published_at = 8;
+  optional google.protobuf.Timestamp updated_at = 9;
+  optional string meta_json = 10;
+  // for things with no file: a calendar event, a message
+  optional string attrs_json = 11;
+  optional string text = 12;
+  // names the bytes; required for a thing that has them, and given only for
+  // what the source confirmed in this run with this access
+  optional string content_id = 13;
+}
+
+enum ContentState {
+  CONTENT_STATE_UNSPECIFIED = 0;
+  CONTENT_STATE_HAVE = 1;
+  CONTENT_STATE_MISSING = 2;
+  // another run is sending it, for 10 minutes and again while it goes
+  CONTENT_STATE_DOWNLOADING = 3;
+}
+
+message ContentAnswer {
+  string content_id = 1;
+  ContentState state = 2;
+}
+
+enum FailCode {
+  FAIL_CODE_UNSPECIFIED = 0;
+  // the token is not accepted
+  FAIL_CODE_AUTH = 1;
+  FAIL_CODE_NOT_FOUND = 2;
+  FAIL_CODE_FORBIDDEN = 3;
+  FAIL_CODE_RATE_LIMITED = 4;
+  // the source is down
+  FAIL_CODE_DOWN = 5;
+}
+
+// Reasons of google.rpc.ErrorInfo (domain "unihub")
+enum ErrorReason {
+  ERROR_REASON_UNSPECIFIED = 0;
+  ERROR_REASON_UNKNOWN_PARENT = 1;
+  ERROR_REASON_INVALID_ITEM = 2;
+  ERROR_REASON_CONTENT_TOO_LARGE = 3;
+  ERROR_REASON_QUOTA = 4;
+  ERROR_REASON_STATE_TOO_LARGE = 5;
+  ERROR_REASON_RUN_LOST = 6;
+}
+
+// What the source said about itself in a run
+message SourceFacts {
+  // when the source says the token stops working
+  optional google.protobuf.Timestamp token_expires_at = 1;
+  // the cheap signal that nothing changed since the state
+  optional bool unchanged = 2;
+}
