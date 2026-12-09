@@ -35,6 +35,7 @@ import {
   ListFindingsHandler,
   ListLinkedContentsHandler,
   ListLinkedTextsHandler,
+  TextNamesHandler,
 } from './infrastructure/read/content.read.js';
 import {
   ListPortalCatalogHandler,
@@ -109,6 +110,7 @@ import {
     ListLinkedContentsHandler,
     LinkedTextHandler,
     ListLinkedTextsHandler,
+    TextNamesHandler,
     ListFindingsHandler,
     FindNamedCourseHandler,
   ],

@@ -48,11 +48,31 @@ export class LinkedTextQuery extends Query<string | null> {
   }
 }
 
-// a page of the texts links name, by hash, after the given one
-export class ListLinkedTextsQuery extends Query<ContentHash[]> {
+// the titles the links naming this text give it (an announcement's, a
+// page's), each once, in their order, at most `limit`; none once no link
+// names it
+export class TextNamesQuery extends Query<string[]> {
+  constructor(
+    public readonly hash: ContentHash,
+    public readonly limit: number,
+  ) {
+    super();
+  }
+}
+
+export interface LinkedTextDto {
+  hash: ContentHash;
+  // as TextNamesQuery gives them
+  names: string[];
+}
+
+// a page of the texts links name, by hash, after the given one, each with
+// up to `names` of its titles
+export class ListLinkedTextsQuery extends Query<LinkedTextDto[]> {
   constructor(
     public readonly after: ContentHash | null,
     public readonly limit: number,
+    public readonly names: number,
   ) {
     super();
   }

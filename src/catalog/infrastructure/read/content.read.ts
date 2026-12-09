@@ -10,11 +10,17 @@ import {
   ListFindingsQuery,
   ListLinkedContentsQuery,
   ListLinkedTextsQuery,
+  TextNamesQuery,
   type ContentNameDto,
   type FindingDto,
   type LinkedContentDto,
+  type LinkedTextDto,
 } from '../../application/content.queries.js';
-import { TOP_SLUG_PREFIX, topSlug } from '../../domain/top-slug.js';
+import {
+  TOP_SLUG_PREFIX,
+  topSlug,
+  topSlugDigest,
+} from '../../domain/top-slug.js';
 import { linkVisibleSql } from './access.js';
 
 // What processing and search read of links by sha256 (content.queries.ts).
@@ -37,24 +43,38 @@ export class ContentNamesHandler implements IQueryHandler<ContentNamesQuery> {
 export class ListLinkedContentsHandler implements IQueryHandler<ListLinkedContentsQuery> {
   constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
 
+  // each hash's names as ContentNamesQuery gives them, the first `names` in
+  // the same order, so a record made of one and keyed by the other agree
   async execute({ after, limit, names }: ListLinkedContentsQuery) {
     const rows = await this.txHost.tx.$queryRaw<
       { hash: ContentHash; names: { name: string; mime: string | null }[] }[]
     >`
-      SELECT cr.hash, to_jsonb((array_agg(DISTINCT jsonb_build_object(
-          'name', l.title, 'mime', l.mime)))[1:${names}::int]) AS names
-      FROM "Link" l
-      JOIN "ContentRef" cr ON cr.id = l."contentRefId"
-      WHERE cr.hash IS NOT NULL
-        AND (${after}::text IS NULL OR cr.hash > ${after}::text)
-      GROUP BY cr.hash
-      ORDER BY cr.hash
-      LIMIT ${limit}`;
+      SELECT h.hash, n.names FROM (
+        SELECT DISTINCT cr.hash FROM "Link" l
+        JOIN "ContentRef" cr ON cr.id = l."contentRefId"
+        WHERE cr.hash IS NOT NULL
+          AND (${after}::text IS NULL OR cr.hash > ${after}::text)
+        ORDER BY cr.hash
+        LIMIT ${limit}
+      ) h
+      CROSS JOIN LATERAL (
+        SELECT jsonb_agg(jsonb_build_object('name', x.name, 'mime', x.mime)
+            ORDER BY x.name, x.mime) AS names
+        FROM (
+          SELECT DISTINCT l.title AS name, l.mime FROM "Link" l
+          JOIN "ContentRef" cr ON cr.id = l."contentRefId"
+          WHERE cr.hash = h.hash
+          ORDER BY 1, 2
+          LIMIT ${names}
+        ) x
+      ) n
+      ORDER BY h.hash`;
     return rows.map(({ hash, names }): LinkedContentDto => ({
       hash,
-      names: names
-        .map(({ name, mime }) => ({ name, mime: mime as MediaType | null }))
-        .sort((a, b) => a.name.localeCompare(b.name)),
+      names: names.map(({ name, mime }) => ({
+        name,
+        mime: mime as MediaType | null,
+      })),
     }));
   }
 }
@@ -72,18 +92,43 @@ export class LinkedTextHandler implements IQueryHandler<LinkedTextQuery> {
   }
 }
 
+@QueryHandler(TextNamesQuery)
+export class TextNamesHandler implements IQueryHandler<TextNamesQuery> {
+  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
+
+  async execute({ hash, limit }: TextNamesQuery) {
+    const rows = await this.txHost.tx.$queryRaw<{ name: string }[]>`
+      SELECT DISTINCT l.title AS name FROM "Link" l
+      WHERE l."textHash" = ${hash}
+      ORDER BY 1
+      LIMIT ${limit}`;
+    return rows.map(({ name }) => name);
+  }
+}
+
 @QueryHandler(ListLinkedTextsQuery)
 export class ListLinkedTextsHandler implements IQueryHandler<ListLinkedTextsQuery> {
   constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
 
-  async execute({ after, limit }: ListLinkedTextsQuery) {
-    const rows = await this.txHost.tx.$queryRaw<{ hash: ContentHash }[]>`
-      SELECT DISTINCT l."textHash" AS hash FROM "Link" l
-      WHERE l."textHash" IS NOT NULL
-        AND (${after}::text IS NULL OR l."textHash" > ${after}::text)
-      ORDER BY 1
-      LIMIT ${limit}`;
-    return rows.map(({ hash }) => hash);
+  // each text's titles as TextNamesQuery gives them
+  execute({ after, limit, names }: ListLinkedTextsQuery) {
+    return this.txHost.tx.$queryRaw<LinkedTextDto[]>`
+      SELECT h.hash, n.names FROM (
+        SELECT DISTINCT l."textHash" AS hash FROM "Link" l
+        WHERE l."textHash" IS NOT NULL
+          AND (${after}::text IS NULL OR l."textHash" > ${after}::text)
+        ORDER BY 1
+        LIMIT ${limit}
+      ) h
+      CROSS JOIN LATERAL (
+        SELECT array_agg(x.name ORDER BY x.name) AS names FROM (
+          SELECT DISTINCT l.title AS name FROM "Link" l
+          WHERE l."textHash" = h.hash
+          ORDER BY 1
+          LIMIT ${names}
+        ) x
+      ) n
+      ORDER BY h.hash`;
   }
 }
 
@@ -108,6 +153,10 @@ export class ListFindingsHandler implements IQueryHandler<ListFindingsQuery> {
     options: { rootIds, hiddenBy },
   }: ListFindingsQuery): Promise<FindingDto[]> {
     if (!hashes.length) return [];
+    // the links holding the bytes and those naming the text, each by its
+    // own index, then only those checked: an OR of the two (the joined
+    // ContentRef's hash or the link's text) is checked link by link
+    const found = [...hashes];
     const under = rootIds
       ? Prisma.sql`AND (l."rootId" = ANY(${[...rootIds]}::text[])
           OR l."itemId" = ANY(${[...rootIds]}::text[]))`
@@ -125,7 +174,14 @@ export class ListFindingsHandler implements IQueryHandler<ListFindingsQuery> {
         r.space AS "rootSpace", r.key AS "rootKey",
         co.slug AS "courseSlug", co.name AS "courseName",
         rl.title AS "rootTitle"
-      FROM "Link" l
+      FROM (
+        SELECT h.id FROM "Link" h
+        JOIN "ContentRef" hr ON hr.id = h."contentRefId"
+        WHERE hr.hash = ANY(${found}::text[])
+        UNION
+        SELECT h.id FROM "Link" h WHERE h."textHash" = ANY(${found}::text[])
+      ) f
+      JOIN "Link" l ON l.id = f.id
       LEFT JOIN "ContentRef" cr ON cr.id = l."contentRefId"
       LEFT JOIN "Connection" conn ON conn.id = l."connectionId"
       LEFT JOIN "Item" r ON r.id = l."rootId"
@@ -138,9 +194,7 @@ export class ListFindingsHandler implements IQueryHandler<ListFindingsQuery> {
           AND x."setId" IS NOT DISTINCT FROM l."setId"
         LIMIT 1
       ) rl ON true
-      WHERE (cr.hash = ANY(${[...hashes]}::text[])
-          OR l."textHash" = ANY(${[...hashes]}::text[]))
-        AND ${linkVisibleSql(scope, 'l')} ${under} ${shown}
+      WHERE ${linkVisibleSql(scope, 'l')} ${under} ${shown}
       ORDER BY CASE conn."ownerType" WHEN 'user' THEN 0 WHEN 'group' THEN 1
         ELSE 2 END, l.id`;
     return rows.map(
@@ -163,24 +217,27 @@ export class FindNamedCourseHandler implements IQueryHandler<FindNamedCourseQuer
   async execute({ scope, slug }: FindNamedCourseQuery) {
     const visible = linkVisibleSql(scope, 'l');
     if (slug.startsWith(TOP_SLUG_PREFIX)) {
-      // a slug is a hash of the item's (space, key): the top items the
-      // reader reads that no course links, each tried
-      const roots = await this.txHost.tx.$queryRaw<
-        { id: string; space: string; key: string }[]
+      // a slug is the start of a hash of the item's (space, key): the top
+      // item the reader reads that no course links whose own hash starts so,
+      // by the top links alone (a top item is its own root)
+      const digest = topSlugDigest(slug);
+      if (!digest) return null;
+      const [root] = await this.txHost.tx.$queryRaw<
+        { id: string; key: string; title: string }[]
       >`
-        SELECT DISTINCT r.id, r.space, r.key FROM "Link" l
-        JOIN "Item" r ON r.id = l."rootId"
-        WHERE ${visible}
+        SELECT r.id, r.key, l.title FROM "Link" l
+        JOIN "Item" r ON r.id = l."itemId"
+        WHERE l."rootId" = l."itemId" AND ${visible}
+          AND substring(sha256(convert_to(r.space, 'UTF8') || decode('00', 'hex')
+            || convert_to(r.key, 'UTF8')) FROM 1 FOR 10) = decode(${digest}, 'hex')
           AND NOT EXISTS (
             SELECT FROM "CourseLink" cl
-            WHERE cl.space = r.space AND cl.key = r.key)`;
-      const root = roots.find(({ space, key }) => topSlug(space, key) === slug);
-      if (!root) return null;
-      const [named] = await this.txHost.tx.$queryRaw<{ title: string }[]>`
-        SELECT l.title FROM "Link" l
-        WHERE l."itemId" = ${root.id} AND ${visible}
-        ORDER BY l.id LIMIT 1`;
-      return { slug, name: named?.title ?? root.key, rootIds: [root.id] };
+            WHERE cl.space = r.space AND cl.key = r.key)
+        ORDER BY r.id, l.id
+        LIMIT 1`;
+      return root
+        ? { slug, name: root.title ?? root.key, rootIds: [root.id] }
+        : null;
     }
     const course = await this.txHost.tx.course.findUnique({
       where: { slug },
