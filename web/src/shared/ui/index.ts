@@ -2,6 +2,7 @@ export { AnchorLink } from './anchor-link';
 export { CopyField } from './copy-field';
 export { ExternalLink } from './external-link';
 export { PageTitle } from './page-title';
+export { type Option, RemoteSelect } from './remote-select';
 export { Row, RowAction, RowLink, RowList, RowText } from './rows';
 export { Section } from './section';
 export {

@@ -34,14 +34,13 @@ export function RemoteSelect<T extends Option>({
   onChoose: (item: T | null) => void;
   onQuery: (q: string) => void;
 }) {
-  const { t } = useTranslation('admin');
+  const { t } = useTranslation('common');
   const [search, setSearch] = useState('');
   const [resting] = useDebouncedValue(search.trim(), 300);
   const q = chosen && search === chosen.label ? '' : resting;
   useEffect(() => onQuery(q), [q, onQuery]);
   useEffect(() => {
-    if (failed)
-      notifications.show({ color: 'red', message: t('course.failed') });
+    if (failed) notifications.show({ color: 'red', message: t('error.other') });
   }, [failed, t]);
   const data =
     chosen && !items.some((item) => item.value === chosen.value)

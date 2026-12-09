@@ -4,12 +4,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fetchClient, type Schemas } from '@/shared/api';
+import { type Option, RemoteSelect } from '@/shared/ui';
 import { invalidateHubCourses } from '../api/hub-courses';
 import { linkableQuery } from '../api/linkable';
-import { type Option, RemoteSelect } from './remote-select';
 
-type Linkable = Schemas['LinkablePortalCourseResponse'];
-type Choice = Option & Pick<Linkable, 'portal' | 'externalId'>;
+type Linkable = Schemas['LinkableTopItemResponse'];
+type Choice = Option & Pick<Linkable, 'space' | 'key'>;
 
 const validYear = (year: number | string) =>
   typeof year === 'number' &&
@@ -17,9 +17,9 @@ const validYear = (year: number | string) =>
   year >= 1901 &&
   year <= 2999;
 
-// Links a shared or public portal's course, found by name, to the course,
-// for an academic year or for every one. A portal course linked to another
-// course moves.
+// Links a top item (a course or a wiki) of a group's connection, found by
+// title, to the course, for an academic year or for every one. One linked to
+// another course moves.
 export function LinkForm({ course }: { course: { slug: string; id: string } }) {
   const { t } = useTranslation('admin');
   const queryClient = useQueryClient();
@@ -32,29 +32,30 @@ export function LinkForm({ course }: { course: { slug: string; id: string } }) {
   const found = useQuery(linkableQuery(q));
   const items = useMemo<Choice[]>(
     () =>
-      (found.data?.portalCourses ?? []).map((p) => ({
-        value: JSON.stringify([p.portal, p.externalId]),
-        portal: p.portal,
-        externalId: p.externalId,
+      (found.data?.topItems ?? []).map((item) => ({
+        value: JSON.stringify([item.space, item.key]),
+        space: item.space,
+        key: item.key,
         label:
-          p.course && p.course.id !== course.id
+          item.course && item.course.id !== course.id
             ? t('course.links.form.option.elsewhere', {
-                name: p.name,
-                portal: p.label,
-                course: p.course.name,
+                name: item.title,
+                source: item.connectorId ?? item.space,
+                course: item.course.name,
               })
             : t('course.links.form.option.plain', {
-                name: p.name,
-                portal: p.label,
+                name: item.title,
+                source: item.connectorId ?? item.space,
               }),
       })),
     [found.data, course.id, t],
   );
   const link = useMutation({
-    mutationFn: ({ portal, externalId }: Choice) =>
-      fetchClient.PUT('/api/portal-courses/{portal}/{externalId}/course', {
-        params: { path: { portal, externalId } },
+    mutationFn: ({ space, key }: Choice) =>
+      fetchClient.PUT('/api/course-links', {
         body: {
+          space,
+          key,
           course: course.slug,
           year: typeof year === 'number' ? year : null,
         },
@@ -68,7 +69,7 @@ export function LinkForm({ course }: { course: { slug: string; id: string } }) {
       await Promise.all([
         invalidateHubCourses(queryClient),
         queryClient.invalidateQueries({
-          queryKey: ['get', '/api/admin/portal-courses'],
+          queryKey: ['get', '/api/admin/top-items'],
         }),
       ]);
     },
@@ -127,9 +128,6 @@ export function LinkForm({ course }: { course: { slug: string; id: string } }) {
       </form>
       <Text size="sm" c="dimmed" maw="60ch">
         {t('course.links.form.moves')}
-      </Text>
-      <Text size="sm" c="dimmed" maw="60ch">
-        {t('course.links.form.picks')}
       </Text>
     </Stack>
   );
