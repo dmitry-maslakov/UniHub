@@ -53,12 +53,11 @@ const saying = (text: string, ...others: string[]): TextHit => ({
   records: [],
 });
 
-// what a search looks through: these contents, and no records
+// what a search looks through: these hashes, bytes and texts
 const contents = (hashes: ContentHash[]) => ({
-  contents: hashes,
-  posts: [],
-  files: [],
-  archives: [],
+  hashes,
+  contents: true,
+  texts: true,
 });
 
 // by the words alone unless there's an embedder, in the index's order
@@ -83,7 +82,7 @@ function searching(
 describe('SearchTexts', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('answers none among no contents, without asking the index', async () => {
+  it('answers none among no hashes, without asking the index', async () => {
     const embedder = new FakeEmbedder(4);
     const embed = vi.spyOn(embedder, 'embed');
     const { index, search } = searching([hit(lecture, 1)], { embedder });
@@ -95,47 +94,35 @@ describe('SearchTexts', () => {
     expect(embed).not.toHaveBeenCalled();
   });
 
-  it('answers none with no processor on, without asking the index', async () => {
-    const index = new InMemoryTextIndex();
-    index.hits = [hit(lecture, 1)];
-    const search = new SearchTexts(
-      catalogOf({}),
-      new RecordedSearchMetrics(),
-      index,
-    );
+  it('answers none when asked for neither bytes nor texts, without asking the index', async () => {
+    const { index, search } = searching([hit(lecture, 1)]);
 
     expect(
       await search.execute(
-        new SearchTextsQuery('semafor', contents([lecture]), 10),
+        new SearchTextsQuery(
+          'semafor',
+          { hashes: null, contents: false, texts: false },
+          10,
+        ),
       ),
     ).toEqual([]);
     expect(index.searched).toEqual([]);
   });
 
-  // posts and names are no processor's
-  it('looks through the posts and names given with no processor on, but no texts', async () => {
+  // items' texts and names are no processor's
+  it('looks through the names and texts with no processor on, and every hash for an admin', async () => {
     const index = new InMemoryTextIndex();
     const search = new SearchTexts(
       catalogOf({}),
       new RecordedSearchMetrics(),
       index,
     );
-    const among = {
-      contents: [lecture],
-      posts: ['post-1'],
-      files: ['file-1'],
-      archives: [lecture],
-    };
+    const among = { hashes: null, contents: true, texts: true };
 
     await search.execute(new SearchTextsQuery('semafor', among, 10));
 
     expect(index.searched).toEqual([
-      {
-        text: 'semafor',
-        among: { ...among, contents: [] },
-        processors: [],
-        size: 10,
-      },
+      { text: 'semafor', among, processors: [], size: 10 },
     ]);
   });
 
@@ -151,7 +138,7 @@ describe('SearchTexts', () => {
     expect(index.searched).toEqual([
       { text: 'Čačak', among: contents(hashes), processors, size: 5 },
     ]);
-    expect(index.searched[0].among.contents).toBe(hashes);
+    expect(index.searched[0].among.hashes).toBe(hashes);
   });
 
   it('asks by the meaning too, of the words as NFC', async () => {
@@ -276,7 +263,7 @@ describe('SearchTexts', () => {
       pages: [],
       records: [
         {
-          kind: 'post',
+          kind: 'text',
           record: text,
           member: null,
           snippet: { text, highlights: [] },

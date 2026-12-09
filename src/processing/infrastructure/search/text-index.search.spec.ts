@@ -1,4 +1,4 @@
-import { PluginName } from '@app/kernel';
+import { PluginName, type ContentHash } from '@app/kernel';
 import { sha256 } from '../../../../test/sha256.js';
 import { HIGHLIGHT } from '../../domain/chunks.js';
 import {
@@ -6,69 +6,133 @@ import {
   hybridBody,
   keywordBody,
   searchRequest,
+  TERMS_CHUNK,
+  termsOf,
   words as wordsQuery,
 } from './text-index.search.js';
 
 const processors = [PluginName.parse('office-text')];
 const hashes = [sha256('lecture'), sha256('exercises')];
-// what a search looks through: these contents, and no records
-const scope = (contents = hashes) => ({
-  contents,
-  posts: [],
-  files: [],
-  archives: [],
+// what a search looks through: these hashes, bytes and texts
+const scope = (among: readonly ContentHash[] | null = hashes) => ({
+  hashes: among,
+  contents: true,
+  texts: true,
 });
-// the contents named, by the processors on
-const texts = (contents: string[]) => ({
+const kind = (kind: string) => ({ term: { kind } });
+// the chunks of these hashes: the bytes' texts by the processors on, their
+// names, items' texts; and the paths in these archives
+const filterOf = (
+  hashFilter: object[],
+  recordFilter: object[],
+  byHash: object[] = [
+    { terms: { processor: processors } },
+    kind('title'),
+    kind('text'),
+  ],
+) => ({
   bool: {
-    filter: [
-      { terms: { hash: contents } },
-      { terms: { processor: processors } },
+    should: [
+      {
+        bool: {
+          filter: [
+            ...hashFilter,
+            { bool: { should: byHash, minimum_should_match: 1 } },
+          ],
+        },
+      },
+      { bool: { filter: [kind('tree'), ...recordFilter] } },
     ],
+    minimum_should_match: 1,
   },
 });
-const among = (...should: object[]) => ({
-  bool: { should, minimum_should_match: 1 },
-});
 const words = { text: 'semafor', processors, size: 7 };
-// the contents a filter names: the very list it was given
-const contentsIn = (filter: { bool: { should: object[] } }) =>
-  (filter.bool.should[0] as ReturnType<typeof texts>).bool.filter[0].terms.hash;
+// the hashes a filter names: the very list it was given
+const hashesIn = (filter: ReturnType<typeof filterOf>) =>
+  (filter.bool.should[0].bool.filter[0] as { terms: { hash: string[] } }).terms
+    .hash;
 
 // On a small index a post_filter finds what the query's own filter does
 // (the e2e specs can't tell them apart), on a big one too few or none.
 describe('keywordBody', () => {
   const body = keywordBody({ ...words, among: scope() });
 
-  it('looks only through the texts of the contents and processors named, in the query itself', () => {
-    expect(body.query.bool.filter).toEqual(among(texts(hashes)));
-    expect(contentsIn(body.query.bool.filter)).toBe(hashes);
+  it('looks only through the chunks of the hashes named, in the query itself', () => {
+    expect(body.query.bool.filter).toEqual(
+      filterOf([{ terms: { hash: hashes } }], [{ terms: { record: hashes } }]),
+    );
+    expect(hashesIn(body.query.bool.filter as never)).toBe(hashes);
     expect(body).not.toHaveProperty('post_filter');
   });
 
-  // a name or a path by the words of the record named alone, whoever's
-  // content it names; the processors are the texts'
-  it('looks through the posts, files and archives named, each of its kind', () => {
-    const records = { posts: ['p1'], files: ['f1'], archives: [hashes[1]] };
-    const of = (kind: string, ids: string[]) => ({
-      bool: { filter: [{ term: { kind } }, { terms: { record: ids } }] },
-    });
-
+  it("looks through every hash for an admin, and the bytes' or the items' alone when asked", () => {
     expect(
-      keywordBody({ ...words, among: { contents: hashes, ...records } }).query
-        .bool.filter,
+      keywordBody({ ...words, among: scope(null) }).query.bool.filter,
+    ).toEqual(filterOf([], []));
+    expect(
+      keywordBody({ ...words, among: { ...scope(), texts: false } }).query.bool
+        .filter,
     ).toEqual(
-      among(
-        texts(hashes),
-        of('post', ['p1']),
-        of('file', ['f1']),
-        of('tree', [hashes[1]]),
+      filterOf(
+        [{ terms: { hash: hashes } }],
+        [{ terms: { record: hashes } }],
+        [{ terms: { processor: processors } }, kind('title')],
       ),
     );
     expect(
-      keywordBody({ ...words, among: { contents: [], ...records } }).query.bool
-        .filter.bool.should,
-    ).toHaveLength(3);
+      keywordBody({ ...words, among: { ...scope(), contents: false } }).query
+        .bool.filter,
+    ).toEqual({
+      bool: {
+        should: [
+          {
+            bool: {
+              filter: [
+                { terms: { hash: hashes } },
+                { bool: { should: [kind('text')], minimum_should_match: 1 } },
+              ],
+            },
+          },
+        ],
+        minimum_should_match: 1,
+      },
+    });
+  });
+
+  it("looks through names with no processor on, not the bytes' texts", () => {
+    expect(
+      keywordBody({ ...words, processors: [], among: scope() }).query.bool
+        .filter,
+    ).toEqual(
+      filterOf(
+        [{ terms: { hash: hashes } }],
+        [{ terms: { record: hashes } }],
+        [kind('title'), kind('text')],
+      ),
+    );
+  });
+
+  // past 65,536 values OpenSearch refuses a terms query with a 400
+  it('cuts more hashes than a terms query takes into several, any of which matches', () => {
+    const many = Array.from({ length: 120_000 }, (_, i) => sha256(`${i}`));
+
+    const [byHash] = termsOf('hash', many);
+
+    expect(byHash).toEqual({
+      bool: {
+        should: [
+          { terms: { hash: many.slice(0, TERMS_CHUNK) } },
+          { terms: { hash: many.slice(TERMS_CHUNK, 2 * TERMS_CHUNK) } },
+          { terms: { hash: many.slice(2 * TERMS_CHUNK) } },
+        ],
+        minimum_should_match: 1,
+      },
+    });
+    expect(TERMS_CHUNK).toBeLessThan(65_536);
+    expect(termsOf('hash', many.slice(0, TERMS_CHUNK))).toEqual([
+      { terms: { hash: many.slice(0, TERMS_CHUNK) } },
+    ]);
+    expect(termsOf('hash', null)).toEqual([]);
   });
 
   it('asks for that many contents, a hit each with more of its best chunks than pages shown, of texts and records', () => {
@@ -145,9 +209,11 @@ describe('hybridBody', () => {
 
   // a filter of knn's own would leave the words unfiltered, a bool around
   // the hybrid query is refused: the hybrid query's filter goes to both
-  it('looks only through the texts of the contents and processors named, in both parts, before knn picks its nearest', () => {
-    expect(body.query.hybrid.filter).toEqual(among(texts(hashes)));
-    expect(contentsIn(body.query.hybrid.filter)).toBe(hashes);
+  it('looks only through the chunks of the hashes named, in both parts, before knn picks its nearest', () => {
+    expect(body.query.hybrid.filter).toEqual(
+      keywordBody({ ...words, among: scope() }).query.bool.filter,
+    );
+    expect(hashesIn(body.query.hybrid.filter as never)).toBe(hashes);
     expect(body).not.toHaveProperty('post_filter');
     expect(JSON.stringify(body.query.hybrid.queries)).not.toContain('filter');
   });
@@ -255,18 +321,18 @@ describe('contentHits', () => {
   it("reads the records found with a content apart from its pages, each once by its best chunk, a tree's members apart", () => {
     const [found] = contentHits(
       hitOf(
-        recordChunk('file', 'f1', 'l5.pdf'),
+        recordChunk('title', 'f1', 'l5.pdf'),
         chunk(4, 'semafor'),
         recordChunk('tree', 'zip', 'lab/l5.pdf', 'lab/l5.pdf'),
         recordChunk('tree', 'zip', 'old/l5.pdf', 'old/l5.pdf'),
-        recordChunk('file', 'f1', 'again'),
+        recordChunk('title', 'f1', 'again'),
       ),
     );
 
     expect(shown(found).pages).toEqual([[officeText, 4, 'page 4: semafor']]);
     expect(found.records).toEqual([
       {
-        kind: 'file',
+        kind: 'title',
         record: 'f1',
         member: null,
         snippet: { text: 'l5.pdf', highlights: [[0, 6]] },
@@ -278,7 +344,7 @@ describe('contentHits', () => {
 
   it('reads a post found by its text, each chunk of it once', () => {
     const [found] = contentHits(
-      hitOf(recordChunk('post', 'p1', 'a'), recordChunk('post', 'p1', 'b')),
+      hitOf(recordChunk('text', 'p1', 'a'), recordChunk('text', 'p1', 'b')),
     );
 
     expect(found).toEqual({
@@ -286,7 +352,7 @@ describe('contentHits', () => {
       pages: [],
       records: [
         {
-          kind: 'post',
+          kind: 'text',
           record: 'p1',
           member: null,
           snippet: { text: 'a', highlights: [[0, 1]] },

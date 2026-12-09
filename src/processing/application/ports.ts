@@ -5,7 +5,6 @@ import {
   type PluginName,
 } from '@app/kernel';
 import type { TextChunk } from '../domain/chunks.js';
-import type { Post } from '../domain/post-text.js';
 import type {
   RecordChunk,
   RecordKey,
@@ -16,33 +15,32 @@ import type { RepresentationKey } from '../domain/representation.js';
 import type { PluginJob } from './plugin-job.js';
 import type { SearchScope, TextHit } from './queries.js';
 
-// what processors are matched by
+// what processors are matched by: a name a link gives the bytes
 export interface FileFact {
   name: string;
   mime: MediaType | null;
 }
 
-// catalog's files, as processing needs them
-export abstract class FileFacts {
-  // with the content it holds now; null once it's removed
-  abstract file(
-    id: string,
-  ): Promise<(FileFact & { hash: ContentHash | null }) | null>;
-  // the files that hold this content and aren't removed
+// Catalog's bytes, by sha256, as processing needs them: the names the links
+// holding them give them (connectors-v3.md, §4: the same bytes are one,
+// whoever's links name them)
+export abstract class ContentFacts {
+  // the names and types, each pair once, in order; none once no link holds
+  // the bytes
   abstract holding(hash: ContentHash): Promise<FileFact[]>;
-  // every file that has content and isn't removed
-  abstract withContent(): AsyncIterable<
-    FileFact & { id: string; hash: ContentHash }
-  >;
+  // every hash a link holds, with its names as holding() gives them
+  abstract withContent(): AsyncIterable<{
+    hash: ContentHash;
+    names: FileFact[];
+  }>;
 }
 
-// catalog's posts, as the search index needs them, with when catalog last
-// changed each
-export abstract class PostFacts {
-  // null once it's removed
-  abstract post(id: string): Promise<(Post & { updatedAt: Date }) | null>;
-  // every post that isn't removed, without its text
-  abstract posts(): AsyncIterable<{ id: string; updatedAt: Date }>;
+// Catalog's texts of items, by sha256
+export abstract class TextFacts {
+  // null once no link names it
+  abstract text(hash: ContentHash): Promise<string | null>;
+  // every text a link names
+  abstract texts(): AsyncIterable<ContentHash>;
 }
 
 // HTML as plain text, as office-text reads a page: tags, scripts and styles
@@ -82,13 +80,13 @@ export interface IndexedChunk extends TextChunk {
   vector?: number[];
 }
 
-// a post's chunks have theirs too
+// an item's text's chunks have theirs too
 export interface IndexedRecordChunk extends RecordChunk {
   vector?: number[];
 }
 
-// The processors' texts in the search index, and the records (posts, files'
-// names, trees' paths: domain/records.ts). Made of postgres alone, so
+// The processors' texts in the search index, and the records (items' texts,
+// names of bytes, trees' paths: domain/records.ts). Made of postgres alone, so
 // ReconcileIndex can build it again from nothing.
 export abstract class TextIndex {
   // creates the index if it's missing; asks the server every time
@@ -121,7 +119,7 @@ export abstract class TextIndex {
   abstract removeRecord(ref: RecordRef): Promise<void>;
   // the records indexed in full
   abstract recordKeys(): AsyncIterable<RecordKey>;
-  // the contents whose texts, names or posts match, best first, as
+  // the hashes whose texts, names or paths match, best first, as
   // SearchTextsQuery answers
   abstract search(query: TextQuery): Promise<TextHit[]>;
 }

@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { PluginCatalog } from '../../plugins/contracts.js';
 import {
-  fileKey,
-  postKey,
   refId,
+  textKey,
+  titleKey,
   treeKey,
   type RecordKey,
 } from '../domain/records.js';
@@ -13,7 +13,7 @@ import {
   type RepresentationKey,
 } from '../domain/representation.js';
 import { UnpackingRepository } from '../domain/unpacking.js';
-import { FileFacts, PostFacts, TextIndex, TextIndexQueue } from './ports.js';
+import { ContentFacts, TextFacts, TextIndex, TextIndexQueue } from './ports.js';
 
 // Puts the search index back in step with postgres: queues what it lacks
 // of the processors on (a lost job, a deleted index) and what it holds that
@@ -22,9 +22,10 @@ import { FileFacts, PostFacts, TextIndex, TextIndexQueue } from './ports.js';
 // turned off is left as it is: searches leave it out (SearchTexts), so one
 // turned back on is found again at once; but one the index lacks waits for
 // its processor, as no search could find it. The records likewise: each
-// post, file with content and tree there is, if the index lacks it or holds
-// it made from something else (a post edited, a file renamed: catalog tells
-// nothing of a rename), and those it holds of none.
+// text a link names, bytes a link holds (by their names) and tree of such
+// bytes, if the index lacks it or holds it made from something else (bytes
+// named anew: catalog tells nothing of a rename), and those it holds of
+// none (a text or bytes no link names any longer).
 @Injectable()
 export class ReconcileIndex {
   constructor(
@@ -32,8 +33,8 @@ export class ReconcileIndex {
     private readonly representations: RepresentationRepository,
     private readonly queue: TextIndexQueue,
     private readonly plugins: PluginCatalog,
-    private readonly posts: PostFacts,
-    private readonly files: FileFacts,
+    private readonly itemTexts: TextFacts,
+    private readonly contents: ContentFacts,
     private readonly unpackings: UnpackingRepository,
   ) {}
 
@@ -74,12 +75,19 @@ export class ReconcileIndex {
     return queued + indexed.size;
   }
 
-  // every record there is, keyed as it would be indexed now
+  // every record there is, keyed as it would be indexed now: a tree only of
+  // bytes a link holds
   private async *recordKeys() {
-    for await (const { id, ...post } of this.posts.posts())
-      yield postKey(id, post);
-    for await (const { id, name, hash } of this.files.withContent())
-      yield fileKey(id, { name, hash });
-    for await (const tree of this.unpackings.trees()) yield treeKey(tree);
+    for await (const hash of this.itemTexts.texts()) yield textKey(hash);
+    const held = new Set<string>();
+    for await (const { hash, names } of this.contents.withContent()) {
+      held.add(hash);
+      yield titleKey(
+        hash,
+        names.map(({ name }) => name),
+      );
+    }
+    for await (const tree of this.unpackings.trees())
+      if (held.has(tree.hash)) yield treeKey(tree);
   }
 }

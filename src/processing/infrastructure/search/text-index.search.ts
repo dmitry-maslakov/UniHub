@@ -38,7 +38,7 @@ type PageDoc = Pick<RepresentationKey, 'processor' | 'version'> &
   Pick<TextChunk, 'page'>;
 type RecordDoc = { kind: RecordKind; record: string; member?: string };
 
-// A hit per content (or post's text), its best chunks inside, each with a
+// A hit per hash (bytes, or an item's text), its best chunks inside, each with a
 // fragment highlighted by whichever analysis matched.
 const collapse: Types.Core_Search.FieldCollapse = {
   field: 'hash',
@@ -124,42 +124,67 @@ export const words = (text: string) => {
   } satisfies Types.Common_QueryDsl.QueryContainer;
 };
 
-// the records of a kind with these ids, if any
-const records = (kind: RecordKind, ids: readonly string[]) =>
-  ids.length
-    ? [{ bool: { filter: [{ term: { kind } }, { terms: { record: ids } }] } }]
-    : [];
+// OpenSearch refuses a terms query of over 65,536 values
+// (index.max_terms_count); one of more goes as several of at most this
+// many, any of which matches
+export const TERMS_CHUNK = 50_000;
 
-// The chunks of these contents only, by these processors, and of these
-// records, filtered in the query itself: a post_filter would cut knn's k
-// nearest down afterwards, to few or none. Past 65,536 ids of one kind
-// (index.max_terms_count) OpenSearch refuses the query with a 400 that says
-// so, which goes up as it came.
+// a field among these values, however many: a terms query each TERMS_CHUNK
+// of them; null for any value
+export const termsOf = (
+  field: string,
+  values: readonly string[] | null,
+): Types.Common_QueryDsl.QueryContainer[] => {
+  if (values === null) return [];
+  if (values.length <= TERMS_CHUNK) return [{ terms: { [field]: values } }];
+  const should: Types.Common_QueryDsl.QueryContainer[] = [];
+  for (let i = 0; i < values.length; i += TERMS_CHUNK)
+    should.push({ terms: { [field]: values.slice(i, i + TERMS_CHUNK) } });
+  return [{ bool: { should, minimum_should_match: 1 } }];
+};
+
+const kind = (kind: RecordKind) => ({ term: { kind } });
+
+// The chunks of these hashes only, filtered in the query itself: a
+// post_filter would cut knn's k nearest down afterwards, to few or none.
+// Of bytes, their texts by the processors on, their names, and the paths of
+// an archive's members (by the archive's hash, its record); of items, their
+// texts. The hashes go twice at most, to the chunks' hash and to a tree's
+// record.
 const among = ({
-  among: { contents, posts, files, archives },
+  among: { hashes, contents, texts },
   processors,
-}: TextQuery) => ({
-  bool: {
-    should: [
-      ...(contents.length
-        ? [
-            {
-              bool: {
-                filter: [
-                  { terms: { hash: contents } },
-                  { terms: { processor: processors } },
-                ],
+}: TextQuery) => {
+  const byHash: Types.Common_QueryDsl.QueryContainer[] = [
+    ...(contents && processors.length
+      ? [{ terms: { processor: [...processors] } }]
+      : []),
+    ...(contents ? [kind('title')] : []),
+    ...(texts ? [kind('text')] : []),
+  ];
+  return {
+    bool: {
+      should: [
+        ...(byHash.length
+          ? [
+              {
+                bool: {
+                  filter: [
+                    ...termsOf('hash', hashes),
+                    { bool: { should: byHash, minimum_should_match: 1 } },
+                  ],
+                },
               },
-            },
-          ]
-        : []),
-      ...records('post', posts),
-      ...records('file', files),
-      ...records('tree', archives),
-    ],
-    minimum_should_match: 1,
-  },
-});
+            ]
+          : []),
+        ...(contents
+          ? [{ bool: { filter: [kind('tree'), ...termsOf('record', hashes)] } }]
+          : []),
+      ],
+      minimum_should_match: 1,
+    },
+  } satisfies Types.Common_QueryDsl.QueryContainer;
+};
 
 // BM25 alone: no vector for the query, or an index without vectors
 export const keywordBody = (query: TextQuery) =>

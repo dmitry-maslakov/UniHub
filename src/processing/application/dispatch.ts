@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { FILE_CONTENT_STORED, type Message } from '@app/plugin-sdk';
+import { CONTENT_REFERENCED, type Message } from '@app/plugin-sdk';
 import type { ContentHash } from '@app/kernel';
 import { PluginCatalog } from '../../plugins/contracts.js';
 import { LIMITS } from '../domain/tree-budget.js';
@@ -9,17 +9,23 @@ import type {
   ProcessJob,
   UnpackJob,
 } from './plugin-job.js';
-import { FileFacts, type FileFact } from './ports.js';
+import { ContentFacts, type FileFact } from './ports.js';
+
+// some content, and the names its holders give it
+export interface NamedContent {
+  hash: ContentHash;
+  names: readonly FileFact[];
+}
 
 // Which plugins get what: a message goes to the aggregators of its topic,
-// stored content to each processor that takes its file and to the unpacker
-// that does. The reconciler and the unpacking queue through here too, so
-// none of them can disagree.
+// bytes referenced to each processor that takes one of their names and to
+// the unpacker that does. The reconciler and the unpacking queue through
+// here too, so none of them can disagree.
 @Injectable()
 export class Dispatch {
   constructor(
     private readonly plugins: PluginCatalog,
-    private readonly files: FileFacts,
+    private readonly contents: ContentFacts,
   ) {}
 
   async jobsFor(messageId: string, message: Message): Promise<PluginJob[]> {
@@ -31,39 +37,50 @@ export class Dispatch {
         aggregator: spec.name,
         message,
       }));
-    if (message.topic !== FILE_CONTENT_STORED) return handle;
-    const { fileId, hash } = message.payload;
-    const file = await this.files.file(fileId);
-    // removed, or given other content, since: processing queued for content
-    // no file may hold would keep its job id for a day, and the same content
-    // stored in another file meanwhile wouldn't be queued
-    if (file?.hash !== hash) return handle;
+    if (message.topic !== CONTENT_REFERENCED) return handle;
+    const { hash } = message.payload;
+    // no link holds it any longer: processing queued for content nobody
+    // holds would keep its job id for a day, and the same content named
+    // again meanwhile wouldn't be queued
+    const names = await this.contents.holding(hash);
+    if (!names.length) return handle;
     return [
-      ...this.processing({ ...file, hash }),
-      ...this.unpacking({ ...file, hash }),
+      ...this.processing({ hash, names }),
+      ...this.unpacking({ hash, names }),
       ...handle,
     ];
   }
 
-  processing(file: FileFact & { hash: ContentHash }): ProcessJob[] {
-    return this.plugins.processorsFor(file).map(({ processor: { spec } }) => ({
-      kind: 'process',
-      key: { hash: file.hash, processor: spec.name, version: spec.version },
-    }));
+  // a job per processor that takes any of its names
+  processing({ hash, names }: NamedContent): ProcessJob[] {
+    const jobs = new Map<string, ProcessJob>();
+    for (const name of names)
+      for (const {
+        processor: { spec },
+      } of this.plugins.processorsFor(name))
+        jobs.set(spec.name, {
+          kind: 'process',
+          key: { hash, processor: spec.name, version: spec.version },
+        });
+    return [...jobs.values()];
   }
 
-  // a file's, under the hub's limits now; a member that's a container is
-  // opened in its root's walk, not by a job of its own
-  unpacking(file: FileFact & { hash: ContentHash }): UnpackJob[] {
-    const found = this.plugins.unpackerFor(file);
-    if (!found) return [];
-    const { spec } = found.unpacker;
-    return [
-      {
-        kind: 'unpack',
-        key: { hash: file.hash, unpacker: spec.name, version: spec.version },
-        policy: LIMITS.policy,
-      },
-    ];
+  // under the hub's limits now, by the first name an unpacker takes; a
+  // member that's a container is opened in its root's walk, not by a job
+  // of its own
+  unpacking({ hash, names }: NamedContent): UnpackJob[] {
+    for (const name of names) {
+      const found = this.plugins.unpackerFor(name);
+      if (!found) continue;
+      const { spec } = found.unpacker;
+      return [
+        {
+          kind: 'unpack',
+          key: { hash, unpacker: spec.name, version: spec.version },
+          policy: LIMITS.policy,
+        },
+      ];
+    }
+    return [];
   }
 }

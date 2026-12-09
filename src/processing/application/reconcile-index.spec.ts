@@ -2,16 +2,16 @@ import { PluginName } from '@app/kernel';
 import { catalogOf, processor } from '../../../test/discovered-plugins.js';
 import { sha256 } from '../../../test/sha256.js';
 import {
-  fileKey,
-  postKey,
   refId,
+  textKey,
+  titleKey,
   treeKey,
   type RecordKey,
 } from '../domain/records.js';
 import { keyId, type RepresentationKey } from '../domain/representation.js';
 import {
-  FakeFiles,
-  FakePosts,
+  FakeContents,
+  FakeTexts,
   FakeTextIndexQueue,
   InMemoryRepresentations,
   InMemoryTextIndex,
@@ -28,24 +28,24 @@ const key = (
   by = PluginName.parse('office-text'),
 ): RepresentationKey => ({ hash: sha256(content), processor: by, version });
 
-// a post, a file and a tree in postgres
-const post = {
-  title: 'Exam',
-  raw: { body: '<p>on Monday</p>' },
-  updatedAt: new Date('2026-10-01T09:00:00Z'),
-};
-const file = { name: 'l5.pdf', hash: sha256('%PDF l5'), mime: null };
-const tree = {
-  hash: sha256('labs.zip'),
+// a text, bytes and an archive with its tree in postgres, and the tree of
+// an archive no link holds any longer
+const body = '<p>Exam on Monday</p>';
+const l5 = sha256('%PDF l5');
+const treeOf = (hash: ReturnType<typeof sha256>) => ({
+  hash,
   unpacker: PluginName.parse('archives'),
   version: 1,
   policy: 1,
   members: [],
   cutShort: null,
-};
+});
+const tree = treeOf(sha256('labs.zip'));
+const dead = treeOf(sha256('gone.zip'));
 const records = [
-  postKey('post-1', post),
-  fileKey('file-1', file),
+  textKey(sha256(body)),
+  titleKey(l5, ['l5.pdf']),
+  titleKey(tree.hash, ['labs.zip']),
   treeKey(tree),
 ];
 
@@ -66,14 +66,15 @@ async function reconciling(
     });
   const unpackings = new InMemoryUnpackings();
   await unpackings.save(tree);
+  await unpackings.save(dead);
   const queue = new FakeTextIndexQueue();
   const queued = await new ReconcileIndex(
     index,
     representations,
     queue,
     plugins,
-    new FakePosts(new Map([['post-1', post]])),
-    new FakeFiles(new Map([['file-1', file]])),
+    new FakeTexts(new Map([[sha256(body), body]])),
+    new FakeContents().hold(l5, 'l5.pdf').hold(tree.hash, 'labs.zip'),
     unpackings,
   ).run();
   return { index, queue, queued };
@@ -125,14 +126,14 @@ describe('ReconcileIndex', () => {
     expect(queued).toBe(0);
   });
 
-  it('queues the posts, files and trees the index lacks', async () => {
+  it('queues the texts, titles and trees the index lacks, none of bytes no link holds', async () => {
     const { queue, queued } = await reconciling([], [], [records[1]]);
 
-    expect(queue.requeuedRecords).toEqual([records[0], records[2]]);
-    expect(queued).toBe(2);
+    expect(queue.requeuedRecords).toEqual([records[0], records[2], records[3]]);
+    expect(queued).toBe(3);
   });
 
-  // a post edited, a file renamed or given new content, a tree made anew
+  // bytes named anew, a tree made anew
   it('queues the records the index holds made from something else', async () => {
     const { queue, queued } = await reconciling(
       [],
@@ -141,11 +142,15 @@ describe('ReconcileIndex', () => {
     );
 
     expect(queue.requeuedRecords).toEqual(records);
-    expect(queued).toBe(3);
+    expect(queued).toBe(4);
   });
 
   it('queues the records the index holds of nothing postgres has, for their jobs to take out', async () => {
-    const gone: RecordKey = { kind: 'post', id: 'gone', fingerprint: 'x' };
+    const gone: RecordKey = {
+      kind: 'text',
+      id: sha256('gone'),
+      fingerprint: 'x',
+    };
     const { queue, queued } = await reconciling([], [], [...records, gone]);
 
     expect(queue.requeuedRecords).toEqual([gone]);

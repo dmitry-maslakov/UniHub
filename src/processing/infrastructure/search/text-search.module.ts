@@ -10,10 +10,10 @@ import { IndexRecord } from '../../application/index-record.js';
 import { IndexText } from '../../application/index-text.js';
 import {
   Embedder,
-  FileFacts,
-  PostFacts,
+  ContentFacts,
   QueryEmbedder,
   Reranker,
+  TextFacts,
   TextIndex,
   TextIndexQueue,
 } from '../../application/ports.js';
@@ -21,8 +21,10 @@ import { ReconcileIndex } from '../../application/reconcile-index.js';
 import { RepresentationRepository } from '../../domain/representation.js';
 import { UnpackingRepository } from '../../domain/unpacking.js';
 import { textSearchConfig } from '../../text-search.config.js';
-import { CatalogFileFacts } from '../catalog-file-facts.js';
-import { CatalogPostFacts } from '../catalog-post-facts.js';
+import {
+  CatalogContentFacts,
+  CatalogTextFacts,
+} from '../catalog-content-facts.js';
 import { HtmlTextModule } from '../html-text.module.js';
 import { PrismaRepresentationRepository } from '../prisma-representation.repository.js';
 import { PrismaUnpackingRepository } from '../prisma-unpacking.repository.js';
@@ -36,8 +38,8 @@ import { TeiReranker } from './tei-reranker.js';
 
 const DAY = 24 * 60 * 60;
 
-// The processors' texts in OpenSearch, and the records (posts, files' names,
-// trees' paths), kept in step with postgres. Imported only when search is
+// The processors' texts in OpenSearch, and the records (items' texts, names
+// of bytes, trees' paths), kept in step with postgres. Imported only when search is
 // on (processing.module.ts).
 @Module({
   imports: [
@@ -71,8 +73,8 @@ const DAY = 24 * 60 * 60;
       useClass: PrismaRepresentationRepository,
     },
     { provide: UnpackingRepository, useClass: PrismaUnpackingRepository },
-    { provide: FileFacts, useClass: CatalogFileFacts },
-    { provide: PostFacts, useClass: CatalogPostFacts },
+    { provide: ContentFacts, useClass: CatalogContentFacts },
+    { provide: TextFacts, useClass: CatalogTextFacts },
     { provide: TextIndex, useClass: OpenSearchTextIndex },
     { provide: TextIndexQueue, useClass: BullmqTextIndexQueue },
     // null without EMBEDDING_URL: BM25 only

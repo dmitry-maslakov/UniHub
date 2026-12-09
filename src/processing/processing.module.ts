@@ -14,7 +14,7 @@ import { Dispatch } from './application/dispatch.js';
 import { Holders } from './application/holders.js';
 import { IndexMessages } from './application/index-messages.js';
 import {
-  FileFacts,
+  ContentFacts,
   PluginJobQueue,
   SearchMetrics,
 } from './application/ports.js';
@@ -25,7 +25,7 @@ import { UnpackContent } from './application/unpack-content.js';
 import { RepresentationRepository } from './domain/representation.js';
 import { UnpackingRepository } from './domain/unpacking.js';
 import { BullmqPluginJobQueue } from './infrastructure/bullmq-plugin-job-queue.js';
-import { CatalogFileFacts } from './infrastructure/catalog-file-facts.js';
+import { CatalogContentFacts } from './infrastructure/catalog-content-facts.js';
 import { OtelSearchMetrics } from './infrastructure/otel-search-metrics.js';
 import { HtmlTextModule } from './infrastructure/html-text.module.js';
 import { ModelsWorker } from './infrastructure/models.worker.js';
@@ -43,6 +43,7 @@ import {
 import {
   FindMemberHandler,
   ListContainedHandler,
+  ListContainersHandler,
   ListMembersHandler,
 } from './infrastructure/read/members.read.js';
 import { ReconcileSchedule } from './infrastructure/reconcile.schedule.js';
@@ -87,6 +88,7 @@ const JOB_OPTIONS: DefaultJobOptions = {
     ListMembersHandler,
     FindMemberHandler,
     ListContainedHandler,
+    ListContainersHandler,
     PostTextHandler,
     ListWaiting,
     SearchTexts,
@@ -105,7 +107,7 @@ const JOB_OPTIONS: DefaultJobOptions = {
       useClass: PrismaRepresentationRepository,
     },
     { provide: UnpackingRepository, useClass: PrismaUnpackingRepository },
-    { provide: FileFacts, useClass: CatalogFileFacts },
+    { provide: ContentFacts, useClass: CatalogContentFacts },
     { provide: PluginJobQueue, useClass: BullmqPluginJobQueue },
     { provide: SearchMetrics, useClass: OtelSearchMetrics },
   ],

@@ -2,7 +2,7 @@ import { MediaType, PluginName } from '@app/kernel';
 import { sha256 } from '../../../test/sha256.js';
 import type { Member } from '../domain/unpacking.js';
 import {
-  FakeFiles,
+  FakeContents,
   holdersOf,
   InMemoryUnpackings,
 } from './processing.fakes.js';
@@ -19,13 +19,11 @@ const holding = (path: string): Member => ({
 });
 
 async function holders(...containers: { name: string; live: boolean }[]) {
-  const files = new FakeFiles(
-    new Map([['f', { name: 'notes.md', mime, hash: notes }]]),
-  );
+  const files = new FakeContents().hold(notes, 'notes.md', mime);
   const unpackings = new InMemoryUnpackings();
   for (const { name, live } of containers) {
     const hash = sha256(name);
-    if (live) files.files.set(name, { name, mime: null, hash });
+    if (live) files.hold(hash, name);
     await unpackings.save({
       hash,
       unpacker: PluginName.parse('archives'),
@@ -39,14 +37,14 @@ async function holders(...containers: { name: string; live: boolean }[]) {
 }
 
 describe('Holders', () => {
-  it('names the files holding a content, then the members, by their last step', async () => {
+  it('names the bytes by their links, then the members, by their last step', async () => {
     expect(await holders({ name: 'lab.zip', live: true })).toEqual([
       { name: 'notes.md', mime },
       { name: 'notes.md', mime },
     ]);
   });
 
-  it('leaves out the members of a container no file holds', async () => {
+  it('leaves out the members of a container no link holds', async () => {
     expect(
       await holders(
         { name: 'gone.zip', live: false },
@@ -56,11 +54,7 @@ describe('Holders', () => {
   });
 
   it('asks once whether a container is held, however often it holds the content', async () => {
-    const files = new FakeFiles(
-      new Map([
-        ['z', { name: 'lab.zip', mime: null, hash: sha256('lab.zip') }],
-      ]),
-    );
+    const files = new FakeContents().hold(sha256('lab.zip'), 'lab.zip');
     const unpackings = new InMemoryUnpackings();
     await unpackings.save({
       hash: sha256('lab.zip'),

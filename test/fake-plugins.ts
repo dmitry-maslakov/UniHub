@@ -1,4 +1,3 @@
-import { once } from 'node:events';
 import { Readable } from 'node:stream';
 import { text } from 'node:stream/consumers';
 import { Injectable, Module } from '@nestjs/common';
@@ -6,62 +5,17 @@ import {
   Aggregator,
   ContentProcessor,
   ContentUnpacker,
-  PollConnector,
-  PushConnector,
   CONTENT_REFERENCED,
   CONTENT_UNREFERENCED,
-  type ConnectorContext,
   type HandlesMessages,
   type Message,
-  type PollsPortal,
   type ProcessesContent,
   type ProcessorInput,
-  type PushesFromPortal,
   type UnpackerInput,
   type UnpacksContent,
 } from '@app/plugin-sdk';
 
 // Plugins the way a real one is written: only @app/plugin-sdk, no hub imports.
-
-export const FAKE_PORTAL = 'fake-portal';
-
-// polled by the hub; the schedule is far away, tests ask for a sync instead
-@PollConnector({ portal: FAKE_PORTAL, schedule: '0 0 1 1 *' })
-@Injectable()
-export class FakePollConnector implements PollsPortal {
-  polls = 0;
-  ctx?: ConnectorContext;
-  // a test holds a poll here until it lets go
-  hold = Promise.resolve();
-
-  async poll(ctx: ConnectorContext) {
-    this.polls++;
-    this.ctx = ctx;
-    await this.hold;
-    const { ingest } = ctx;
-    await ingest.course({ externalId: 'c1', name: 'Some course' });
-    await ingest.item({
-      externalId: 'i1',
-      course: 'c1',
-      kind: 'post',
-      title: 'Notes are up',
-      raw: {},
-    });
-    await ingest.file({ externalId: 'f1', course: 'c1', name: 'notes.txt' });
-    await ingest.content('f1', Readable.from(['page one\fpage two']));
-  }
-}
-
-@PushConnector({ portal: 'fake-push' })
-@Injectable()
-export class FakePushConnector implements PushesFromPortal {
-  running: string[] = [];
-
-  async run(ctx: ConnectorContext) {
-    this.running.push(ctx.connection.account);
-    await once(ctx.signal, 'abort');
-  }
-}
 
 @ContentProcessor({ name: 'fake-text', version: 1, accepts: ['.TXT'] })
 @Injectable()
@@ -143,14 +97,21 @@ export class FakeUnpacker implements UnpacksContent {
   }
 }
 
-type ItemMessage = Message<typeof CONTENT_REFERENCED | typeof CONTENT_UNREFERENCED>;
+type ContentMessage = Message<
+  typeof CONTENT_REFERENCED | typeof CONTENT_UNREFERENCED
+>;
 
-@Aggregator({ name: 'fake-feed', topics: [CONTENT_REFERENCED, CONTENT_UNREFERENCED] })
+@Aggregator({
+  name: 'fake-feed',
+  topics: [CONTENT_REFERENCED, CONTENT_UNREFERENCED],
+})
 @Injectable()
-export class FakeAggregator implements HandlesMessages<ItemMessage['topic']> {
-  received: ItemMessage[] = [];
+export class FakeAggregator implements HandlesMessages<
+  ContentMessage['topic']
+> {
+  received: ContentMessage[] = [];
 
-  async handle(message: ItemMessage) {
+  async handle(message: ContentMessage) {
     this.received.push(message);
   }
 }
@@ -158,7 +119,9 @@ export class FakeAggregator implements HandlesMessages<ItemMessage['topic']> {
 // fails the first time it sees each message
 @Aggregator({ name: 'flaky-feed', topics: [CONTENT_REFERENCED] })
 @Injectable()
-export class FlakyAggregator implements HandlesMessages<typeof CONTENT_REFERENCED> {
+export class FlakyAggregator implements HandlesMessages<
+  typeof CONTENT_REFERENCED
+> {
   failed = new Set<string>();
   received: Message<typeof CONTENT_REFERENCED>[] = [];
 
@@ -174,8 +137,6 @@ export class FlakyAggregator implements HandlesMessages<typeof CONTENT_REFERENCE
 
 @Module({
   providers: [
-    FakePollConnector,
-    FakePushConnector,
     FakeTextProcessor,
     FakePdfProcessor,
     FakeUnpacker,
