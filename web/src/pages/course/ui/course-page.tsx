@@ -66,8 +66,8 @@ export function CoursePage() {
           <PageTitle>{course.name}</PageTitle>
           <ProcessingNote slug={slug} />
           <Stack gap="lg">
-            <SourcesStrip portalCourses={course.portalCourses} />
-            {course.portalCourses.length > 0 && (
+            <SourcesStrip sourceCourses={course.sourceCourses} />
+            {course.sourceCourses.length > 0 && (
               <Group gap="xs" align="baseline">
                 {course.hidden && (
                   <Text size="sm" c="dimmed">

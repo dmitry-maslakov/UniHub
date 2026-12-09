@@ -16,20 +16,23 @@ vi.mock('@/shared/lib/leave', () => ({ leaveTo: vi.fn() }));
 
 const api = (path: string) => `http://localhost:3000/api${path}`;
 
-const post = (n: number, raw: object | null = {}) => ({
+const post = (n: number) => ({
   id: `i${n}`,
-  portal: 'canvas',
-  kind: 'announcement',
+  parentId: null,
+  type: 'announcement',
   title: `Post ${n}`,
   url: null,
   publishedAt: '2026-11-01T10:00:00.000Z',
-  raw,
+  changedAt: null,
+  meta: null,
+  attrs: null,
+  hasText: true,
 });
 
 const file = (n: number, hasContent = true, path = 'lectures') => ({
   id: `f${n}`,
-  portal: 'canvas',
-  itemId: null,
+  parentId: null,
+  type: 'file',
   name: `file-${n}.pdf`,
   path,
   url: null,
@@ -54,7 +57,7 @@ const setup = (items: unknown[] = posts, files: unknown[] = [file(1)]) => {
           slug: 'os',
           name: 'Operating systems',
           sources: [],
-          portalCourses: [],
+          sourceCourses: [],
           hidden: false,
         },
       ]),
@@ -73,7 +76,7 @@ const setup = (items: unknown[] = posts, files: unknown[] = [file(1)]) => {
       fileOffsets.push(offset);
       return HttpResponse.json(files.slice(offset, offset + limit));
     }),
-    http.get(api('/me/portals'), () => HttpResponse.json([])),
+    http.get(api('/connectors'), () => HttpResponse.json([])),
     http.get(api('/courses/os/processing'), () =>
       HttpResponse.json(processing()),
     ),
@@ -562,14 +565,10 @@ describe('a course', () => {
     expect(screen.getByRole('tab', { name: 'Files' })).toBeVisible();
   }, 20_000);
 
-  it('says a locked post and a file without content are not available yet', async () => {
-    setup([post(1, null)], [file(1, false), file(2)]);
-    renderApp('/courses/os?tab=posts');
+  it('says a file without content is not available yet', async () => {
+    setup([post(1)], [file(1, false), file(2)]);
+    renderApp('/courses/os?tab=files');
 
-    expect(
-      await screen.findByText(/Announcement.*Not available yet/),
-    ).toBeVisible();
-    await userEvent.click(screen.getByRole('tab', { name: /^Files/ }));
     expect(
       await screen.findByText(/1\.4 MB · Not available yet/),
     ).toBeVisible();
@@ -776,39 +775,39 @@ describe('a course', () => {
           {
             slug: 'os',
             name: 'Operating systems',
-            sources: ['canvas', 'catalog'],
-            portalCourses: [
+            sources: ['canvas', 'git'],
+            sourceCourses: [
               {
-                portal: 'canvas',
-                externalId: '297',
-                name: 'OS',
+                space: 'canvas',
+                key: '297',
+                title: 'OS',
                 url: 'https://canvas.example.edu/courses/297',
                 year: 2026,
-                via: 'account',
+                connector: 'canvas',
+                via: 'own',
               },
               {
-                portal: 'catalog',
-                externalId: 'os',
-                name: 'Operativni sistemi',
+                space: 'git',
+                key: 'os',
+                title: 'Operativni sistemi',
                 url: 'javascript:alert(1)',
                 year: null,
-                via: 'public',
+                connector: 'git',
+                via: 'subscribed',
               },
             ],
             hidden: false,
           },
         ]),
       ),
-      http.get(api('/me/portals'), () =>
+      http.get(api('/connectors'), () =>
         HttpResponse.json([
           {
-            portal: 'canvas',
-            label: 'Canvas',
-            mode: 'token',
-            linked: true,
-            status: 'linked',
-            expiresAt: null,
-            picked: null,
+            id: 'canvas',
+            title: 'Canvas',
+            description: null,
+            personal: false,
+            kinds: [],
           },
         ]),
       ),
@@ -821,12 +820,14 @@ describe('a course', () => {
     expect(
       within(canvas).getByRole('link', { name: 'OS (2026)' }),
     ).toHaveAttribute('href', 'https://canvas.example.edu/courses/297');
-    expect(within(canvas).getByText(/through your account/)).toBeVisible();
-    // a portal the hub doesn't list to her goes by its id, and an address
+    expect(within(canvas).getByText(/through your connection/)).toBeVisible();
+    // a connector the hub doesn't list to her goes by its id, and an address
     // that isn't a web one is no link
-    expect(within(picked).getByText('catalog')).toBeVisible();
+    expect(within(picked).getByText('git')).toBeVisible();
     expect(within(picked).queryByRole('link')).toBeNull();
-    expect(within(picked).getByText(/public source/)).toBeVisible();
+    expect(
+      within(picked).getByText(/through a group you subscribed to/),
+    ).toBeVisible();
   });
 
   it('searches the course from its page', async () => {
@@ -856,21 +857,22 @@ describe('a course', () => {
     expect(router.state.location.search).toEqual({ q: 'stack', course: 'os' });
   });
 
-  it("reads a public site's course she didn't pick by its address, and shows it in My courses from there", async () => {
+  it('reads a course she hid by its address, and shows it in My courses from there', async () => {
     setup();
     let picked = false;
     const net = () => ({
       slug: 'catalog~net',
       name: 'Računarske mreže',
-      sources: ['catalog'],
-      portalCourses: [
+      sources: ['git'],
+      sourceCourses: [
         {
-          portal: 'catalog',
-          externalId: 'net',
-          name: 'Računarske mreže',
+          space: 'git',
+          key: 'net',
+          title: 'Računarske mreže',
           url: null,
           year: null,
-          via: 'public',
+          connector: 'git',
+          via: 'group',
         },
       ],
       hidden: !picked,

@@ -13,7 +13,7 @@ describe('languages', () => {
     signedIn();
     server.use(
       http.get(api('/courses'), () => HttpResponse.json([])),
-      http.get(api('/me/portals'), () => HttpResponse.json([])),
+      http.get(api('/me/connections'), () => HttpResponse.json([])),
     );
     renderApp('/');
 
@@ -63,7 +63,7 @@ describe('languages', () => {
     signedIn();
     server.use(
       http.get(api('/courses'), () => HttpResponse.json([])),
-      http.get(api('/me/portals'), () => HttpResponse.json([])),
+      http.get(api('/me/connections'), () => HttpResponse.json([])),
     );
     renderApp('/search');
 
@@ -83,22 +83,25 @@ describe('languages', () => {
             slug: 'os',
             name: 'Operating systems',
             sources: [],
-            portalCourses: [],
+            sourceCourses: [],
           },
         ]),
       ),
-      http.get(api('/me/portals'), () => HttpResponse.json([])),
+      http.get(api('/me/connections'), () => HttpResponse.json([])),
       http.get(api('/courses/os/files'), () => HttpResponse.json([])),
       http.get(api('/courses/os/items'), () =>
         HttpResponse.json([
           {
             id: 'i1',
-            portal: 'canvas',
-            kind: 'announcement',
+            parentId: null,
+            type: 'announcement',
             title: 'Exam',
             url: null,
             publishedAt: '2026-11-07T12:00:00.000Z',
-            raw: {},
+            changedAt: null,
+            meta: null,
+            attrs: null,
+            hasText: true,
           },
         ]),
       ),

@@ -9,7 +9,7 @@ const course = (slug: string, name: string) => ({
   slug,
   name,
   sources: [],
-  portalCourses: [],
+  sourceCourses: [],
   hidden: false,
 });
 
@@ -26,9 +26,8 @@ const search = (
 
 const fileHit = (over: object = {}) => ({
   type: 'file',
-  fileId: 'f1',
+  itemId: 'f1',
   name: 'l5.pdf',
-  path: 'lectures',
   member: null,
   course: 'os',
   courseName: 'Operating systems',
@@ -66,8 +65,36 @@ describe('search', () => {
     // name, not its slug
     expect(within(list).getAllByRole('link')).toHaveLength(1);
     expect(
-      await within(list).findByText('Operating systems · lectures · Page 3'),
+      await within(list).findByText('Operating systems · Page 3'),
     ).toBeVisible();
+  });
+
+  it('shows a hit under no course as text, with no page to open', async () => {
+    signedIn();
+    search(() =>
+      HttpResponse.json({
+        results: [
+          fileHit({ course: null, courseName: null }),
+          {
+            type: 'post',
+            itemId: 'p1',
+            kind: 'announcement',
+            title: 'Exam dates',
+            url: null,
+            publishedAt: null,
+            course: null,
+            courseName: null,
+            snippet: { text: 'on Monday', highlights: [] },
+          },
+        ],
+      }),
+    );
+    renderApp('/search?q=stack');
+
+    const list = await screen.findByRole('list', { name: 'Results' });
+    expect(await within(list).findByText('l5.pdf')).toBeVisible();
+    expect(within(list).getByText('Exam dates')).toBeVisible();
+    expect(within(list).queryByRole('link')).toBeNull();
   });
 
   it('opens a member inside its archive', async () => {

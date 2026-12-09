@@ -33,63 +33,83 @@ export function ResultRow({
   const { date } = useFormat();
   const kind = useKindLabel();
   const course = result.courseName;
+  const slug = result.course;
 
-  if (result.type === 'post')
-    return (
-      <Row>
-        <RowLink
-          to="/courses/$slug/posts/$itemId"
-          params={{ slug: result.course, itemId: result.itemId }}
-        >
-          <RowText
-            title={result.title ?? kind(result.kind)}
-            meta={[kind(result.kind), course, date(result.publishedAt)]}
-          />
-          <Box mt={4}>
-            <Snippet snippet={result.snippet} />
-          </Box>
-        </RowLink>
-      </Row>
-    );
-
-  const first = result.pages[0];
-  return (
-    <Row>
-      <RowLink
-        to="/courses/$slug/files/$fileId"
-        params={{ slug: result.course, fileId: result.fileId }}
-        search={{
-          page: first?.page,
-          processor: first?.processor,
-          member: result.member ?? undefined,
-          q,
-          course: scope,
-          type,
-          all,
-          from,
-        }}
-      >
+  // an item under no course has no page of its own to open
+  if (result.type === 'post') {
+    const body = (
+      <>
         <RowText
-          title={result.member ?? result.name}
-          meta={[
-            result.member && t('result.inArchive', { archive: result.name }),
-            course,
-            result.path || null,
-            first
-              ? t(`file:at.${partNoun(null, result.member ?? result.name)}`, {
-                  n: first.page,
-                })
-              : t('result.nameMatch'),
-          ]}
+          title={result.title || kind(result.kind)}
+          meta={[kind(result.kind), course, date(result.publishedAt)]}
         />
         <Box mt={4}>
-          {first ? (
-            <Snippet snippet={first.snippet} />
-          ) : (
-            result.matchedName && <Snippet snippet={result.matchedName} />
-          )}
+          <Snippet snippet={result.snippet} />
         </Box>
-      </RowLink>
+      </>
+    );
+    return (
+      <Row>
+        {slug ? (
+          <RowLink
+            to="/courses/$slug/posts/$itemId"
+            params={{ slug, itemId: result.itemId }}
+          >
+            {body}
+          </RowLink>
+        ) : (
+          body
+        )}
+      </Row>
+    );
+  }
+
+  const first = result.pages[0];
+  const body = (
+    <>
+      <RowText
+        title={result.member ?? result.name}
+        meta={[
+          result.member && t('result.inArchive', { archive: result.name }),
+          course,
+          first
+            ? t(`file:at.${partNoun(null, result.member ?? result.name)}`, {
+                n: first.page,
+              })
+            : t('result.nameMatch'),
+        ]}
+      />
+      <Box mt={4}>
+        {first ? (
+          <Snippet snippet={first.snippet} />
+        ) : (
+          result.matchedName && <Snippet snippet={result.matchedName} />
+        )}
+      </Box>
+    </>
+  );
+  return (
+    <Row>
+      {slug ? (
+        <RowLink
+          to="/courses/$slug/files/$fileId"
+          params={{ slug, fileId: result.itemId }}
+          search={{
+            page: first?.page,
+            processor: first?.processor,
+            member: result.member ?? undefined,
+            q,
+            course: scope,
+            type,
+            all,
+            from,
+          }}
+        >
+          {body}
+        </RowLink>
+      ) : (
+        body
+      )}
     </Row>
   );
 }

@@ -2,7 +2,6 @@ import { Group, Stack } from '@mantine/core';
 import { getRouteApi } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { useKindLabel } from '@/entities/course';
-import { usePortalLabel } from '@/entities/source';
 import { api } from '@/shared/api';
 import { webAddress } from '@/shared/lib';
 import {
@@ -26,7 +25,6 @@ export function PostPage() {
   const { t } = useTranslation('post');
   const { slug, itemId } = route.useParams();
   const kind = useKindLabel();
-  const portal = usePortalLabel();
   const item = api.useQuery('get', '/api/items/{id}', {
     params: { path: { id: itemId } },
   });
@@ -52,22 +50,20 @@ export function PostPage() {
         return (
           <>
             <PageTitle description={<PostMeta item={post} slug={slug} />}>
-              {post.title ?? kind(post.kind)}
+              {post.title || kind(post.type)}
             </PageTitle>
             <Stack gap="xxl">
-              {post.raw === null ? (
-                <EmptyState title={t('locked.title')}>
-                  {t('locked.body')}
-                </EmptyState>
-              ) : (
+              {post.hasText ? (
                 <PostBody itemId={itemId} />
+              ) : (
+                <EmptyState title={t('noText.title')}>
+                  {t('noText.body')}
+                </EmptyState>
               )}
               <Attachments slug={slug} itemId={itemId} />
               {address && (
                 <Group>
-                  <ExternalLink href={address}>
-                    {t('openOn', { portal: portal(post.portal) })}
-                  </ExternalLink>
+                  <ExternalLink href={address}>{t('openOn')}</ExternalLink>
                 </Group>
               )}
             </Stack>
