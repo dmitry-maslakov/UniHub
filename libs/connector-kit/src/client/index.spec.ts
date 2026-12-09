@@ -5,7 +5,7 @@ import {
   PutBlobResponseSchema,
 } from '../gen/unihub/connector/v2/hub_pb.js';
 import { create } from '@bufbuild/protobuf';
-import { blobPath, createHubClient } from './index.js';
+import { createHubClient } from './index.js';
 
 const data = new Uint8Array(600 * 1024).map((_, i) => i % 251);
 const sha = createHash('sha256').update(data).digest('hex');
@@ -52,11 +52,94 @@ describe('putBlob', () => {
     });
     expect(await client.putBlob('a/b@1:2', data)).toBe(sha);
     expect(calls).toHaveLength(1);
-    expect(calls[0].url).toBe(`http://hub:50051${blobPath('a/b@1:2')}`);
+    expect(calls[0].url).toBe(`http://hub:50051/blobs/a%2Fb%401%3A2`);
     expect(calls[0].init.method).toBe('PUT');
     const headers = calls[0].init.headers as Record<string, string>;
     expect(headers.authorization).toBe('Bearer run-token');
-    expect(headers['x-content-sha256']).toBe(sha);
+    expect(headers['x-unihub-sha256']).toBe(sha);
+  });
+
+  it('keeps the API path of the base url over http1', async () => {
+    const urls: string[] = [];
+    const client = createHubClient({
+      baseUrl: 'http://hub/api/connector/v2',
+      protocol: 'connect-http1',
+      token: 't',
+      fetch: async (url) => {
+        urls.push((url as URL).href);
+        return new Response(null, { status: 204 });
+      },
+    });
+    await client.putBlob('a/b@1:2', data);
+    expect(urls).toEqual(['http://hub/api/connector/v2/blobs/a%2Fb%401%3A2']);
+  });
+
+  async function* pieces() {
+    for (let at = 0; at < data.length; at += 100_000) {
+      yield data.subarray(at, at + 100_000);
+    }
+  }
+
+  it('streams an async iterable over h2, hashing as it goes', async () => {
+    let got = '';
+    let received = 0;
+    const transport = createRouterTransport(({ service }) => {
+      service(Hub, {
+        async putBlob(parts) {
+          for await (const part of parts) {
+            if (part.part.case === 'data') received += part.part.value.length;
+            if (part.part.case === 'sha256') got = part.part.value;
+          }
+          return create(PutBlobResponseSchema, { sha256: got });
+        },
+      });
+    });
+    const client = createHubClient({
+      baseUrl: 'http://hub',
+      protocol: 'grpc',
+      token: 't',
+      transport,
+    });
+    expect(await client.putBlob('x@1', pieces())).toBe(sha);
+    expect(got).toBe(sha);
+    expect(received).toBe(data.length);
+  });
+
+  it('streams an async iterable over http1 without a hash header', async () => {
+    let body = 0;
+    let headers: Record<string, string> = {};
+    const client = createHubClient({
+      baseUrl: 'http://hub',
+      protocol: 'connect-http1',
+      token: 't',
+      fetch: async (_url, init) => {
+        headers = init!.headers as Record<string, string>;
+        for await (const c of init!
+          .body as unknown as AsyncIterable<Uint8Array>) {
+          body += c.length;
+        }
+        return new Response(sha, { status: 200 });
+      },
+    });
+    expect(await client.putBlob('x@1', pieces())).toBe(sha);
+    expect(body).toBe(data.length);
+    expect(headers['x-unihub-sha256']).toBeUndefined();
+  });
+
+  it('fails when the hub has another hash than the one sent', async () => {
+    const client = createHubClient({
+      baseUrl: 'http://hub',
+      protocol: 'connect-http1',
+      token: 't',
+      fetch: async (_url, init) => {
+        for await (const _ of init!
+          .body as unknown as AsyncIterable<Uint8Array>);
+        return new Response('00', { status: 200 });
+      },
+    });
+    await expect(client.putBlob('x@1', pieces())).rejects.toThrow(
+      /the hub has/,
+    );
   });
 
   it('says what the hub answered when it refuses', async () => {
