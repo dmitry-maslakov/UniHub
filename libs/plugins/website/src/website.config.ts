@@ -1,80 +1,13 @@
 import { load } from 'cheerio';
 import { z } from 'zod';
-import { Instance, settings } from '@app/plugin-sdk';
+import { settings } from '@app/plugin-sdk';
 
 const unset = (v: unknown) => (v === '' ? undefined : v);
 
-const regex = (flags = '') =>
-  z
-    .string()
-    .min(1)
-    .refine((source) => {
-      try {
-        new RegExp(source, flags);
-        return true;
-      } catch {
-        return false;
-      }
-    }, 'not a regular expression')
-    .transform((source) => new RegExp(source, flags));
-
-const selector = z
-  .string()
-  .min(1)
-  .refine((css) => {
-    try {
-      load('<p></p>')(css);
-      return true;
-    } catch {
-      return false;
-    }
-  }, 'not a CSS selector');
-
-// one part of the site, a course of the catalog users pick from
-const Section = z.strictObject({
-  id: z.string().regex(/^[a-z0-9-]+$/),
-  name: z.string().min(1),
-  // a path on the site: /sitemap.xml (a second / or a \ would name another site)
-  sitemap: z
-    .string()
-    .regex(/^\/(?![/\\])\S*$/, 'a path starting with a single /'),
-  // both test a page's pathname
-  include: regex().optional(),
-  exclude: regex().optional(),
-  // where on the page its text is
-  content: selector.default('main'),
-  kind: z.string().min(1).default('page'),
-  // read the .pdf and .docx documents the pages link, as files
-  files: z.boolean().default(false),
-  // tests a document's pathname and its link text
-  skipFiles: regex('i').optional(),
-  // read a page again after this many days, whatever its sitemap says
-  revisitDays: z.number().int().positive().optional(),
-});
-export type Section = z.output<typeof Section>;
-
-const parseJson = (text: string, ctx: z.RefinementCtx) => {
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    ctx.issues.push({ code: 'custom', message: 'not JSON', input: text });
-    return z.NEVER;
-  }
-};
-
-const Sections = z
-  .array(Section)
-  .min(1)
-  .refine((all) => new Set(all.map((s) => s.id)).size === all.length, {
-    message: 'section ids repeat',
-  });
-
+// What the operator sets for every section: how the hub's requests to sites
+// are made. The sections themselves are connections (website.connector.ts).
 export const websiteSettings = z
   .object({
-    // the site: https://faculty.example.edu, read through its sitemaps
-    WEBSITE_URL: Instance,
-    // a JSON array of the parts of it to read, each a course of the catalog
-    WEBSITE_SECTIONS: z.string().transform(parseJson).pipe(Sections),
     // names neither the hub nor whoever runs it
     WEBSITE_USER_AGENT: z.string().min(1).default('course-sync'),
     // between any two requests
@@ -89,8 +22,6 @@ export const websiteSettings = z
     ),
   })
   .transform((env) => ({
-    url: env.WEBSITE_URL,
-    sections: env.WEBSITE_SECTIONS,
     userAgent: env.WEBSITE_USER_AGENT,
     delayMs: env.WEBSITE_DELAY_MS,
     maxRequests: env.WEBSITE_MAX_REQUESTS,
@@ -98,3 +29,112 @@ export const websiteSettings = z
 
 // read once the plugin is on
 export const websiteConfig = settings('website', websiteSettings);
+export type WebsiteConfig = z.output<typeof websiteSettings>;
+
+// A site's origin: https and a DNS name in lower case, with no port (443),
+// path or userinfo, and never an IP literal. The address of any page of it
+// gives it, its scheme left out too: 'Faculty.Example.edu/courses' is
+// 'https://faculty.example.edu'.
+const site = z
+  .string()
+  .trim()
+  .transform((value) =>
+    /^[a-z][a-z\d+.-]*:/i.test(value) ? value : `https://${value}`,
+  )
+  .pipe(z.url({ protocol: /^https$/, hostname: z.regexes.domain }))
+  .transform((value, ctx) => {
+    const url = new URL(value);
+    if (url.port || url.username || url.password) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'an https address with no port and no user in it',
+        input: value,
+      });
+      return z.NEVER;
+    }
+    return url.origin;
+  });
+
+const source = (flags = '') =>
+  z
+    .string()
+    .min(1)
+    .refine((pattern) => {
+      try {
+        new RegExp(pattern, flags);
+        return true;
+      } catch {
+        return false;
+      }
+    }, 'not a regular expression');
+
+const selector = z
+  .string()
+  .min(1)
+  .refine((css) => {
+    try {
+      load('<p></p>')(css);
+      return true;
+    } catch {
+      return false;
+    }
+  }, 'not a CSS selector');
+
+// A form leaves a field it was not given empty
+const given = (answers: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(answers).filter(([, v]) => v !== '' && v != null),
+  );
+
+// One part of a site, a connection's settings: a course of the catalog
+// whoever the connection's group is reads
+const sectionSettings = z.strictObject({
+  // the site: https://faculty.example.edu (any page of it names it)
+  url: site,
+  // what the course is called
+  name: z.string().trim().min(1).max(200),
+  // a path on the site: /sitemap.xml (a second / or a \ would name another site)
+  sitemap: z
+    .string()
+    .regex(/^\/(?![/\\])\S*$/, 'a path starting with a single /'),
+  // both test a page's pathname
+  include: source().optional(),
+  exclude: source().optional(),
+  // where on the page its text is
+  content: selector.default('main'),
+  // what a page is, to the hub
+  kind: z.string().min(1).max(64).default('page'),
+  // read the .pdf and .docx documents the pages link, as files
+  files: z.boolean().default(false),
+  // tests a document's pathname and its link text
+  skipFiles: source('i').optional(),
+  // read a page again after this many days, whatever its sitemap says
+  revisitDays: z.coerce.number().int().positive().optional(),
+});
+
+// the settings a connection keeps, checked
+export const parseSection = (answers: Record<string, unknown>) =>
+  sectionSettings.safeParse(given(answers));
+export type SectionSettings = z.output<typeof sectionSettings>;
+
+// the section as a crawl reads it: its patterns compiled
+export interface Section extends Omit<
+  SectionSettings,
+  'include' | 'exclude' | 'skipFiles'
+> {
+  include?: RegExp;
+  exclude?: RegExp;
+  skipFiles?: RegExp;
+}
+
+export const sectionOf = ({
+  include,
+  exclude,
+  skipFiles,
+  ...rest
+}: SectionSettings): Section => ({
+  ...rest,
+  ...(include && { include: new RegExp(include) }),
+  ...(exclude && { exclude: new RegExp(exclude) }),
+  ...(skipFiles && { skipFiles: new RegExp(skipFiles, 'i') }),
+});
