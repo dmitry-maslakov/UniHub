@@ -3,10 +3,16 @@ import { mkdir, readFile, rename, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline, Transform, type Readable } from 'node:stream';
 import axios, { type AxiosInstance } from 'axios';
-import { portalRequests } from '@app/plugin-sdk';
+import {
+  portalRequests,
+  RateLimitedError,
+  retryAfterOf,
+  SourceDownError,
+  SourceNotFoundError,
+} from '@app/plugin-sdk';
 import { addressOf, type Repo } from './git.address.js';
 import type { TreeFile } from './git.files.js';
-import type { Checkout, Repos } from './git.repos.js';
+import { Repos, type Checkout } from './git.repos.js';
 
 // how long a forge may take to answer a listing, and to send nothing at
 // all while a file comes
@@ -26,16 +32,16 @@ export const LISTED_HOSTS = new Set(['github.com', 'codeberg.org']);
 
 interface Listing {
   oid: string;
-  date: string;
   files: TreeFile[];
 }
 
-// A repository too large, or a forge that refuses: said to whoever asked
-// for it, as it is.
-export class ForgeRefusedError extends Error {}
+// A repository the forge lists in part: no run can list it whole, so none
+// names its set. Access stays as it was (a source that can't be read now),
+// and the run's failure says why to whoever added it.
+export class ForgeRefusedError extends SourceDownError {}
 
-// What a forge's API answers of a commit: its date and its tree's blobs
-// (no symlinks, no submodules); and where a file of it is.
+// What a forge's API answers of a commit: its tree's blobs (no symlinks, no
+// submodules); and where a file of it is.
 interface Forge {
   list(repo: Repo, oid: string, signal: AbortSignal): Promise<Listing>;
   rawUrl(repo: Repo, oid: string, path: string): string;
@@ -49,10 +55,10 @@ class GitHub implements Forge {
 
   async list(repo: Repo, oid: string, signal: AbortSignal) {
     const api = `https://api.github.com/repos/${repo.path}`;
-    const commit = await this.get<{
-      committer: { date: string };
-      tree: { sha: string };
-    }>(`${api}/git/commits/${oid}`, signal);
+    const commit = await this.get<{ tree: { sha: string } }>(
+      `${api}/git/commits/${oid}`,
+      signal,
+    );
     const tree = await this.get<{
       truncated: boolean;
       tree: {
@@ -69,7 +75,6 @@ class GitHub implements Forge {
       );
     return {
       oid,
-      date: commit.committer.date,
       files: tree.tree
         .filter((e) => e.type === 'blob' && e.mode !== '120000')
         .map((e) => ({ path: e.path, oid: e.sha, size: e.size ?? Infinity })),
@@ -101,9 +106,10 @@ class Gitea implements Forge {
   async list(repo: Repo, oid: string, signal: AbortSignal) {
     const api = `https://${this.host}/api/v1/repos/${repo.path}`;
     const commit = answerOf(
-      await this.http.get<{
-        commit: { committer: { date: string }; tree: { sha: string } };
-      }>(`${api}/git/commits/${oid}?stat=false&files=false`, { signal }),
+      await this.http.get<{ commit: { tree: { sha: string } } }>(
+        `${api}/git/commits/${oid}?stat=false&files=false`,
+        { signal },
+      ),
       api,
     );
     const files: TreeFile[] = [];
@@ -137,7 +143,7 @@ class Gitea implements Forge {
           `${this.host} listed ${seen} of ${tree.total_count} entries`,
         );
     }
-    return { oid, date: commit.commit.committer.date, files };
+    return { oid, files };
   }
 
   rawUrl(repo: Repo, oid: string, path: string) {
@@ -146,7 +152,8 @@ class Gitea implements Forge {
 }
 
 // A forge's limit on requests without a token (GitHub's 60 an hour, its
-// secondary limits, raw's): the run ends, the next one goes on from there.
+// secondary limits, raw's): the run ends, the next one waits as long as
+// the forge says.
 const limited = (answer: {
   status: number;
   headers: Record<string, unknown>;
@@ -160,13 +167,31 @@ function answerOf<T>(
   answer: { status: number; headers: Record<string, unknown>; data: T },
   url: string,
 ): T {
+  const host = new URL(url).host;
   if (limited(answer))
-    throw new Error(`${new URL(url).host}'s limit on requests: next run`);
+    throw new RateLimitedError(
+      retryAfterOf(answer.headers['retry-after'] as string | undefined),
+    );
   if (answer.status === 404)
-    throw new ForgeRefusedError('no such public repository');
+    throw new SourceNotFoundError(`${host}: no such public repository`);
   if (answer.status >= 400)
-    throw new Error(`${new URL(url).host} answered ${answer.status}`);
+    throw new SourceDownError(`${host} answered ${answer.status}`);
   return answer.data;
+}
+
+// A file of a listed tree that the forge doesn't give: the tree is no
+// less there, so it says the forge is away, never that the repository is
+// gone
+function fileAnswerOf(
+  answer: { status: number; headers: Record<string, unknown> },
+  url: string,
+) {
+  try {
+    answerOf({ ...answer, data: null }, url);
+  } catch (error) {
+    if (!(error instanceof SourceNotFoundError)) throw error;
+    throw new SourceDownError(`${new URL(url).host} lost a file of the tree`);
+  }
 }
 
 // Repositories on GitHub and Codeberg read through their API (README, Git
@@ -174,7 +199,7 @@ function answerOf<T>(
 // the clones of the others, so the same prune takes both), each file
 // fetched only when the hub asks for it, past `maxFileBytes` cut. Every
 // other forge's, and every branch head, are `clones`'.
-export class ForgeRepos implements Repos {
+export class ForgeRepos extends Repos {
   private readonly http: AxiosInstance;
   private readonly forges: Map<string, Forge>;
 
@@ -186,6 +211,7 @@ export class ForgeRepos implements Repos {
       maxFileBytes: number;
     },
   ) {
+    super();
     this.http = axios.create({
       ...portalRequests,
       maxContentLength: MAX_LISTING_BYTES,
@@ -221,12 +247,22 @@ export class ForgeRepos implements Repos {
   async clone(repo: Repo, signal: AbortSignal, oid?: string) {
     const forge = this.forges.get(repo.host);
     if (!forge) return this.clones.clone(repo, signal);
-    const at = oid ?? (await this.clones.head(repo, signal));
-    const listing = await forge.list(
-      repo,
-      at,
-      AbortSignal.any([signal, AbortSignal.timeout(2 * LIST_MS)]),
-    );
+    const at = oid ?? (await this.clones.head(repo, signal)).oid;
+    // Only the branch's head (ls-remote) says a repository is gone: a
+    // commit or tree it just announced that the API doesn't find is the
+    // forge lagging or a replica behind, never the repository away
+    const listing = await forge
+      .list(
+        repo,
+        at,
+        AbortSignal.any([signal, AbortSignal.timeout(2 * LIST_MS)]),
+      )
+      .catch((error: unknown) => {
+        if (!(error instanceof SourceNotFoundError)) throw error;
+        throw new SourceDownError(`${repo.host} lost the listing of ${at}`, {
+          cause: error,
+        });
+      });
     const file = this.fileOf(repo, at);
     await mkdir(join(file, '..'), { recursive: true });
     // whole or not at all: another run reads it meanwhile
@@ -244,7 +280,6 @@ export class ForgeRepos implements Repos {
     const known = new Set(listing.files.map((f) => f.path));
     return {
       oid: listing.oid,
-      date: new Date(listing.date),
       files: listing.files.map((f) => ({ ...f, size: f.size ?? Infinity })),
       open: (path, signal) => {
         if (!known.has(path)) throw new Error('no such file in the tree');
@@ -290,7 +325,7 @@ export class ForgeRepos implements Repos {
       .then((answer) => {
         if (answer.status >= 400) {
           answer.data.destroy();
-          answerOf({ ...answer, data: null }, url);
+          fileAnswerOf(answer, url);
         }
         pipeline(answer.data, out, () => {});
       })
