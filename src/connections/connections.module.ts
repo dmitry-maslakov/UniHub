@@ -7,8 +7,12 @@ import { Connectors } from './application/connectors.js';
 import {
   AccessibleConnectionsHandler,
   AnnounceManifestHandler,
+  ConnectionsOfConnectorHandler,
   ConnectionsOfUserHandler,
+  ConnectorHandler,
   ConnectorOfKeyHandler,
+  ConnectorsHandler,
+  PushRunHandler,
   HiddenCoursesOfHandler,
   HideCoursesHandler,
   RejectConnectionHandler,
@@ -64,7 +68,9 @@ import { PrismaSubscriptionRepository } from './infrastructure/prisma-subscripti
 // source here: a connector's manifest says what it connects.
 // Tells runs when a run is asked for, and the rest when a connection goes
 // (events). Answers access which connections a user reads through, runs a
-// connection with its secrets, and transports whose a key is.
+// connection with its secrets, the connectors there are and their
+// connections, and transports whose a key is; starts a push connector's
+// run through its transport (PushRunCommand).
 @Module({
   imports: [ConfigModule.forFeature(connectionsConfig), DiscoveryModule],
   controllers: [
@@ -99,6 +105,10 @@ import { PrismaSubscriptionRepository } from './infrastructure/prisma-subscripti
     ConnectionsOfUserHandler,
     RunConnectionHandler,
     ConnectorOfKeyHandler,
+    ConnectorsHandler,
+    ConnectorHandler,
+    ConnectionsOfConnectorHandler,
+    PushRunHandler,
     AnnounceManifestHandler,
     RejectConnectionHandler,
     HiddenCoursesOfHandler,

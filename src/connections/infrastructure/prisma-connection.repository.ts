@@ -3,7 +3,7 @@ import {
   InjectTransactionHost,
   Transactional,
 } from '@nestjs-cls/transactional';
-import type { JsonObject } from '@bufbuild/protobuf';
+import type { JsonObject, JsonValue } from '@bufbuild/protobuf';
 import type { Connection as Row } from '../../generated/prisma/client.js';
 import type { PrismaTxHost } from '../../platform/database/prisma.service.js';
 import { Connection, ConnectionRepository } from '../domain/connection.js';
@@ -85,6 +85,22 @@ export class PrismaConnectionRepository extends ConnectionRepository {
       where: { connectionId: id },
     });
     return row?.sealed ?? null;
+  }
+
+  async ofConnector(connectorId: string) {
+    const rows = await this.txHost.tx.connection.findMany({
+      where: { connectorId },
+      orderBy: { createdAt: 'asc' },
+    });
+    return rows.map(toConnection);
+  }
+
+  async stateOf(id: string) {
+    const row = await this.txHost.tx.connection.findUnique({
+      where: { id },
+      select: { state: true },
+    });
+    return (row?.state ?? null) as JsonValue | null;
   }
 
   @Transactional()

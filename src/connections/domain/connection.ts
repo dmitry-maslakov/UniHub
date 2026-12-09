@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { JsonObject } from '@bufbuild/protobuf';
+import type { JsonObject, JsonValue } from '@bufbuild/protobuf';
 import { spaceOf, type ConnectorEntry } from './connector.js';
 import type { Owner } from './owner.js';
 
@@ -148,6 +148,11 @@ export abstract class ConnectionRepository {
     identity: string,
   ): Promise<Connection | null>;
   abstract sealedOf(id: string): Promise<string | null>;
+  // a connector's connections, oldest first
+  abstract ofConnector(connectorId: string): Promise<Connection[]>;
+  // what the connection's last finished run saved (runs write it), null
+  // for none
+  abstract stateOf(id: string): Promise<JsonValue | null>;
   // with its sealed secrets in the same transaction; null drops them
   abstract save(connection: Connection, sealed: string | null): Promise<void>;
   // the status and epoch alone

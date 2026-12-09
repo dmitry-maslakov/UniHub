@@ -5,15 +5,21 @@
 export {
   AccessibleConnectionsQuery,
   AnnounceManifestCommand,
+  ConnectionsOfConnectorQuery,
   ConnectionsOfUserQuery,
   ConnectorOfKeyQuery,
+  ConnectorQuery,
+  ConnectorsQuery,
+  PushRunCommand,
   HiddenCoursesOfQuery,
   HideCoursesCommand,
   RejectConnectionCommand,
   RunConnectionQuery,
   UnhideCoursesCommand,
   type AccessibleConnection,
+  type ConnectionSummary,
   type RunConnection,
+  type RunConnector,
 } from './application/queries.js';
 export type { ConnectionView } from './application/views.js';
 export type { CourseKey } from './domain/hidden-courses.js';

@@ -7,6 +7,7 @@ import {
   FormSchema,
   type ConfigureRequest,
   type Manifest,
+  type RunGrant,
 } from '@app/connector-kit';
 import {
   Connection,
@@ -150,6 +151,15 @@ export class InMemoryConnections extends ConnectionRepository {
     return this.rows.get(id)?.sealed ?? null;
   }
 
+  async ofConnector(connectorId: string) {
+    return this.all().filter((c) => c.snapshot.connectorId === connectorId);
+  }
+
+  // a run's state isn't kept here: what a connection has before its first
+  async stateOf(_id: string) {
+    return null;
+  }
+
   async save(connection: Connection, sealed: string | null) {
     this.rows.set(connection.id, { state: { ...connection.snapshot }, sealed });
   }
@@ -289,6 +299,12 @@ export class FakeTransport extends ConnectorTransport {
   async configure(connector: ConnectorEntry, request: ConfigureRequest) {
     this.requests.push({ connector: connector.id, request });
     return create(ConfigureResponseSchema, await this.answer(request));
+  }
+
+  readonly synced: { connector: string; grant: RunGrant }[] = [];
+
+  async sync(connector: ConnectorEntry, grant: RunGrant) {
+    this.synced.push({ connector: connector.id, grant });
   }
 }
 

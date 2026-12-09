@@ -5,6 +5,7 @@ import { create } from '@bufbuild/protobuf';
 import {
   ConfigureRequestSchema,
   ConfigureResponseSchema,
+  RunGrantSchema,
   type ConfigureRequest,
 } from '@app/connector-kit';
 import { builtin, manifest } from '../../application/connections.fakes.js';
@@ -59,6 +60,17 @@ describe('built-in connectors', () => {
     );
     await expect(
       transport.configure({ ...builtin('wiki'), transport: 'grpc' }, request),
+    ).rejects.toThrow(ConnectorUnavailableError);
+  });
+
+  it('push no run: a built-in one runs in process, the others have no transport yet', async () => {
+    const transport = (await boot()).get(InProcessTransport);
+    const grant = create(RunGrantSchema, { runId: 'r' });
+    await expect(transport.sync(builtin('wiki'), grant)).rejects.toThrow(
+      ConnectorUnavailableError,
+    );
+    await expect(
+      transport.sync({ ...builtin('wiki'), transport: 'http' }, grant),
     ).rejects.toThrow(ConnectorUnavailableError);
   });
 });
