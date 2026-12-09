@@ -1,6 +1,6 @@
-import { ConflictError, type PortalId } from '@app/kernel';
+import { ConflictError } from '@app/kernel';
 
-// two plugins under one name, or two connectors of one portal
+// two plugins under one name, or two unpackers of one format
 export class UsedTwiceError extends ConflictError {
   readonly reason = 'USED_TWICE';
 
@@ -9,14 +9,5 @@ export class UsedTwiceError extends ConflictError {
     readonly value: string,
   ) {
     super(`${what} "${value}" is used twice`);
-  }
-}
-
-// a portal with a connector here and a gRPC token for one elsewhere
-export class PortalHasTwoWritersError extends ConflictError {
-  readonly reason = 'PORTAL_HAS_TWO_WRITERS';
-
-  constructor(readonly portal: PortalId) {
-    super(`portal "${portal}" has a connector and a gRPC token`);
   }
 }

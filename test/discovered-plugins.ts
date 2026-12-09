@@ -1,22 +1,15 @@
 import type { ConfigType } from '@nestjs/config';
 import type {
-  AccountLink,
   HandlesMessages,
-  PollsPortal,
   ProcessesContent,
-  PushesFromPortal,
   Topic,
   UnpacksContent,
 } from '@app/plugin-sdk';
-import { PortalId } from '@app/kernel';
-import type { ExternalPortals } from '../src/plugins/application/external-portals.js';
 import { PluginCatalog } from '../src/plugins/application/plugin-catalog.js';
 import type { Found } from '../src/plugins/application/plugin-discovery.js';
 import {
   aggregatorSpec,
-  pollSpec,
   ProcessorSpec,
-  pushSpec,
   UnpackerSpec,
 } from '../src/plugins/domain/specs.js';
 import {
@@ -26,26 +19,6 @@ import {
 
 // Plugins as discovery would find them, for the unit specs of plugins and
 // of processing, which reads them through PluginCatalog.
-
-// `links`: what the connector names in its decorator, which then lets only
-// an instance that identifies accounts through; `instances`, that its portal
-// is a site per school, which lets only one that says its settings' site
-export const poll = (
-  portal: string,
-  instance: PollsPortal = { poll: async () => {} },
-  links: AccountLink[] = [],
-  instances = false,
-  catalog = false,
-) => ({
-  spec: pollSpec({ portal, schedule: '0 0 1 1 *', links, instances, catalog }),
-  instance,
-});
-
-export const push = (
-  portal: string,
-  instance: PushesFromPortal,
-  links: AccountLink[] = [],
-) => ({ spec: pushSpec({ portal, links }), instance });
 
 export const processor = (
   name: string,
@@ -71,21 +44,10 @@ export const aggregator = (
   instance: HandlesMessages = { handle: async () => {} },
 ) => ({ spec: aggregatorSpec({ name, topics }), instance });
 
-// the catalog of these plugins once the app's modules are up; `external`
-// are the portals with gRPC tokens
-export function catalogOf(found: Partial<Found>, external: string[] = []) {
-  const all = {
-    polls: [],
-    pushes: [],
-    processors: [],
-    unpackers: [],
-    aggregators: [],
-  };
-  const tokens = { portals: () => external.map((p) => PortalId.parse(p)) };
-  const catalog = new PluginCatalog(
-    { find: () => ({ ...all, ...found }) },
-    tokens as ExternalPortals,
-  );
+// the catalog of these plugins once the app's modules are up
+export function catalogOf(found: Partial<Found>) {
+  const all = { processors: [], unpackers: [], aggregators: [] };
+  const catalog = new PluginCatalog({ find: () => ({ ...all, ...found }) });
   catalog.onModuleInit();
   return catalog;
 }
