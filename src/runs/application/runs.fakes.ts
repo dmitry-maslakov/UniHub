@@ -119,13 +119,13 @@ export class InMemoryRuns extends RunRepository {
   async opened() {
     return [...this.rows.values()]
       .filter((r) => r.status === 'running' && r.jobId === null)
-      .map(Run.restore);
+      .map((r) => Run.restore(r));
   }
 
   async queued() {
     return [...this.rows.values()]
       .filter((r) => r.status === 'queued')
-      .map(Run.restore);
+      .map((r) => Run.restore(r));
   }
 
   // what the run writer records of a failure it was told
