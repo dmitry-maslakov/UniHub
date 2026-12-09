@@ -18,7 +18,7 @@ import { Limited } from '../../../access/contracts.js';
 import { CurrentUserId } from '../../../identity/contracts.js';
 import { Connections } from '../../application/connections.js';
 import { Subscriptions } from '../../application/subscriptions.js';
-import { connectionView } from '../../application/views.js';
+import { groupConnectionsView } from '../../application/views.js';
 import { idParam } from './requests.js';
 import { GroupConnectionResponse } from './responses.js';
 
@@ -43,12 +43,7 @@ export class SubscriptionsController {
   async list(
     @CurrentUserId() userId: string,
   ): Promise<GroupConnectionResponse[]> {
-    return (await this.connections.accessible(userId))
-      .filter(({ connection }) => connection.owner.type === 'group')
-      .map(({ connection, subscribed }) => ({
-        ...connectionView(connection),
-        subscribed,
-      }));
+    return groupConnectionsView(await this.connections.accessible(userId));
   }
 
   @Put(':id')

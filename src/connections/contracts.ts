@@ -7,12 +7,16 @@ export {
   AnnounceManifestCommand,
   ConnectionsOfUserQuery,
   ConnectorOfKeyQuery,
+  HiddenCoursesOfQuery,
+  HideCoursesCommand,
   RejectConnectionCommand,
   RunConnectionQuery,
+  UnhideCoursesCommand,
   type AccessibleConnection,
   type RunConnection,
 } from './application/queries.js';
 export type { ConnectionView } from './application/views.js';
+export type { CourseKey } from './domain/hidden-courses.js';
 export { ConnectionRemovedEvent, RunRequestedEvent } from './domain/events.js';
 export { NoSuchConnectionError } from './domain/errors.js';
 export {

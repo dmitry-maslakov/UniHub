@@ -11,6 +11,7 @@ import {
   type FieldTypeName,
   type FieldView,
   type FormView,
+  type GroupConnectionView,
   type KindView,
 } from '../../application/views.js';
 
@@ -104,7 +105,14 @@ export class ConnectionResponse implements ConnectionView {
   @ApiProperty() createdAt!: Date;
 }
 
-export class GroupConnectionResponse extends ConnectionResponse {
+// a group's connection as its members see it: no settings, no owner
+export class GroupConnectionResponse implements GroupConnectionView {
+  @ApiProperty() id!: string;
+  @ApiProperty({ example: 'canvas' }) connector!: string;
+  @ApiProperty() kind!: string;
+  @ApiProperty() label!: string;
+  @ApiProperty({ enum: ['active', 'rejected', 'disabled'] })
+  status!: ConnectionStatus;
   @ApiProperty({ description: 'a search covers it by default' })
   subscribed!: boolean;
 }

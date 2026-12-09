@@ -7,6 +7,7 @@ import {
 } from '@app/connector-kit';
 import type { Connection, ConnectionStatus } from '../domain/connection.js';
 import type { Owner } from '../domain/owner.js';
+import type { Accessible } from './connections.js';
 
 // What the use cases hand the edges: plain values, never a secret.
 
@@ -61,6 +62,18 @@ export interface ConnectionView {
   createdAt: Date;
 }
 
+// A group's connection as a member of the group sees it: what it is and
+// whether they subscribed, never its settings or owner, which are the
+// admins' who configured it
+export interface GroupConnectionView {
+  id: string;
+  connector: string;
+  kind: string;
+  label: string;
+  status: ConnectionStatus;
+  subscribed: boolean;
+}
+
 export const fieldView = (field: Field): FieldView => ({
   key: field.key,
   label: field.label,
@@ -101,3 +114,22 @@ export function connectionView(connection: Connection): ConnectionView {
     createdAt: s.createdAt,
   };
 }
+
+// the user's groups' connections among those they read through, as a
+// member sees them
+export const groupConnectionsView = (
+  accessible: readonly Accessible[],
+): GroupConnectionView[] =>
+  accessible
+    .filter(({ connection }) => connection.owner.type === 'group')
+    .map(({ connection, subscribed }) => {
+      const s = connection.snapshot;
+      return {
+        id: s.id,
+        connector: s.connectorId,
+        kind: s.kind,
+        label: s.label,
+        status: s.status,
+        subscribed,
+      };
+    });

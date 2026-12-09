@@ -9,10 +9,14 @@ import {
   AnnounceManifestHandler,
   ConnectionsOfUserHandler,
   ConnectorOfKeyHandler,
+  HiddenCoursesOfHandler,
+  HideCoursesHandler,
   RejectConnectionHandler,
+  UnhideCoursesHandler,
   RunConnectionHandler,
   UserDeletedHandler,
 } from './application/handlers.js';
+import { HiddenCourses } from './application/hidden-courses.js';
 import { ConnectorKeys } from './application/keys.js';
 import {
   AdminsPort,
@@ -24,6 +28,7 @@ import { Subscriptions } from './application/subscriptions.js';
 import { connectionsConfig } from './connections.config.js';
 import { ConnectionRepository } from './domain/connection.js';
 import { ConnectorRepository } from './domain/connector.js';
+import { HiddenCourseRepository } from './domain/hidden-courses.js';
 import { ConnectorKeyRepository } from './domain/keys.js';
 import { SecretsVault } from './domain/secrets-vault.js';
 import { SubscriptionRepository } from './domain/subscriptions.js';
@@ -45,6 +50,7 @@ import { InProcessTransport } from './infrastructure/in-process/in-process.trans
 import { NestBuiltinConnectors } from './infrastructure/in-process/nest-builtin-connectors.js';
 import { PrismaConnectionRepository } from './infrastructure/prisma-connection.repository.js';
 import { PrismaConnectorKeyRepository } from './infrastructure/prisma-connector-key.repository.js';
+import { PrismaHiddenCourseRepository } from './infrastructure/prisma-hidden-course.repository.js';
 import { PrismaConnectorRepository } from './infrastructure/prisma-connector.repository.js';
 import { PrismaSubscriptionRepository } from './infrastructure/prisma-subscription.repository.js';
 
@@ -53,7 +59,8 @@ import { PrismaSubscriptionRepository } from './infrastructure/prisma-subscripti
 // external ones the operator registers, with their keys; connections made
 // step by step with their connector (Configure), owned by a user or, made
 // by an admin, by a group, their secrets sealed apart (SecretsVault); and
-// users' subscriptions to their groups' connections. The hub knows no
+// users' subscriptions to their groups' connections; and the courses each
+// user hides from their own list. The hub knows no
 // source here: a connector's manifest says what it connects.
 // Tells runs when a run is asked for, and the rest when a connection goes
 // (events). Answers access which connections a user reads through, runs a
@@ -72,6 +79,10 @@ import { PrismaSubscriptionRepository } from './infrastructure/prisma-subscripti
     { provide: ConnectorRepository, useClass: PrismaConnectorRepository },
     { provide: ConnectorKeyRepository, useClass: PrismaConnectorKeyRepository },
     { provide: SubscriptionRepository, useClass: PrismaSubscriptionRepository },
+    {
+      provide: HiddenCourseRepository,
+      useClass: PrismaHiddenCourseRepository,
+    },
     { provide: SecretsVault, useClass: AesGcmVault },
     NestBuiltinConnectors,
     { provide: BuiltinConnectors, useExisting: NestBuiltinConnectors },
@@ -83,12 +94,16 @@ import { PrismaSubscriptionRepository } from './infrastructure/prisma-subscripti
     Configure,
     Subscriptions,
     ConnectorKeys,
+    HiddenCourses,
     AccessibleConnectionsHandler,
     ConnectionsOfUserHandler,
     RunConnectionHandler,
     ConnectorOfKeyHandler,
     AnnounceManifestHandler,
     RejectConnectionHandler,
+    HiddenCoursesOfHandler,
+    HideCoursesHandler,
+    UnhideCoursesHandler,
     UserDeletedHandler,
   ],
 })

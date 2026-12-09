@@ -11,12 +11,16 @@ import { ConnectorRepository } from '../domain/connector.js';
 import { ConnectorKeys } from './keys.js';
 import { Connections } from './connections.js';
 import { Connectors } from './connectors.js';
+import { HiddenCourses } from './hidden-courses.js';
 import {
   AccessibleConnectionsQuery,
   AnnounceManifestCommand,
   ConnectionsOfUserQuery,
   ConnectorOfKeyQuery,
+  HiddenCoursesOfQuery,
+  HideCoursesCommand,
   RejectConnectionCommand,
+  UnhideCoursesCommand,
   RunConnectionQuery,
   type AccessibleConnection,
   type RunConnection,
@@ -109,14 +113,45 @@ export class RejectConnectionHandler implements ICommandHandler<RejectConnection
   }
 }
 
-// A deleted user's connections go with them, their subscriptions and
-// personal connectors too. The bus logs a failure; nothing reads a deleted
-// user's connections meanwhile, no session being theirs.
+@QueryHandler(HiddenCoursesOfQuery)
+export class HiddenCoursesOfHandler implements IQueryHandler<HiddenCoursesOfQuery> {
+  constructor(private readonly hidden: HiddenCourses) {}
+
+  execute({ userId }: HiddenCoursesOfQuery) {
+    return this.hidden.of(userId);
+  }
+}
+
+@CommandHandler(HideCoursesCommand)
+export class HideCoursesHandler implements ICommandHandler<HideCoursesCommand> {
+  constructor(private readonly hidden: HiddenCourses) {}
+
+  execute({ userId, courses }: HideCoursesCommand) {
+    return this.hidden.hide(userId, courses);
+  }
+}
+
+@CommandHandler(UnhideCoursesCommand)
+export class UnhideCoursesHandler implements ICommandHandler<UnhideCoursesCommand> {
+  constructor(private readonly hidden: HiddenCourses) {}
+
+  execute({ userId, courses }: UnhideCoursesCommand) {
+    return this.hidden.unhide(userId, courses);
+  }
+}
+
+// A deleted user's connections go with them, their subscriptions, personal
+// connectors and hidden courses too. The bus logs a failure; nothing reads
+// a deleted user's connections meanwhile, no session being theirs.
 @EventsHandler(UserDeletedEvent)
 export class UserDeletedHandler implements IEventHandler<UserDeletedEvent> {
-  constructor(private readonly connections: Connections) {}
+  constructor(
+    private readonly connections: Connections,
+    private readonly hidden: HiddenCourses,
+  ) {}
 
-  handle({ userId }: UserDeletedEvent) {
-    return this.connections.removeAllOf(userId);
+  async handle({ userId }: UserDeletedEvent) {
+    await this.connections.removeAllOf(userId);
+    await this.hidden.removeAllOf(userId);
   }
 }

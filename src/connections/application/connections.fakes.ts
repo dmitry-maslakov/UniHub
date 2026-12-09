@@ -21,6 +21,10 @@ import {
   ConnectorExistsError,
   UnreadableSecretsError,
 } from '../domain/errors.js';
+import {
+  HiddenCourseRepository,
+  type CourseKey,
+} from '../domain/hidden-courses.js';
 import { ConnectorKeyRepository, type ConnectorKey } from '../domain/keys.js';
 import { sameOwner, type Owner } from '../domain/owner.js';
 import {
@@ -183,6 +187,38 @@ export class InMemorySubscriptions extends SubscriptionRepository {
   async removeAllOf(userId: string) {
     for (const r of this.rows)
       if (r.startsWith(`${userId} `)) this.rows.delete(r);
+  }
+}
+
+// hidden courses as "user space key" rows
+export class InMemoryHiddenCourses extends HiddenCourseRepository {
+  readonly rows = new Set<string>();
+
+  async ofUser(userId: string) {
+    return [...this.rows]
+      .map((row) => row.split(' '))
+      .filter(([user]) => user === userId)
+      .map(([, space, key]) => ({ space, key }))
+      .sort((a, b) =>
+        a.space === b.space
+          ? a.key.localeCompare(b.key)
+          : a.space.localeCompare(b.space),
+      );
+  }
+
+  async hide(userId: string, courses: readonly CourseKey[]) {
+    for (const { space, key } of courses)
+      this.rows.add(`${userId} ${space} ${key}`);
+  }
+
+  async unhide(userId: string, courses: readonly CourseKey[]) {
+    for (const { space, key } of courses)
+      this.rows.delete(`${userId} ${space} ${key}`);
+  }
+
+  async removeAllOf(userId: string) {
+    for (const row of this.rows)
+      if (row.startsWith(userId + ' ')) this.rows.delete(row);
   }
 }
 
