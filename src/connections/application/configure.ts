@@ -263,13 +263,21 @@ export class Configure {
       throw new AccountConnectedError(connection.id);
     if (connection) connection.reconfigure(configured);
     else {
-      const others = await this.connections.ofKind(
-        connector.id,
-        kind.id,
-        owner,
-      );
-      if (!kind.multiple && others.some((c) => c.id !== existing?.id))
-        throw new OnePerOwnerError(connector.id, kind.id);
+      // a perUser connector is one connection per user, whatever its kind:
+      // the user's own space of it (an upload's, say) is that one
+      const others = connector.perUser
+        ? (await this.connections.ofOwner(owner)).filter(
+            (c) => c.snapshot.connectorId === connector.id,
+          )
+        : await this.connections.ofKind(connector.id, kind.id, owner);
+      if (
+        (connector.perUser || !kind.multiple) &&
+        others.some((c) => c.id !== existing?.id)
+      )
+        throw new OnePerOwnerError(
+          connector.id,
+          connector.perUser ? null : kind.id,
+        );
       connection = Connection.create(
         connector,
         kind.id,

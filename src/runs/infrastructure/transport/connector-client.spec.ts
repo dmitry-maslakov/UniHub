@@ -70,6 +70,8 @@ const entry = (
   trust,
   url,
   ownerUserId: trust === 'personal' ? 'u1' : null,
+  perUser: false,
+  confirms: true,
   manifest: null,
 });
 

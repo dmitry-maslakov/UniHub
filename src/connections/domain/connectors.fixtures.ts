@@ -40,6 +40,8 @@ export const builtin = (id: string, kinds?: object[]): ConnectorEntry => ({
   trust: 'trusted',
   url: null,
   ownerUserId: null,
+  perUser: false,
+  confirms: true,
   manifest: manifest(id, kinds),
 });
 
@@ -49,6 +51,8 @@ export const personal = (id: string, ownerUserId: string): ConnectorEntry => ({
   trust: 'personal',
   url: 'https://connector.example.org',
   ownerUserId,
+  perUser: false,
+  confirms: true,
   manifest: manifest(id, [
     {
       id: 'mine',
@@ -56,4 +60,13 @@ export const personal = (id: string, ownerUserId: string): ConnectorEntry => ({
       owners: ['OWNER_KIND_USER', 'OWNER_KIND_GROUP'],
     },
   ]),
+});
+
+// a built-in one every user connects for themselves (uploads, say): no
+// owner, no sync runs to confirm its links
+export const perUser = (id: string, kinds?: object[]): ConnectorEntry => ({
+  ...builtin(id, kinds),
+  trust: 'personal',
+  perUser: true,
+  confirms: false,
 });

@@ -1,22 +1,33 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DiscoveryService } from '@nestjs/core';
 import type { ConfigType } from '@nestjs/config';
-import type { Manifest } from '@app/connector-kit';
 import { connectorsByName, singleton } from '@app/plugin-sdk/host.js';
 import { transportConfig } from '../../../runs/contracts.js';
-import { BuiltinConnectors } from '../../application/ports.js';
+import {
+  BuiltinConnectors,
+  type FoundBuiltin,
+} from '../../application/ports.js';
+import {
+  DEFAULT_TRAITS,
+  type ConnectorTraits,
+} from '../../domain/connector.js';
 import {
   BuiltinConnector,
   type InProcessConnector,
 } from './builtin-connector.js';
 import { SdkConnector } from './sdk-connector.js';
 
+interface Builtin {
+  connector: InProcessConnector;
+  traits: ConnectorTraits;
+}
+
 // The providers marked @BuiltinConnector() and the plugins' connectors
-// (the sdk's @Connector, as runs finds them), by the name each describes
-// itself by
+// (the sdk's @Connector, as runs finds them, trusted), by the name each
+// describes itself by, with what the decorator declares of it
 @Injectable()
 export class NestBuiltinConnectors extends BuiltinConnectors {
-  private found?: Promise<Map<string, InProcessConnector>>;
+  private builtins?: Promise<Map<string, Builtin>>;
 
   constructor(
     private readonly discovery: DiscoveryService,
@@ -27,32 +38,47 @@ export class NestBuiltinConnectors extends BuiltinConnectors {
   }
 
   private byName() {
-    this.found ??= (async () => {
-      const byName = new Map<string, InProcessConnector>();
-      const add = (name: string, connector: InProcessConnector) => {
+    this.builtins ??= (async () => {
+      const byName = new Map<string, Builtin>();
+      const add = (name: string, builtin: Builtin) => {
         if (byName.has(name))
           throw new Error(`two built-in connectors are named "${name}"`);
-        byName.set(name, connector);
+        byName.set(name, builtin);
       };
       for (const wrapper of this.discovery.getProviders({
         metadataKey: BuiltinConnector.KEY,
       })) {
         const connector = singleton<InProcessConnector>(wrapper);
-        add((await connector.describe()).connector, connector);
+        const declared = this.discovery.getMetadataByDecorator(
+          BuiltinConnector,
+          wrapper,
+        );
+        add((await connector.describe()).connector, {
+          connector,
+          traits: { ...DEFAULT_TRAITS, ...declared },
+        });
       }
       for (const [name, source] of connectorsByName(this.discovery))
-        add(name, new SdkConnector(source, this.config.callTimeoutMs));
+        add(name, {
+          connector: new SdkConnector(source, this.config.callTimeoutMs),
+          traits: DEFAULT_TRAITS,
+        });
       return byName;
     })();
-    return this.found;
+    return this.builtins;
   }
 
-  async manifests(): Promise<Manifest[]> {
-    const connectors = [...(await this.byName()).values()];
-    return Promise.all(connectors.map(async (c) => c.describe()));
+  async found(): Promise<FoundBuiltin[]> {
+    const builtins = [...(await this.byName()).values()];
+    return Promise.all(
+      builtins.map(async ({ connector, traits }) => ({
+        manifest: await connector.describe(),
+        traits,
+      })),
+    );
   }
 
   async find(name: string) {
-    return (await this.byName()).get(name) ?? null;
+    return (await this.byName()).get(name)?.connector ?? null;
   }
 }

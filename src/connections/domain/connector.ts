@@ -20,15 +20,39 @@ export type ConnectorTrust = 'trusted' | 'personal';
 
 // A connector the hub knows of, by its name. Its manifest is what it last
 // described or announced, null till it has: a connector with none makes
-// no connections. A personal connector is its owner's alone.
+// no connections. A personal connector is its owner's alone, or, perUser,
+// no one's: every user makes a connection of it for themselves.
 export interface ConnectorEntry {
   id: string;
   transport: ConnectorTransportKind;
   trust: ConnectorTrust;
   url: string | null;
+  // a personal connector's owner; null for a trusted or a perUser one
   ownerUserId: string | null;
+  // personal, with no owner: a connection of it per user, each their own
+  perUser: boolean;
+  // its sync runs confirm its links (connectors-v3.md, §7); false for one
+  // with none, whose links the insurance leaves alone
+  confirms: boolean;
   manifest: Manifest | null;
 }
+
+// What a connector is besides its name and manifest, as the operator (or a
+// built-in one's declaration) sets it: trusted, the default, or perUser
+export interface ConnectorTraits {
+  perUser: boolean;
+  confirms: boolean;
+}
+
+export const DEFAULT_TRAITS: ConnectorTraits = {
+  perUser: false,
+  confirms: true,
+};
+
+// how far a connector with these traits is trusted: a perUser one is
+// personal (each user's connection a space of its own)
+export const trustOf = ({ perUser }: ConnectorTraits): ConnectorTrust =>
+  perUser ? 'personal' : 'trusted';
 
 const OWNER_TYPES: Record<OwnerType, OwnerKind> = {
   user: OwnerKind.USER,
@@ -44,9 +68,12 @@ export const ownersOf = (kind: ConnectionKind): OwnerType[] =>
     : ['user'];
 
 // whether the user may connect with it, or see it offered: a personal
-// connector is its owner's alone, the rest anyone's
+// connector is its owner's alone, a perUser one each user's for
+// themselves, the rest anyone's
 export const usableBy = (connector: ConnectorEntry, userId: string) =>
-  connector.trust === 'trusted' || connector.ownerUserId === userId;
+  connector.trust === 'trusted' ||
+  connector.perUser ||
+  connector.ownerUserId === userId;
 
 // The kinds of a connector a user may connect with as themselves, or (an
 // admin) for a group
@@ -66,8 +93,9 @@ export function kindOf(connector: ConnectorEntry, kindId: string) {
 
 // The rules of who owns a connection (connectors-v3.md, §5): the kind
 // names its owners, and a personal connector's connections are its
-// owner's alone, never a group's nor another user's. Whether the one
-// asking may connect for a group (an admin) is the use case's.
+// owner's alone (any user's own, for a perUser one), never a group's nor
+// another user's. Whether the one asking may connect for a group (an
+// admin) is the use case's.
 export function checkOwner(
   connector: ConnectorEntry,
   kind: ConnectionKind,
@@ -75,7 +103,11 @@ export function checkOwner(
 ) {
   if (connector.trust === 'personal') {
     // someone else's personal connector is none at all to them
-    if (owner.type === 'user' && owner.id !== connector.ownerUserId)
+    if (
+      owner.type === 'user' &&
+      !connector.perUser &&
+      owner.id !== connector.ownerUserId
+    )
       throw new NoSuchConnectorError(connector.id);
     if (owner.type !== 'user')
       throw new OwnerNotAllowedError(connector.id, kind.id);

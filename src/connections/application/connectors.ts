@@ -7,7 +7,9 @@ import {
 } from '@app/connector-kit';
 import {
   ConnectorRepository,
+  DEFAULT_TRAITS,
   kindsFor,
+  trustOf,
   usableBy,
   type ConnectorEntry,
 } from '../domain/connector.js';
@@ -39,23 +41,30 @@ export class Connectors implements OnApplicationBootstrap {
     private readonly events: EventBus,
   ) {}
 
-  // The built-in ones kept as found, so connections can name them. Two of
-  // one name, or a manifest that isn't one, keep the app from starting
+  // The built-in ones kept as found, so connections can name them, as
+  // they declare themselves: trusted, or personal for a perUser one. Two
+  // of one name, or a manifest that isn't one, keep the app from starting
   async onApplicationBootstrap() {
-    const manifests = (await this.builtin.manifests()).map(validateManifest);
+    const found = (await this.builtin.found()).map(({ manifest, traits }) => ({
+      manifest: validateManifest(manifest),
+      traits,
+    }));
     const seen = new Set<string>();
-    for (const { connector } of manifests) {
-      if (seen.has(connector))
-        throw new Error(`two built-in connectors are named "${connector}"`);
-      seen.add(connector);
+    for (const { manifest } of found) {
+      if (seen.has(manifest.connector))
+        throw new Error(
+          `two built-in connectors are named "${manifest.connector}"`,
+        );
+      seen.add(manifest.connector);
     }
     await this.connectors.saveBuiltin(
-      manifests.map((manifest) => ({
+      found.map(({ manifest, traits }) => ({
         id: manifest.connector,
         transport: 'builtin',
-        trust: 'trusted',
+        trust: trustOf(traits),
         url: null,
         ownerUserId: null,
+        ...traits,
         manifest,
       })),
     );
@@ -101,6 +110,7 @@ export class Connectors implements OnApplicationBootstrap {
       trust: 'trusted',
       url,
       ownerUserId: null,
+      ...DEFAULT_TRAITS,
       manifest: null,
     });
   }

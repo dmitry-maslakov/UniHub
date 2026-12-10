@@ -16,7 +16,9 @@ import {
 } from '../domain/connection.js';
 import {
   ConnectorRepository,
+  DEFAULT_TRAITS,
   type ConnectorEntry,
+  type ConnectorTraits,
 } from '../domain/connector.js';
 import {
   ConnectorExistsError,
@@ -56,7 +58,12 @@ export type Answer = MessageInitShape<typeof ConfigureResponseSchema>;
 
 import { builtin, manifest } from '../domain/connectors.fixtures.js';
 
-export { builtin, manifest, personal } from '../domain/connectors.fixtures.js';
+export {
+  builtin,
+  manifest,
+  perUser,
+  personal,
+} from '../domain/connectors.fixtures.js';
 
 export class InMemoryConnectors extends ConnectorRepository {
   readonly rows = new Map<string, ConnectorEntry>();
@@ -400,13 +407,21 @@ export class FakeAdmins extends AdminsPort {
   }
 }
 
+// the built-in connectors found, trusted unless `traits` declares
+// otherwise by name
 export class FakeBuiltin extends BuiltinConnectors {
-  constructor(public found: Manifest[] = []) {
+  constructor(
+    public manifests: Manifest[] = [],
+    public traits: Record<string, Partial<ConnectorTraits>> = {},
+  ) {
     super();
   }
 
-  async manifests() {
-    return this.found;
+  async found() {
+    return this.manifests.map((manifest) => ({
+      manifest,
+      traits: { ...DEFAULT_TRAITS, ...this.traits[manifest.connector] },
+    }));
   }
 }
 

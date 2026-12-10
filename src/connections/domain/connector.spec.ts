@@ -1,4 +1,4 @@
-import { builtin, personal } from './connectors.fixtures.js';
+import { builtin, perUser, personal } from './connectors.fixtures.js';
 import {
   checkOwner,
   kindOf,
@@ -69,5 +69,25 @@ describe('a personal connector', () => {
   it("has a space of each connection's own, a trusted one one for all", () => {
     expect(spaceOf(mine, 'c1')).toBe('p:c1');
     expect(spaceOf(canvas, 'c1')).toBe('canvas');
+  });
+});
+
+describe('a perUser connector', () => {
+  const drop = perUser('drop');
+
+  it("is any user's to connect for themselves, never a group's", () => {
+    const kind = kindOf(drop, 'repos');
+    expect(usableBy(drop, 'ana')).toBe(true);
+    expect(usableBy(drop, 'bob')).toBe(true);
+    expect(() => checkOwner(drop, kind, userOwner('ana'))).not.toThrow();
+    expect(() => checkOwner(drop, kind, userOwner('bob'))).not.toThrow();
+    expect(() =>
+      checkOwner(drop, kindOf(drop, 'wiki'), groupOwner('all')),
+    ).toThrow(OwnerNotAllowedError);
+    expect(kindsFor(drop, 'group')).toEqual([]);
+  });
+
+  it("has a space of each connection's own", () => {
+    expect(spaceOf(drop, 'c1')).toBe('p:c1');
   });
 });

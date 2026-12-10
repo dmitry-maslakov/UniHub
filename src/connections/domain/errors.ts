@@ -60,16 +60,21 @@ export class OwnerNotAllowedError extends InvalidError {
   }
 }
 
-// The kind makes one connection per owner (multiple: false), and the owner
+// The kind makes one connection per owner (multiple: false), or the
+// connector one per user of any kind (perUser, kindId null), and the owner
 // has it: configure that one again instead
 export class OnePerOwnerError extends ConflictError {
   readonly reason = 'ONE_PER_OWNER';
 
   constructor(
     readonly connectorId: string,
-    readonly kindId: string,
+    readonly kindId: string | null,
   ) {
-    super(`one connection of kind "${kindId}" per owner, and there is one`);
+    super(
+      kindId === null
+        ? `one connection of connector "${connectorId}" per user, and there is one`
+        : `one connection of kind "${kindId}" per owner, and there is one`,
+    );
   }
 }
 

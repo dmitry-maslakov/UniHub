@@ -37,6 +37,19 @@ class Wiki implements InProcessConnector {
   }
 }
 
+// one every user connects for themselves, with no runs to confirm it
+@BuiltinConnector({ perUser: true, confirms: false })
+@Injectable()
+class Drop implements InProcessConnector {
+  describe() {
+    return manifest('drop');
+  }
+
+  async configure() {
+    return create(ConfigureResponseSchema, { userError: 'none' });
+  }
+}
+
 // a plugin's: the sdk's mark, the sdk's plain objects
 @Connector({
   manifest: {
@@ -86,6 +99,7 @@ async function boot() {
     imports: [DiscoveryModule],
     providers: [
       Wiki,
+      Drop,
       Site,
       Other,
       NestBuiltinConnectors,
@@ -98,10 +112,16 @@ async function boot() {
 }
 
 describe('built-in connectors', () => {
-  it('are the providers marked, by the names they describe themselves by', async () => {
+  it('are the providers marked, by the names they describe themselves by, with what they declare', async () => {
     const app = await boot();
-    const found = await app.get(NestBuiltinConnectors).manifests();
-    expect(found.map((m) => m.connector)).toEqual(['wiki', 'site']);
+    const found = await app.get(NestBuiltinConnectors).found();
+    expect(
+      found.map(({ manifest, traits }) => [manifest.connector, traits]),
+    ).toEqual([
+      ['wiki', { perUser: false, confirms: true }],
+      ['drop', { perUser: true, confirms: false }],
+      ['site', { perUser: false, confirms: true }],
+    ]);
   });
 
   it('are called in process, the others not here', async () => {
