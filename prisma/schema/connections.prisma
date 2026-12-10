@@ -20,7 +20,8 @@ enum ConnectorTrust {
 // A connector, by its name, the space its trusted connections share.
 // ownerUserId is the user a personal connector belongs to (and only one
 // has it, a check in the migration); identity's, not a foreign key:
-// modules keep their own tables
+// modules keep their own tables. A personal connector that is perUser has
+// no owner: any user makes one connection of it for themselves.
 model Connector {
   id          String             @id
   transport   ConnectorTransport
@@ -28,6 +29,10 @@ model Connector {
   // where the hub reaches it, for a push connector over grpc or http
   url         String?
   ownerUserId String?
+  perUser     Boolean            @default(false)
+  // false for one with no sync runs to confirm its links: the insurance
+  // (closeUnconfirmed) leaves its connections' links alone
+  confirms    Boolean            @default(true)
   // what it last described or announced (Describe, Announce): kinds of
   // connections, their fields, who starts runs, the top item type
   manifest    Json               @default("{}")

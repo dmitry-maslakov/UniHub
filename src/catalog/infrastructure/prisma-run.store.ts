@@ -273,10 +273,17 @@ export class PrismaRunStore extends RunStore {
 
   async bytesOf(space: string) {
     const { _sum } = await this.tx.contentRef.aggregate({
-      where: { space },
+      where: { space, links: { some: {} } },
       _sum: { size: true },
     });
     return Number(_sum.size ?? 0);
+  }
+
+  async named(refId: string) {
+    return !!(await this.tx.link.findFirst({
+      where: { contentRefId: refId },
+      select: { id: true },
+    }));
   }
 
   async findSet(space: string, key: string) {

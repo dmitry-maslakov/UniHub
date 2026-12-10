@@ -54,7 +54,7 @@ export const ConfigureAnswers = () =>
     }),
     ApiConflictResponse({
       description:
-        'the kind makes one connection per owner and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED)',
+        'the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED)',
     }),
     ApiUnprocessableEntityResponse({
       description:

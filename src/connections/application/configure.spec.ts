@@ -13,6 +13,7 @@ import {
   builtin,
   done,
   form,
+  perUser,
   personal,
   setup,
   type Answer,
@@ -200,6 +201,31 @@ describe('Configure', () => {
       // another owner's is theirs
       await t.configure.asUser('bob', 'canvas', 'token', {
         answers: { who: '5151' },
+      });
+      expect(t.connections.rows.size).toBe(2);
+    });
+
+    it('refuses a second connection of a perUser connector, of any kind, but one for each user', async () => {
+      const t = setup([perUser('drop')], {
+        answer: (r) => done({ label: answersOf(r).name }),
+      });
+      const { connection } = await t.configure.asUser('ana', 'drop', 'repos', {
+        answers: { name: 'a' },
+      });
+      expect(connection!.snapshot).toMatchObject({
+        owner: { type: 'user', id: 'ana' },
+        space: 'p:' + connection!.id,
+      });
+      for (const kind of ['repos', 'token'])
+        await expect(
+          t.configure.asUser('ana', 'drop', kind, { answers: { name: 'b' } }),
+        ).rejects.toThrow(OnePerOwnerError);
+      // configured again, it's the same one
+      await t.configure.again('ana', connection!.id, {
+        answers: { name: 'c' },
+      });
+      await t.configure.asUser('bob', 'drop', 'repos', {
+        answers: { name: 'a' },
       });
       expect(t.connections.rows.size).toBe(2);
     });

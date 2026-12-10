@@ -18,9 +18,28 @@ const scope = (
 const flat = (sql: { text: string }) => sql.text.replace(/\s+/g, ' ').trim();
 
 describe('linkVisible', () => {
-  it("reads every link of an admin's scope", () => {
-    expect(linkVisible({ all: true })).toEqual({});
-    expect(flat(linkVisibleSql({ all: true }))).toBe('TRUE');
+  it("reads every link of an admin's scope but other users' own connections'", () => {
+    const admin = { all: true, viewer: 'root' } as const;
+    const othersOwn = { ownerType: 'user', ownerId: { not: 'root' } };
+    expect(linkVisible(admin)).toEqual({
+      NOT: {
+        OR: [
+          { connection: { is: othersOwn } },
+          {
+            set: {
+              is: {
+                connections: { some: {}, every: { connection: othersOwn } },
+              },
+            },
+          },
+        ],
+      },
+    });
+    const sql = linkVisibleSql(admin);
+    expect(flat(sql)).toContain(
+      `NOT EXISTS ( SELECT 1 FROM "Connection" admin_c WHERE admin_c.id = l."connectionId" AND admin_c."ownerType" = 'user' AND admin_c."ownerId" <> $1 )`,
+    );
+    expect(sql.values).toEqual(['root', 'root']);
   });
 
   it('reads no link of a scope with nothing in it (a ban)', () => {

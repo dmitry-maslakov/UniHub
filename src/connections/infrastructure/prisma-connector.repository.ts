@@ -38,6 +38,8 @@ const toEntry = (row: Row): ConnectorEntry => ({
   trust: row.trust,
   url: row.url,
   ownerUserId: row.ownerUserId,
+  perUser: row.perUser,
+  confirms: row.confirms,
   manifest: manifestOf(row.manifest),
 });
 
@@ -60,21 +62,29 @@ export class PrismaConnectorRepository extends ConnectorRepository {
   }
 
   // A name an external connector has already is the operator's mistake,
-  // and the app says so
+  // and the app says so. What a built-in one declares (its trust, perUser,
+  // confirms) is its code's, kept as found each time; its connections keep
+  // the spaces they were made with
   @Transactional()
   async saveBuiltin(connectors: readonly ConnectorEntry[]) {
     const now = new Date();
-    for (const { id, manifest } of connectors) {
+    for (const { id, manifest, trust, perUser, confirms } of connectors) {
       const kept = await this.txHost.tx.connector.findUnique({
         where: { id },
         select: { transport: true },
       });
       if (kept && kept.transport !== 'builtin')
         throw new ConnectorExistsError(id);
-      const data = { manifest: manifestJson(manifest!), announcedAt: now };
+      const data = {
+        trust,
+        perUser,
+        confirms,
+        manifest: manifestJson(manifest!),
+        announcedAt: now,
+      };
       await this.txHost.tx.connector.upsert({
         where: { id },
-        create: { id, transport: 'builtin', trust: 'trusted', ...data },
+        create: { id, transport: 'builtin', ...data },
         update: data,
       });
     }
@@ -89,6 +99,8 @@ export class PrismaConnectorRepository extends ConnectorRepository {
           trust: connector.trust,
           url: connector.url,
           ownerUserId: connector.ownerUserId,
+          perUser: connector.perUser,
+          confirms: connector.confirms,
           ...(connector.manifest && {
             manifest: manifestJson(connector.manifest),
           }),

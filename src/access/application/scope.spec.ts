@@ -254,12 +254,13 @@ describe('AccessScope', () => {
     expect(bus.sent).toHaveLength(1);
   });
 
-  it('reads everything as an admin, and searches by default her own and subscriptions', async () => {
+  it("reads everything but other users' own connections as an admin, and searches by default her own and subscriptions", async () => {
     world.standing.set('ana', { kind: 'admin' });
     world.subscriptions.set('ana', ['math-wiki']);
     world.sets = [{ connectionId: 'math-wiki', setId: 'commit-2' }];
     const scope = await world.of('ana');
-    expect(scope.links()).toEqual({ all: true });
+    expect(scope.links()).toEqual({ all: true, viewer: 'ana' });
+    expect(scope.fingerprint(scope.links())).toBe('all:ana');
     expect(scope.readsNothing).toBe(false);
     expect(scope.searchedByDefault()).toMatchObject({
       connectionIds: ['ana-canvas', 'math-wiki'],

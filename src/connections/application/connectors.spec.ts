@@ -11,7 +11,7 @@ import { builtin, manifest, personal, setup } from './connections.fakes.js';
 describe('Connectors', () => {
   it('keeps the built-in ones found, checked, under their own names', async () => {
     const t = setup([]);
-    t.builtinFound.found = [manifest('canvas'), manifest('git')];
+    t.builtinFound.manifests = [manifest('canvas'), manifest('git')];
     await t.registry.onApplicationBootstrap();
     expect(await t.registry.get('canvas')).toMatchObject({
       transport: 'builtin',
@@ -19,16 +19,33 @@ describe('Connectors', () => {
       manifest: { connector: 'canvas' },
     });
 
-    t.builtinFound.found = [manifest('git'), manifest('git')];
+    t.builtinFound.manifests = [manifest('git'), manifest('git')];
     await expect(t.registry.onApplicationBootstrap()).rejects.toThrow(
       /two built-in connectors are named "git"/,
     );
   });
 
+  it('keeps a built-in one that declares itself perUser as personal, of no owner', async () => {
+    const t = setup([]);
+    t.builtinFound.manifests = [manifest('drop')];
+    t.builtinFound.traits = { drop: { perUser: true, confirms: false } };
+    await t.registry.onApplicationBootstrap();
+    expect(await t.registry.get('drop')).toMatchObject({
+      transport: 'builtin',
+      trust: 'personal',
+      ownerUserId: null,
+      perUser: true,
+      confirms: false,
+    });
+    expect(await t.registry.usable('drop', 'bob')).toMatchObject({
+      id: 'drop',
+    });
+  });
+
   it("won't take a built-in name an external connector has", async () => {
     const t = setup([]);
     await t.registry.register('canvas', 'grpc', null);
-    t.builtinFound.found = [manifest('canvas')];
+    t.builtinFound.manifests = [manifest('canvas')];
     await expect(t.registry.onApplicationBootstrap()).rejects.toThrow(
       ConnectorExistsError,
     );

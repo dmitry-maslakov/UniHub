@@ -4,11 +4,17 @@ import type {
   Manifest,
   RunGrant,
 } from '@app/connector-kit';
-import type { ConnectorEntry } from '../domain/connector.js';
+import type { ConnectorEntry, ConnectorTraits } from '../domain/connector.js';
+
+// a built-in connector as it describes itself, and what it declares it is
+export interface FoundBuiltin {
+  manifest: Manifest;
+  traits: ConnectorTraits;
+}
 
 // The connectors built into the hub, as they describe themselves
 export abstract class BuiltinConnectors {
-  abstract manifests(): Promise<Manifest[]>;
+  abstract found(): Promise<FoundBuiltin[]>;
 }
 
 // How the hub calls a connector, whichever way it's reached (built in, an

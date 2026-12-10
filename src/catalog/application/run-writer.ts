@@ -70,6 +70,7 @@ export class RunWriter {
     );
     const places = await this.parents(ctx, items);
     if (!ctx.trusted) await this.withinItems(ctx, ids);
+    const bytesBefore = ctx.trusted ? 0 : await this.store.bytesOf(ctx.space);
 
     const texts = new Map<string, string>();
     for (const { text } of items)
@@ -109,6 +110,7 @@ export class RunWriter {
       });
     }
     await this.store.saveLinks(ctx.connectionId, ctx.runId, rows, new Date());
+    if (!ctx.trusted) await this.withinBytes(ctx, bytesBefore);
     await this.log.count(ctx.runId, { upserts: items.length });
   }
 
@@ -170,7 +172,10 @@ export class RunWriter {
   // by their sha256, checked against the one sent, the lease renewed while
   // they come and gone once they're in. Bytes the hub has already are
   // read through and dropped. A trusted run takes over another's lease
-  // only once it ran out
+  // only once it ran out. A personal connection sends the bytes of its
+  // items alone, an item naming the content id first: its quota counts
+  // only the bytes some link names, so bytes no item names would be
+  // stored outside it
   async putBlob(
     ctx: RunCtx,
     contentId: string,
@@ -184,6 +189,8 @@ export class RunWriter {
       ref = (await this.store.contentRefs(ctx.space, [contentId])).get(
         contentId,
       )!;
+      if (!ctx.trusted && !(await this.store.named(ref.id)))
+        throw new InvalidItemError([`${contentId}: no item names it`]);
       if (!ref.hash) await this.lease(ctx, ref.id, contentId);
     } catch (error) {
       content.destroy();
@@ -356,6 +363,17 @@ export class RunWriter {
     const added = ids.size - linked.size;
     if (added && (await this.store.countLinks(ctx.connectionId)) + added > max)
       throw new QuotaError('items', max);
+  }
+
+  // A personal connection's items may name bytes its space still keeps
+  // from a link taken away (the GC lets go of them only past its grace),
+  // which count again once named: past the quota, the batch is refused and
+  // its transaction undone. One that adds no bytes goes through, even over
+  // a quota lowered since
+  private async withinBytes(ctx: RunCtx, before: number) {
+    const max = this.config.personalMaxBytes;
+    const after = await this.store.bytesOf(ctx.space);
+    if (after > max && after > before) throw new QuotaError('bytes', max);
   }
 
   // what's left of a personal connection's bytes, for this upload

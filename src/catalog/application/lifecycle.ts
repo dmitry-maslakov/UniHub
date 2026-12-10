@@ -21,7 +21,8 @@ export interface Swept {
 // What the hub lets go of (connectors-v3.md, §7), in the order each step
 // frees the next, in one transaction so a failure leaves none of it:
 // - links no full list confirmed within INSURANCE_DAYS, and the sets of
-//   connections the same way, and those no connection has
+//   connections the same way, and those no connection has; a connector
+//   with no sync runs to confirm them (confirms false) keeps its own
 // - items no link has
 // - ContentRefs no link names, once nothing has seen them for GC_GRACE_HOURS
 //   (a run that says `have` about one is in that time, so it keeps)

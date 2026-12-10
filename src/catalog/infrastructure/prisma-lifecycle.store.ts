@@ -21,12 +21,15 @@ export class PrismaLifecycleStore extends LifecycleStore {
     return this.txHost.tx;
   }
 
+  // a connector that doesn't confirm (no sync runs: what a user put there
+  // stays till they take it away) has its connections left alone
   async closeUnconfirmed(before: Date) {
+    const confirming = { connector: { confirms: true } };
     const links = await this.tx.link.deleteMany({
-      where: { connectionId: { not: null }, confirmedAt: { lt: before } },
+      where: { connection: { is: confirming }, confirmedAt: { lt: before } },
     });
     const sets = await this.tx.connectionSet.deleteMany({
-      where: { confirmedAt: { lt: before } },
+      where: { connection: confirming, confirmedAt: { lt: before } },
     });
     return { links: links.count, sets: sets.count };
   }

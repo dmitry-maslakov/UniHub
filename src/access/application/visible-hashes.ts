@@ -20,8 +20,14 @@ export abstract class VisibleHashCache {
 
 // What a search may look through, before it ranks anything: null for every
 // hash (an admin's reads), else the set of them, none for a scope that
-// reads nothing. `byDefault` for a search that names no scope of its own:
-// the user's own connections, those subscribed to and their grants.
+// reads nothing. An admin reads no other user's own connections, yet looks
+// through every hash: what the index finds is shown only by the links the
+// scope reads (CourseSearch's ListFindingsQuery), so bytes only another
+// user's own connection names find nothing. They may take places among the
+// hits that the admin's own files would have had, a window cut short;
+// listing an admin's hashes would cost a list of nearly all. `byDefault`
+// for a search that names no scope of its own: the user's own connections,
+// those subscribed to and their grants.
 @Injectable()
 export class VisibleHashes {
   constructor(

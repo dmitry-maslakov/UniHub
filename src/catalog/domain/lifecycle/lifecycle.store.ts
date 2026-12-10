@@ -1,7 +1,8 @@
 // What the lifecycle reads and removes (application/lifecycle.ts). Hashes
 // are sha256 in hex; a call counts what it removed.
 export abstract class LifecycleStore {
-  // links of connections, and their sets, confirmed before `before`
+  // links of connections, and their sets, confirmed before `before`; of
+  // connectors that confirm (Connector.confirms) only
   abstract closeUnconfirmed(
     before: Date,
   ): Promise<{ links: number; sets: number }>;
