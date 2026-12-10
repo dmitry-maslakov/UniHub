@@ -9,6 +9,8 @@ import type { GroupedCourse, Via } from './grouping.js';
 // a top item of a course: a source's course, by the space and key the
 // hub knows it by
 export interface SourceCourseView {
+  // the top item's own id, what an owner's writes to it name
+  id: string;
   space: string;
   key: string;
   title: string;
@@ -30,6 +32,8 @@ export interface CourseView {
 
 export interface ItemView {
   id: string;
+  // the top item it is under (a source course's id)
+  sourceCourseId: string;
   // the item it is under, null right under its course
   parentId: string | null;
   type: string;
@@ -46,6 +50,8 @@ export interface ItemView {
 
 export interface FileView {
   id: string;
+  // the top item it is under (a source course's id)
+  sourceCourseId: string;
   // the item it is under (a post, a folder), null right under its course
   parentId: string | null;
   type: string;
@@ -78,7 +84,8 @@ export const courseView = ({
   sources,
   hidden,
   sourceCourses: tops.map(
-    ({ space, key, title, url, year, connectorId, via }) => ({
+    ({ itemId, space, key, title, url, year, connectorId, via }) => ({
+      id: itemId,
       space,
       key,
       title,
@@ -92,6 +99,7 @@ export const courseView = ({
 
 export const itemView = ({
   id,
+  rootId,
   parentId,
   type,
   title,
@@ -103,6 +111,7 @@ export const itemView = ({
   textHash,
 }: CourseItemDto): ItemView => ({
   id,
+  sourceCourseId: rootId,
   parentId,
   type,
   title,
@@ -116,6 +125,7 @@ export const itemView = ({
 
 export const fileView = ({
   id,
+  rootId,
   parentId,
   type,
   name,
@@ -127,6 +137,7 @@ export const fileView = ({
   contentHash,
 }: CourseFileDto): FileView => ({
   id,
+  sourceCourseId: rootId,
   parentId,
   type,
   name,

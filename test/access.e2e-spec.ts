@@ -201,6 +201,7 @@ describe('REST API', { timeout: 20_000 }, () => {
         sources: [SPACE],
         sourceCourses: [
           {
+            id: expect.any(String),
             space: SPACE,
             key: 'c1',
             title: 'OS 2026',

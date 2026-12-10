@@ -780,6 +780,8 @@ export interface components {
             source: "manual" | "rule";
         };
         SourceCourseResponse: {
+            /** @description its top item's id: what /api/me/uploads names one of your own folders by */
+            id: string;
             /**
              * @description the space of its connector the hub keys it in
              * @example canvas
@@ -840,6 +842,8 @@ export interface components {
         };
         ItemResponse: {
             id: string;
+            /** @description the source course (top item) it is under: a sourceCourses[].id of its course */
+            sourceCourseId: string;
             /** @description the item it is under, null right under its course */
             parentId: string | null;
             /**
@@ -869,6 +873,8 @@ export interface components {
         };
         FileResponse: {
             id: string;
+            /** @description the source course (top item) it is under: a sourceCourses[].id of its course */
+            sourceCourseId: string;
             /** @description the item it is under (a post, a folder), null right under its course */
             parentId: string | null;
             /**
@@ -905,6 +911,8 @@ export interface components {
         };
         FileDetailsResponse: {
             id: string;
+            /** @description the source course (top item) it is under: a sourceCourses[].id of its course */
+            sourceCourseId: string;
             /** @description the item it is under (a post, a folder), null right under its course */
             parentId: string | null;
             /**

@@ -2994,6 +2994,10 @@
       "SourceCourseResponse": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "description": "its top item's id: what /api/me/uploads names one of your own folders by"
+          },
           "space": {
             "type": "string",
             "example": "canvas",
@@ -3036,6 +3040,7 @@
           }
         },
         "required": [
+          "id",
           "space",
           "key",
           "title",
@@ -3126,6 +3131,10 @@
           "id": {
             "type": "string"
           },
+          "sourceCourseId": {
+            "type": "string",
+            "description": "the source course (top item) it is under: a sourceCourses[].id of its course"
+          },
           "parentId": {
             "type": "string",
             "nullable": true,
@@ -3173,6 +3182,7 @@
         },
         "required": [
           "id",
+          "sourceCourseId",
           "parentId",
           "type",
           "title",
@@ -3189,6 +3199,10 @@
         "properties": {
           "id": {
             "type": "string"
+          },
+          "sourceCourseId": {
+            "type": "string",
+            "description": "the source course (top item) it is under: a sourceCourses[].id of its course"
           },
           "parentId": {
             "type": "string",
@@ -3234,6 +3248,7 @@
         },
         "required": [
           "id",
+          "sourceCourseId",
           "parentId",
           "type",
           "name",
@@ -3283,6 +3298,10 @@
         "properties": {
           "id": {
             "type": "string"
+          },
+          "sourceCourseId": {
+            "type": "string",
+            "description": "the source course (top item) it is under: a sourceCourses[].id of its course"
           },
           "parentId": {
             "type": "string",
@@ -3334,6 +3353,7 @@
         },
         "required": [
           "id",
+          "sourceCourseId",
           "parentId",
           "type",
           "name",

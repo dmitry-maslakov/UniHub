@@ -247,6 +247,7 @@ describe('CourseReader', () => {
         sources: ['canvas', 'pmwiki'],
         sourceCourses: [
           {
+            id: 'os-2026',
             space: 'canvas',
             key: 'canvas.example/course:os-2026',
             title: 'os-2026',
@@ -256,6 +257,7 @@ describe('CourseReader', () => {
             via: 'own',
           },
           {
+            id: 'os-wiki',
             space: 'pmwiki',
             key: 'canvas.example/course:os-wiki',
             title: 'os-wiki',
@@ -342,6 +344,7 @@ describe('CourseReader', () => {
 
     expect(await r.item('ana', 'i1')).toEqual({
       id: 'i1',
+      sourceCourseId: 'os-2026',
       parentId: null,
       type: 'announcement',
       title: 'Exam',
