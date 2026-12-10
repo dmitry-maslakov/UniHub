@@ -153,13 +153,13 @@ const tus = (
   const begun: { length: string | null; meta: Record<string, string> }[] = [];
   server.use(
     http.post(api('/me/uploads'), ({ request }) => {
-      const refused = answer(request);
-      if (refused) return refused;
       const length = request.headers.get('Upload-Length');
       begun.push({
         length,
         meta: metadataOf(request.headers.get('Upload-Metadata')),
       });
+      const refused = answer(request);
+      if (refused) return refused;
       const id = `up${begun.length}`;
       // an empty file is done as it begins
       return new HttpResponse(null, {
@@ -486,14 +486,12 @@ describe('My files', () => {
 
   it('says why the hub refused an upload, and tries it no more', async () => {
     setUp();
-    let asked = 0;
-    tus(() => {
-      asked += 1;
-      return HttpResponse.json(
+    const begun = tus(() =>
+      HttpResponse.json(
         { statusCode: 400, code: 'QUOTA', message: 'over' },
         { status: 400 },
-      );
-    });
+      ),
+    );
     renderApp('/files');
 
     await screen.findByText('They go into the folder My files.');
@@ -505,7 +503,10 @@ describe('My files', () => {
         'There is no room left for it. Delete some of your files, then try again.',
       ),
     ).toBeVisible();
-    expect(asked).toBe(1);
+    // once, into the default folder: no parent
+    expect(begun.map(({ meta }) => Object.keys(meta).sort())).toEqual([
+      ['filename', 'filetype', 'name', 'sha256', 'type'],
+    ]);
     await userEvent.click(
       within(list).getByRole('button', { name: 'Dismiss big.bin' }),
     );

@@ -14,6 +14,11 @@ export type UploadMeta = {
 
 export type Uploader = Uppy<UploadMeta, TusBody>;
 
+// what is sent of a file's meta: Uppy sends a field the file lacks as
+// "undefined", so a file for the default folder leaves `parent` out
+export const metaFieldsOf = (parent: string | undefined) =>
+  parent ? ['name', 'type', 'parent', 'sha256'] : ['name', 'type', 'sha256'];
+
 // tus' route of the user's uploads (README, Uploads)
 const ENDPOINT = '/api/me/uploads';
 
@@ -44,7 +49,8 @@ export function createUploader(): Uploader {
     // a proxy in the way may take no more in one request
     chunkSize: 50 * 1024 * 1024,
     retryDelays: [0, 1000, 3000, 5000, 10000],
-    allowedMetaFields: ['name', 'type', 'parent', 'sha256'],
+    // each file's own (metaFieldsOf), set as it's added
+    allowedMetaFields: metaFieldsOf(undefined),
     removeFingerprintOnSuccess: true,
     onShouldRetry: (error, _attempt, _options, next) =>
       refusalCode(error.originalResponse?.getBody()) === undefined &&

@@ -8,7 +8,7 @@ import {
   type UploadErrorKey,
 } from '@/entities/upload';
 import { refusalCode } from '../lib/refusal';
-import { createUploader } from './uploader';
+import { createUploader, metaFieldsOf } from './uploader';
 
 // an upload as the list shows it, while it goes or once it failed; one
 // that finished leaves the list and shows among the files
@@ -72,7 +72,7 @@ export function useUploads() {
     (files: readonly File[], parent?: string) => {
       for (const data of files)
         try {
-          uppy.addFile({
+          const id = uppy.addFile({
             name: data.name,
             type: data.type,
             data,
@@ -80,6 +80,9 @@ export function useUploads() {
               ...(parent && { parent }),
               relativePath: `${parent ?? ''}/${data.name}`,
             },
+          });
+          uppy.setFileState(id, {
+            tus: { allowedMetaFields: metaFieldsOf(parent) },
           });
         } catch {
           // the same file into the same folder, still going: once is enough
