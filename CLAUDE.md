@@ -37,6 +37,8 @@ Declined:
 - racing an unpacker's `next()` against the walk's signal: an unpacker passes the signal to every wait (the sdk says so), and a race would only leave one that stalls anyway behind, still holding what it opened: `return()` waits for the `next()` before it
 - a role or flag of its own for the commands run in the app's pod (`connector-key`, `connections-seed`): `commandContext()` in `main.ts` blanks `METRICS_PORT` and `GRPC_URL` before the context is made, the settings every module reads (each namespace's `registerAs` reads the environment when its module is made)
 - a connector's refusal with its form again (`{ form, error }`) answered as a form with an error: it's the refusal, and the person still has the step they were on
+- a lock (`pg_advisory_xact_lock`) on the one connection per user of a perUser connector: Configure checks and then saves outside one transaction, as it does a kind's `multiple: false`, so two at once may both go through; the user removes one, and a lock in the save alone wouldn't cover the check
+- a built-in connector's traits (trust, `perUser`, `confirms`) kept only as first found: `saveBuiltin` writes what its code declares at every boot, and connections made before a change keep the space they were made with; a connector that changes its trust is a new one, by another name
 
 Put off:
 

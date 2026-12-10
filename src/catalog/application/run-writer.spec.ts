@@ -512,6 +512,34 @@ describe('Have and PutBlob (§4)', () => {
     expect(await store.bytesOf('p:P')).toBe(100);
   });
 
+  it("refuses a personal connection's items that name again bytes past its quota", async () => {
+    const { writer } = await setup();
+    const p = runOf('P', false);
+    const a = { key: 'a', type: 'file', contentId: 'a@1' };
+    const b = { key: 'b', type: 'file', contentId: 'b@1' };
+    await writer.upsert(p, [a]);
+    await writer.putBlob(p, 'a@1', bytes('x'.repeat(60)));
+    await writer.remove(p, ['a']);
+    await writer.upsert(p, [b]);
+    await writer.putBlob(p, 'b@1', bytes('y'.repeat(60)));
+    // a's bytes are still kept, unnamed: naming them again is 120
+    await expect(writer.upsert(p, [a])).rejects.toMatchObject({
+      reason: 'QUOTA',
+    });
+  });
+
+  it("takes a personal connection's items that add no bytes, at its quota too", async () => {
+    const { writer } = await setup();
+    const p = runOf('P', false);
+    const a = { key: 'a', type: 'file', contentId: 'a@1' };
+    await writer.upsert(p, [a]);
+    await writer.putBlob(p, 'a@1', bytes('x'.repeat(100)));
+    await writer.upsert(p, [
+      { ...a, title: 'renamed' },
+      { key: 'n', type: 'note' },
+    ]);
+  });
+
   it('takes from a personal connection only the bytes an item of it names', async () => {
     const { writer, store } = await setup();
     const p = runOf('P', false);

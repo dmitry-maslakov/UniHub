@@ -172,6 +172,18 @@ describe('RunWriter on Postgres', () => {
     expect(await store.bytesOf(p.space)).toBe(90);
     await writer.remove(p, ['a']);
     expect(await store.bytesOf(p.space)).toBe(30);
+    // c fills the quota; a's bytes, kept, can't be named again past it,
+    // and the batch is undone
+    await writer.upsert(p, [{ key: 'c', type: 'file', contentId: 'c@1' }]);
+    await writer.putBlob(
+      p,
+      'c@1',
+      Readable.from([Buffer.from('z'.repeat(60))]),
+    );
+    await expect(
+      writer.upsert(p, [{ key: 'a', type: 'file', contentId: 'a@1' }]),
+    ).rejects.toMatchObject({ reason: 'QUOTA' });
+    expect(await keysOf(c)).toEqual(['b', 'c']);
   });
 
   it('leases, stores and answers bytes', async () => {

@@ -14,8 +14,9 @@ interface Row {
   ownerId: string | null;
 }
 
-// A space is one connection's own when it is `p:` and that connection's id
-// (connections' spaceOf), the space it was made with; any other is shared
+// A space is one connection's own when that connection's connector is
+// personal (connections' spaceOf gives each of its connections a space of
+// its own); a trusted connector's is shared
 @Injectable()
 export class PrismaOwnTopItems extends OwnTopItems {
   constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {
@@ -26,9 +27,9 @@ export class PrismaOwnTopItems extends OwnTopItems {
     const [row] = await this.txHost.tx.$queryRaw<Row[]>`
       SELECT i.space, i.key, c."ownerType", c."ownerId"
       FROM "Item" i
-      LEFT JOIN "Connection" c
-        ON i.space LIKE 'p:%' AND c.id = substr(i.space, 3)
-          AND c.space = i.space
+      LEFT JOIN ("Connection" c
+        JOIN "Connector" k ON k.id = c."connectorId" AND k.trust = 'personal')
+        ON c.space = i.space
       WHERE i.id = ${itemId}
         AND EXISTS (SELECT 1 FROM "Link" l
           WHERE l."itemId" = i.id AND l."rootId" = i.id)`;

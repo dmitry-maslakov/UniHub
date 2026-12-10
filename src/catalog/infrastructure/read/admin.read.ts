@@ -40,8 +40,9 @@ export class ListHubCoursesHandler implements IQueryHandler<ListHubCoursesQuery>
       FROM "Course" co
       LEFT JOIN "CourseLink" cl ON cl."courseId" = co.id
         AND NOT EXISTS (SELECT 1 FROM "Connection" own
-          WHERE cl.space LIKE 'p:%' AND own.id = substr(cl.space, 3)
-            AND own.space = cl.space AND own."ownerType" = 'user')
+          JOIN "Connector" k ON k.id = own."connectorId"
+          WHERE own.space = cl.space AND k.trust = 'personal'
+            AND own."ownerType" = 'user')
       LEFT JOIN LATERAL (
         SELECT l.title, ${connectorSql} AS "connectorId"
         FROM "Item" i JOIN "Link" l ON l."itemId" = i.id
