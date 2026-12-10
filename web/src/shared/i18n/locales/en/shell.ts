@@ -3,6 +3,7 @@ export default {
   nav: {
     aria: 'Main',
     myCourses: 'My courses',
+    myFiles: 'My files',
     search: 'Search',
     connections: 'Connections',
     subscriptions: 'Subscriptions',

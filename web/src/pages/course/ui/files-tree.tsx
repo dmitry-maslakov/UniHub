@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { SelectAll, type Selection } from '@/features/download-selection';
 import { EmptyState, ListSkeleton, QueryState } from '@/shared/ui';
-import { courseFilesQuery } from '../api/course-files';
+import { courseFilesQuery } from '@/entities/file';
 import { targetOf } from '../lib/target-of';
 import type { FilesView } from '../model/search';
 import { FilesViewSwitch } from './files-view-switch';

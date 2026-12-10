@@ -59,7 +59,7 @@ describe('the shell', () => {
     expect(router.state.location.pathname).toBe('/connect');
   });
 
-  it('has My courses, Search, Connections, Subscriptions and Connect AI in the navigation, and nothing of the account', async () => {
+  it('has My courses, My files, Search, Connections, Subscriptions and Connect AI in the navigation, and nothing of the account', async () => {
     hub();
     renderApp('/');
 
@@ -70,6 +70,7 @@ describe('the shell', () => {
         .map((link) => link.textContent),
     ).toEqual([
       'My courses',
+      'My files',
       'Search',
       'Connections',
       'Subscriptions',

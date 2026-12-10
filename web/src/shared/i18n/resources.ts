@@ -14,6 +14,7 @@ import enPrivacy from './locales/en/privacy';
 import enRuns from './locales/en/runs';
 import enSearch from './locales/en/search';
 import enShell from './locales/en/shell';
+import enUploads from './locales/en/uploads';
 import srAccount from './locales/sr-Latn/account';
 import srAdmin from './locales/sr-Latn/admin';
 import srAuth from './locales/sr-Latn/auth';
@@ -30,6 +31,7 @@ import srPrivacy from './locales/sr-Latn/privacy';
 import srRuns from './locales/sr-Latn/runs';
 import srSearch from './locales/sr-Latn/search';
 import srShell from './locales/sr-Latn/shell';
+import srUploads from './locales/sr-Latn/uploads';
 
 // Every text the app shows, by language and namespace (one per area). The
 // English files are the model: a translation has the same keys.
@@ -51,6 +53,7 @@ export const resources = {
     account: enAccount,
     admin: enAdmin,
     privacy: enPrivacy,
+    uploads: enUploads,
   },
   'sr-Latn': {
     common: srCommon,
@@ -69,6 +72,7 @@ export const resources = {
     account: srAccount,
     admin: srAdmin,
     privacy: srPrivacy,
+    uploads: srUploads,
   },
 };
 

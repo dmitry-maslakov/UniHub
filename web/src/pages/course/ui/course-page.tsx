@@ -1,9 +1,10 @@
-import { Group, Stack, Tabs, Text } from '@mantine/core';
+import { Box, Group, Stack, Tabs, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCourse } from '@/entities/course';
+import { canHoldUploads } from '@/entities/upload';
 import { SelectionBar, useSelection } from '@/features/download-selection';
 import { HideCourseButton } from '@/features/hide-course';
 import {
@@ -13,13 +14,14 @@ import {
   PageTitle,
   QueryState,
 } from '@/shared/ui';
-import { courseFilesQuery } from '../api/course-files';
+import { courseFilesQuery } from '@/entities/file';
 import { defaultTab } from '../lib/default-tab';
 import { targetOf } from '../lib/target-of';
 import type { FilesView } from '../model/search';
 import { CourseSearch } from './course-search';
 import { FilesTree } from './files-tree';
 import { PostsList } from './posts-list';
+import { MyFoldersSection } from './my-folders-section';
 import { ProcessingNote } from './processing-note';
 import { SourcesStrip } from './sources-strip';
 
@@ -129,6 +131,11 @@ export function CoursePage() {
                 <PostsList slug={slug} />
               </Tabs.Panel>
             </Tabs>
+            {canHoldUploads(course) && (
+              <Box mt="xl">
+                <MyFoldersSection course={course} />
+              </Box>
+            )}
           </Stack>
         </>
       )}

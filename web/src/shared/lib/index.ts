@@ -3,3 +3,4 @@ export { parseSearch, stringifySearch } from './search-params';
 export { authMessage } from './auth-messages';
 export { leaveTo } from './leave';
 export { webAddress } from './web-address';
+export { sha256Hex } from './sha256';
