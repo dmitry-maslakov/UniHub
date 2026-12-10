@@ -15,6 +15,7 @@ import { CourseShowing } from './application/course-showing.js';
 import { PageRenderer } from './application/renderer.js';
 import { Downloads } from './application/downloads.js';
 import { HubCourses } from './application/hub-courses.js';
+import { ShowOwnTopItemHandler } from './application/own-top-items.js';
 import { DownloadRequests } from './domain/download-requests.js';
 import { CourseAccessController } from './infrastructure/http/course-access.controller.js';
 import { CoursesController } from './infrastructure/http/courses.controller.js';
@@ -36,7 +37,8 @@ import { AccessSearchModule } from './search.module.js';
 // through CourseReader, every search through CourseSearch, both cut to the
 // user's AccessScope (Readable), every grant through CourseGrants. A user
 // hides a course and shows it again through CourseShowing, which
-// connections keeps.
+// connections keeps; and shows a top item of their own (an uploads
+// folder) in a course they read (ShowOwnTopItemCommand).
 @Module({
   imports: [
     // the named limits routes take with @Limited()
@@ -72,6 +74,7 @@ import { AccessSearchModule } from './search.module.js';
     { provide: DownloadRequests, useClass: RedisDownloadRequests },
     CourseGrants,
     HubCourses,
+    ShowOwnTopItemHandler,
   ],
 })
 export class AccessModule implements NestModule {

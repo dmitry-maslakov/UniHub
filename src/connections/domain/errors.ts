@@ -178,3 +178,14 @@ export class SeedNotSettledError extends UnprocessableError {
     super(`connector "${connectorId}" can't be seeded: ${issue}`);
   }
 }
+
+// The same account of the source was connected for the owner meanwhile,
+// by a call at the same time: the database keeps one connection per
+// connector, owner and identity
+export class ConnectionExistsError extends ConflictError {
+  readonly reason = 'CONNECTION_EXISTS';
+
+  constructor(readonly connectorId: string) {
+    super('this account of the source was connected meanwhile');
+  }
+}

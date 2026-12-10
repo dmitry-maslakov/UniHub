@@ -4,9 +4,11 @@ import {
   Transactional,
 } from '@nestjs-cls/transactional';
 import type { JsonObject, JsonValue } from '@bufbuild/protobuf';
+import { Prisma } from '../../generated/prisma/client.js';
 import type { Connection as Row } from '../../generated/prisma/client.js';
 import type { PrismaTxHost } from '../../platform/database/prisma.service.js';
 import { Connection, ConnectionRepository } from '../domain/connection.js';
+import { ConnectionExistsError } from '../domain/errors.js';
 import type { Owner } from '../domain/owner.js';
 
 // the columns are the state's; their values were the domain's when written
@@ -115,19 +117,30 @@ export class PrismaConnectionRepository extends ConnectionRepository {
       epoch: s.epoch,
     };
     const tx = this.txHost.tx;
-    await tx.connection.upsert({
-      where: { id: s.id },
-      create: {
-        ...data,
-        id: s.id,
-        connectorId: s.connectorId,
-        kind: s.kind,
-        ...ownerIs(s.owner),
-        space: s.space,
-        createdAt: s.createdAt,
-      },
-      update: data,
-    });
+    try {
+      await tx.connection.upsert({
+        where: { id: s.id },
+        create: {
+          ...data,
+          id: s.id,
+          connectorId: s.connectorId,
+          kind: s.kind,
+          ...ownerIs(s.owner),
+          space: s.space,
+          createdAt: s.createdAt,
+        },
+        update: data,
+      });
+    } catch (error) {
+      // the unique (connector, owner, identity): a call at the same time
+      // connected the same account of the source for the owner
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      )
+        throw new ConnectionExistsError(s.connectorId);
+      throw error;
+    }
     if (sealed === null)
       await tx.connectionSecret.deleteMany({ where: { connectionId: s.id } });
     else

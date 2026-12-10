@@ -4,10 +4,12 @@ import { hubStarts, scheduleOf, wayOf, type Runner } from './runner.js';
 const runner = (
   transport: Runner['transport'],
   manifest: Partial<Manifest> | null,
+  confirms = true,
 ): Runner => ({
   id: 'c',
   transport,
   trusted: true,
+  confirms,
   manifest: manifest as Manifest | null,
 });
 
@@ -33,6 +35,15 @@ describe('a runner', () => {
     expect(
       hubStarts(runner('builtin', { initiator: RunInitiator.CONNECTOR })),
     ).toBe(true);
+  });
+
+  it('has the hub start none of one with no sync runs', () => {
+    expect(
+      hubStarts(runner('builtin', { initiator: RunInitiator.HUB }, false)),
+    ).toBe(false);
+    expect(
+      hubStarts(runner('grpc', { initiator: RunInitiator.HUB }, false)),
+    ).toBe(false);
   });
 });
 

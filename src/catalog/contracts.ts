@@ -4,6 +4,7 @@ export * from './application/queries.js';
 export * from './application/records.queries.js';
 export * from './application/access.queries.js';
 export * from './application/content.queries.js';
+export * from './application/own.queries.js';
 export {
   AcademicYear,
   CourseName,

@@ -61,6 +61,11 @@ import {
   GetTextHandler,
   ListCourseItemsHandler,
 } from './infrastructure/read/items.read.js';
+import { OwnUsageHandler } from './application/own.handlers.js';
+import {
+  OwnItemHandler,
+  OwnSubtreeHandler,
+} from './infrastructure/read/own.read.js';
 import {
   GetFileHandler,
   GetItemHandler,
@@ -114,6 +119,9 @@ import {
     ListLinkedTextsHandler,
     TextNamesHandler,
     ListFindingsHandler,
+    OwnItemHandler,
+    OwnSubtreeHandler,
+    OwnUsageHandler,
   ],
   exports: [RunWriter],
 })
