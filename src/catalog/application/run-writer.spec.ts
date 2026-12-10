@@ -176,6 +176,10 @@ describe('RunWriter.upsert', () => {
       reason: 'QUOTA',
     });
     expect(store.linksOf('P').size).toBe(5);
+    // one taken away frees its place
+    await writer.remove(p, ['f1']);
+    await writer.upsert(p, [file(4)]);
+    expect(store.linksOf('P').size).toBe(5);
     // a trusted one has none
     await writer.upsert(runOf('A'), [
       course,
@@ -469,6 +473,7 @@ describe('Have and PutBlob (§4)', () => {
     expect(await writer.have(p, ['x@1'])).toEqual([
       { contentId: 'x@1', state: 'missing' },
     ]);
+    await writer.upsert(p, [{ key: 'x', type: 'file', contentId: 'x@1' }]);
     await writer.putBlob(p, 'x@1', bytes('pdf'));
     expect(store.refs.map((r) => [r.space, r.contentId])).toEqual([
       ['canvas', 'x@1'],
@@ -481,6 +486,14 @@ describe('Have and PutBlob (§4)', () => {
   it('keeps a personal connection to its quota of bytes', async () => {
     const { writer, store } = await setup();
     const p = runOf('P', false);
+    await writer.upsert(
+      p,
+      ['a', 'b', 'c', 'd'].map((key) => ({
+        key,
+        type: 'file',
+        contentId: `${key}@1`,
+      })),
+    );
     await writer.putBlob(p, 'a@1', bytes('x'.repeat(60)));
     await expect(
       writer.putBlob(p, 'b@1', bytes('y'.repeat(60))),
@@ -492,6 +505,24 @@ describe('Have and PutBlob (§4)', () => {
     });
     expect(full.destroyed).toBe(true);
     expect(await store.bytesOf('p:P')).toBe(100);
+    // a file taken away frees its share, its bytes kept or not
+    await writer.remove(p, ['a']);
+    expect(await store.bytesOf('p:P')).toBe(40);
+    await writer.putBlob(p, 'b@1', bytes('y'.repeat(60)));
+    expect(await store.bytesOf('p:P')).toBe(100);
+  });
+
+  it('takes from a personal connection only the bytes an item of it names', async () => {
+    const { writer, store } = await setup();
+    const p = runOf('P', false);
+    const loose = bytes('z');
+    await expect(writer.putBlob(p, 'z@1', loose)).rejects.toMatchObject({
+      reason: 'INVALID_ITEM',
+    });
+    expect(loose.destroyed).toBe(true);
+    expect(await store.bytesOf('p:P')).toBe(0);
+    // a trusted one's need none
+    await writer.putBlob(runOf('A'), 'z@1', bytes('z'));
   });
 });
 

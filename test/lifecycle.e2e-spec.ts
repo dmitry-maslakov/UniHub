@@ -169,6 +169,29 @@ describe('lifecycle', { timeout: 60_000 }, () => {
     await vi.waitFor(async () => expect(await title(hash)).toBe(0), WAIT);
   });
 
+  it("leaves the links of a connector that doesn't confirm to its connections", async () => {
+    const quiet = await sourceOf(app, {
+      connector: 'lifecycle-quiet',
+      owner: { type: 'group', id: 'all' },
+    });
+    await prisma.connector.update({
+      where: { id: 'lifecycle-quiet' },
+      data: { confirms: false },
+    });
+    const key = `kept-${++n}`;
+    await quiet.send([{ key, type: 'file', title: 'kept.txt' }]);
+    await prisma.link.updateMany({
+      where: { connectionId: quiet.connectionId },
+      data: { confirmedAt: ago(90 * DAY) },
+    });
+
+    await gc();
+
+    expect(
+      await prisma.link.count({ where: { connectionId: quiet.connectionId } }),
+    ).toBe(1);
+  });
+
   it('closes the links and the sets no full list confirmed for the insurance, and leaves a confirmed one', async () => {
     const stale = await upload('stale.txt', 'lifecycle: stale');
     const fresh = await upload('fresh.txt', 'lifecycle: fresh');

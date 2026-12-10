@@ -256,8 +256,16 @@ export class InMemoryRunStore extends RunStore {
 
   async bytesOf(space: string) {
     return this.refs
-      .filter((r) => r.space === space)
+      .filter((r) => r.space === space && this.isNamed(r.id))
       .reduce((sum, r) => sum + (r.size ?? 0), 0);
+  }
+
+  async named(refId: string) {
+    return this.isNamed(refId);
+  }
+
+  private isNamed(refId: string) {
+    return this.links.some((l) => l.contentRefId === refId);
   }
 
   async findSet(space: string, key: string) {

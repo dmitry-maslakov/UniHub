@@ -109,8 +109,12 @@ export abstract class RunStore {
   ): Promise<boolean>;
   // the refs were asked about `at`, for the grace of the GC
   abstract seen(refIds: string[], at: Date): Promise<void>;
-  // the bytes kept in a space, for a personal connection's quota
+  // the bytes of a space's refs some link names, for a personal
+  // connection's quota: a file taken away frees its share at once, whether
+  // or not the GC has let go of its bytes yet
   abstract bytesOf(space: string): Promise<number>;
+  // whether some link names the ref
+  abstract named(refId: string): Promise<boolean>;
 
   // the id of a set, if the space has it
   abstract findSet(space: string, key: string): Promise<string | null>;

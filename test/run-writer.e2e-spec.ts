@@ -148,6 +148,32 @@ describe('RunWriter on Postgres', () => {
     ).toMatchObject({ status: 'rejected' });
   });
 
+  it("counts a personal connection's bytes some link names, and only takes those", async () => {
+    const c = await connection();
+    const p = { ...(await runOf(c)), space: `p:${c}`, trusted: false };
+    const store = module.get(RunStore);
+    await expect(
+      writer.putBlob(p, 'loose@1', Readable.from([Buffer.from('x')])),
+    ).rejects.toMatchObject({ reason: 'INVALID_ITEM' });
+    await writer.upsert(p, [
+      { key: 'a', type: 'file', contentId: 'a@1' },
+      { key: 'b', type: 'file', contentId: 'b@1' },
+    ]);
+    await writer.putBlob(
+      p,
+      'a@1',
+      Readable.from([Buffer.from('x'.repeat(60))]),
+    );
+    await writer.putBlob(
+      p,
+      'b@1',
+      Readable.from([Buffer.from('y'.repeat(30))]),
+    );
+    expect(await store.bytesOf(p.space)).toBe(90);
+    await writer.remove(p, ['a']);
+    expect(await store.bytesOf(p.space)).toBe(30);
+  });
+
   it('leases, stores and answers bytes', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-01T10:00') });
     try {

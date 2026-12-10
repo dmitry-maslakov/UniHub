@@ -170,7 +170,10 @@ export class RunWriter {
   // by their sha256, checked against the one sent, the lease renewed while
   // they come and gone once they're in. Bytes the hub has already are
   // read through and dropped. A trusted run takes over another's lease
-  // only once it ran out
+  // only once it ran out. A personal connection sends the bytes of its
+  // items alone, an item naming the content id first: its quota counts
+  // only the bytes some link names, so bytes no item names would be
+  // stored outside it
   async putBlob(
     ctx: RunCtx,
     contentId: string,
@@ -184,6 +187,8 @@ export class RunWriter {
       ref = (await this.store.contentRefs(ctx.space, [contentId])).get(
         contentId,
       )!;
+      if (!ctx.trusted && !(await this.store.named(ref.id)))
+        throw new InvalidItemError([`${contentId}: no item names it`]);
       if (!ref.hash) await this.lease(ctx, ref.id, contentId);
     } catch (error) {
       content.destroy();
