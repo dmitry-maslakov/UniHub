@@ -67,8 +67,6 @@ export interface RunConnector {
   id: string;
   transport: ConnectorTransportKind;
   trusted: boolean;
-  // its sync runs confirm its links: false for one with none
-  confirms: boolean;
   manifest: Manifest | null;
 }
 

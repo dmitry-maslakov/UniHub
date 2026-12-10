@@ -107,7 +107,6 @@ const runConnector = (c: ConnectorEntry): RunConnector => ({
   id: c.id,
   transport: c.transport,
   trusted: c.trust === 'trusted',
-  confirms: c.confirms,
   manifest: c.manifest,
 });
 

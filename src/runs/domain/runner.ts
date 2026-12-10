@@ -13,9 +13,6 @@ export interface Runner {
   id: string;
   transport: 'builtin' | 'grpc' | 'http';
   trusted: boolean;
-  // its sync runs confirm its links; false for one with none to run (a
-  // connector its users write to themselves, as uploads)
-  confirms: boolean;
   manifest: Manifest | null;
 }
 
@@ -24,14 +21,12 @@ export function wayOf(runner: Runner): RunWay {
   return runner.manifest?.delivery === Delivery.PUSH ? 'push' : 'pull';
 }
 
-// the hub starts its runs on a schedule and when asked (sync now), a
-// built-in one's always; one that decides itself opens its own (OpenRun).
-// None of an external one before it described itself, nor of one with no
-// sync runs (confirms false): what its connections hold, their users write
+// the hub starts its runs on a schedule and when asked (sync now) when its
+// manifest says so, a built-in one's as any other's; one that decides
+// itself opens its own (OpenRun), and a built-in one that does writes as
+// its users ask (uploads, UserRuns). None of one before it described itself
 export const hubStarts = (runner: Runner) =>
-  runner.confirms &&
-  (runner.transport === 'builtin' ||
-    runner.manifest?.initiator === RunInitiator.HUB);
+  runner.manifest?.initiator === RunInitiator.HUB;
 
 // A connection's runs on the hub's schedule: every `everyMs`, at an offset
 // its id gives, so a connector's connections spread over the period

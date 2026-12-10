@@ -42,7 +42,6 @@ export const runner = (
   id,
   transport,
   trusted: true,
-  confirms: true,
   manifest: manifest(id, initiator, delivery),
 });
 

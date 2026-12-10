@@ -22,7 +22,8 @@ const MANIFEST = parseManifest({
       owners: ['OWNER_KIND_USER'],
     },
   ],
-  // its user decides when it writes: the hub starts no run of it
+  // its user decides when it writes: the hub starts no run of it (runs'
+  // hubStarts)
   initiator: 'RUN_INITIATOR_CONNECTOR',
   delivery: 'DELIVERY_PULL',
   topType: FOLDER,
@@ -30,9 +31,10 @@ const MANIFEST = parseManifest({
 
 // The user's own uploads (README, Uploads), a connector every user
 // connects for themselves, their connection made on first use: personal,
-// each user's files a space of their own, within the quota of one. It has
-// no sync runs: what its connections hold is what their users wrote,
-// each write a run of its own (UserRuns), which nothing confirms. It asks
+// each user's files a space of their own, within the quota of one. The
+// hub starts no run of it (its initiator): what its connections hold is
+// what their users wrote, each write a run of its own (UserRuns), which no
+// sync run confirms (confirms false, which the insurance leaves alone). It asks
 // nothing; the account is the user's own, one identity for all, so the
 // database keeps one connection per user (OwnConnections).
 @BuiltinConnector({ perUser: true, confirms: false })

@@ -164,6 +164,39 @@ describe('uploads', { timeout: 60_000 }, () => {
     ).toContain(id);
   });
 
+  it('takes a file whose bytes come with its POST, an empty one too, and answers one finished as done', async () => {
+    const t = tus(ana);
+    const empty = await t
+      .begin(0, { name: 'empty.txt', sha256: sha256('') })
+      .expect(201);
+    const emptyId = empty.headers['upload-item'];
+    expect(emptyId).toBeDefined();
+    await file(ana, emptyId).expect(200);
+
+    const bytes = Buffer.from('sve odjednom');
+    const whole = await t
+      .begin(bytes.length, { name: 'whole.txt', sha256: sha256(bytes) })
+      .set('content-type', 'application/offset+octet-stream')
+      .send(bytes)
+      .expect(201);
+    const id = whole.headers['upload-item'];
+    expect(whole.headers['upload-offset']).toBe(String(bytes.length));
+    await file(ana, id).expect(200);
+
+    // a client that lost the answer asks again: the same item, no second
+    const before = await usage(ana);
+    const at = await t.offset(whole.headers.location).expect(200);
+    expect(at.headers).toMatchObject({
+      'upload-offset': String(bytes.length),
+      'upload-item': id,
+    });
+    const again = await t
+      .part(whole.headers.location, bytes.length, Buffer.alloc(0))
+      .expect(204);
+    expect(again.headers['upload-item']).toBe(id);
+    expect(await usage(ana)).toEqual(before);
+  });
+
   it('makes, renames, moves and removes folders and files, the quota following', async () => {
     const os = await folder(ana, 'OS');
     const labs = await folder(ana, 'Labs', os);

@@ -76,6 +76,14 @@ describe('a file to come', () => {
     ).toThrow(new OverQuotaError(10));
   });
 
+  it('keeps a media type by its essence, and drops anything else', () => {
+    const typed = (type: string) =>
+      checkFile({ name: 'a', type, sha256: sha, size: 1 }, 10, 10).type;
+    expect(typed('Text/Plain; charset=utf-8')).toBe('text/plain');
+    expect(typed('text/html\r\nSet-Cookie: x=1')).toBeUndefined();
+    expect(typed('nonsense')).toBeUndefined();
+  });
+
   it('says its sha256 and its length', () => {
     expect(() =>
       checkFile({ name: 'a', sha256: 'x', size: 1 }, 10, 10),

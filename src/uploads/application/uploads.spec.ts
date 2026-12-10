@@ -1,5 +1,6 @@
 import { Readable } from 'node:stream';
 import {
+  MoveIntoItselfError,
   NoSuchUploadError,
   NotATopFolderError,
   OverQuotaError,
@@ -185,6 +186,27 @@ describe('Uploads', () => {
     await t.uploads.update('ana', labs, { parent: null });
     expect(await t.tree.item('ana-up', { itemId: labs })).toMatchObject({
       type: FOLDER,
+      parentId: null,
+    });
+  });
+
+  it('moves two folders into each other at once no further than one into the other', async () => {
+    const t = setup();
+    const a = await t.uploads.createFolder('ana', 'A');
+    const b = await t.uploads.createFolder('ana', 'B');
+    const moves = await Promise.allSettled([
+      t.uploads.update('ana', a, { parent: b }),
+      t.uploads.update('ana', b, { parent: a }),
+    ]);
+
+    expect(moves.map((m) => m.status)).toEqual(['fulfilled', 'rejected']);
+    expect((moves[1] as PromiseRejectedResult).reason).toBeInstanceOf(
+      MoveIntoItselfError,
+    );
+    expect(await t.tree.item('ana-up', { itemId: a })).toMatchObject({
+      parentId: b,
+    });
+    expect(await t.tree.item('ana-up', { itemId: b })).toMatchObject({
       parentId: null,
     });
   });

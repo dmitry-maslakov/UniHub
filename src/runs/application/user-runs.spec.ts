@@ -1,3 +1,4 @@
+import { RunInitiator } from '@app/connector-kit';
 import type { RunWriter } from '../../catalog/contracts.js';
 import {
   ConnectionInactiveError,
@@ -23,7 +24,12 @@ function setup(env: Record<string, string> = {}) {
   const queue = new FakeQueue();
   const leases = new FakeLeases();
   const ports = new FakeConnections(
-    [{ ...runner('uploads', 'builtin'), trusted: false, confirms: false }],
+    [
+      {
+        ...runner('uploads', 'builtin', RunInitiator.CONNECTOR),
+        trusted: false,
+      },
+    ],
     [
       connection('u1', 'uploads', {
         space: 'p:u1',
@@ -138,6 +144,29 @@ describe('UserRuns', () => {
     );
     release();
     await first;
+  });
+
+  it('renew the lease while the write goes, and no more once it ended', async () => {
+    vi.useFakeTimers();
+    try {
+      const s = setup();
+      const renew = vi.spyOn(s.leases, 'renew');
+      let release!: () => void;
+      const going = s.users.run(
+        'u1',
+        () => new Promise<void>((done) => (release = done)),
+      );
+      await vi.waitFor(() => expect(release).toBeDefined());
+      // a lease of 600 s: a renewal every 200 s
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(renew).toHaveBeenCalledTimes(3);
+      release();
+      await going;
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(renew).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('refuse a connection gone, or one that reads nothing now', async () => {

@@ -22,8 +22,8 @@ import { ctxOf } from './runs.js';
 // any run's does. A connection has one run going at a time: a write waits
 // for the one going to end, up to RUN_USER_WAIT_SECONDS, then is refused
 // as a run is (RunActiveError). The run holds a lease as one a connector
-// opened does, so one the hub dropped midway (it stopped) is failed by the
-// reaper once its lease runs out.
+// opened does, renewed while it writes, so one the hub dropped midway (it
+// stopped) is failed by the reaper once its lease runs out.
 @Injectable()
 export class UserRuns {
   constructor(
@@ -61,14 +61,30 @@ export class UserRuns {
     // a user's write keeps the state the connector's runs left
     const state = (runState(connection.state) ?? {}) as Json;
     let result: T;
+    const renewing = this.renewing(run.id);
     try {
       result = await write(session.ctx);
     } catch (error) {
+      clearInterval(renewing);
       await this.failed(session, run, state, error);
       throw error;
     }
+    clearInterval(renewing);
     await this.sessions.finish(session, { state });
     return result;
+  }
+
+  // The run's lease renewed while it writes, as a connector's calls renew
+  // theirs (RunSessions): a third of the lease at a time, so a long write
+  // (a large file's bytes, a folder moved with thousands in it) isn't
+  // failed by the reaper midway
+  private renewing(runId: string) {
+    const timer = setInterval(() => {
+      // one that fails only leaves the lease shorter
+      this.leases.renew(runId).catch(() => undefined);
+    }, this.config.leaseMs / 3);
+    timer.unref();
+    return timer;
   }
 
   // the run, once no other goes on the connection

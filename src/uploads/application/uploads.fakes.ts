@@ -114,16 +114,34 @@ export class FakeTree extends UploadTree {
   }
 }
 
-// each run's writes, in order, into the tree; a putBlob refused when told
+// each run's writes, in order, into the tree, one run of a connection at
+// a time as UserRuns has them; a putBlob refused when told
 export class FakeRuns extends UploadRuns {
   readonly runs: { connectionId: string; writes: unknown[][] }[] = [];
   refuseBlob?: Error;
+  private going = new Map<string, Promise<unknown>>();
 
   constructor(private readonly tree: FakeTree) {
     super();
   }
 
-  async run<T>(connectionId: string, write: (w: Writes) => Promise<T>) {
+  run<T>(connectionId: string, write: (w: Writes) => Promise<T>) {
+    const before = this.going.get(connectionId) ?? Promise.resolve();
+    const next = before.then(
+      () => this.once(connectionId, write),
+      () => this.once(connectionId, write),
+    );
+    this.going.set(
+      connectionId,
+      next.catch(() => undefined),
+    );
+    return next;
+  }
+
+  private async once<T>(
+    connectionId: string,
+    write: (w: Writes) => Promise<T>,
+  ) {
     const run = { connectionId, writes: [] as unknown[][] };
     this.runs.push(run);
     return write({

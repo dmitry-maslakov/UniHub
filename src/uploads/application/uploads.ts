@@ -73,20 +73,22 @@ export class Uploads {
   // A file whose bytes are in: its item, then its bytes (the hub hashes
   // them again; bytes that aren't the sha256 it named are refused, and its
   // item goes with them). In its folder, or the default one, made when
-  // there's none. The Item id it is
+  // there's none. The Item id it is. Its folder is read in the run, as
+  // every write reads what it writes on there, where the user's writes go
+  // one at a time: one removed meanwhile is gone, not written into
   async finish(userId: string, file: FileMeta, bytes: () => Readable) {
     const space = await this.spaces.ensure(userId);
-    const parent = file.parent
-      ? (await this.own(space, file.parent)).node
-      : await this.tree.item(space.id, { key: DEFAULT_FOLDER.key });
-    checkParent(parent);
-    const entries: Entry[] = [];
-    const folder: Node | Entry =
-      parent ?? folderEntry(DEFAULT_FOLDER.key, DEFAULT_FOLDER.title, null);
-    if (!parent) entries.push(folder as Entry);
     const key = randomUUID();
-    entries.push(fileEntry(key, file, folder, new Date()));
     await this.runs.run(space.id, async (w) => {
+      const parent = file.parent
+        ? (await this.own(space, file.parent)).node
+        : await this.tree.item(space.id, { key: DEFAULT_FOLDER.key });
+      checkParent(parent);
+      const entries: Entry[] = [];
+      const folder: Node | Entry =
+        parent ?? folderEntry(DEFAULT_FOLDER.key, DEFAULT_FOLDER.title, null);
+      if (!parent) entries.push(folder as Entry);
+      entries.push(fileEntry(key, file, folder, new Date()));
       await w.upsert(entries);
       try {
         await w.putBlob(file.sha256, bytes(), file.sha256);
@@ -102,16 +104,19 @@ export class Uploads {
   async createFolder(userId: string, title: string, parentId?: string) {
     const name = titleOf(title);
     const space = await this.spaces.ensure(userId);
-    const parent = parentId ? (await this.own(space, parentId)).node : null;
-    checkParent(parent);
     const key = randomUUID();
-    await this.runs.run(space.id, (w) =>
-      w.upsert([folderEntry(key, name, parent)]),
-    );
+    await this.runs.run(space.id, async (w) => {
+      const parent = parentId ? (await this.own(space, parentId)).node : null;
+      checkParent(parent);
+      await w.upsert([folderEntry(key, name, parent)]);
+    });
     return this.idOf(space, key);
   }
 
-  // Renamed, moved (`parent` null: to the top, a folder alone), or both
+  // Renamed, moved (`parent` null: to the top, a folder alone), or both.
+  // The item, its new folder and all under it are read in the run, so two
+  // moves at once (A into B, B into A) see each other's: the second is
+  // refused, as is a rename that would send a parent moved meanwhile
   async update(
     userId: string,
     itemId: string,
@@ -119,20 +124,18 @@ export class Uploads {
   ) {
     const title =
       change.title === undefined ? undefined : titleOf(change.title);
-    const { space, node } = await this.own(
-      await this.spaces.of(userId),
-      itemId,
-    );
-    const to =
-      change.parent === undefined
-        ? undefined
-        : change.parent === null
-          ? null
-          : (await this.own(space, change.parent)).node;
-    const subtree =
-      to === undefined ? [node] : await this.tree.subtree(space.id, itemId);
-    const entries = placed(subtree, to, title);
+    const { space } = await this.own(await this.spaces.of(userId), itemId);
     await this.runs.run(space.id, async (w) => {
+      const { node } = await this.own(space, itemId);
+      const to =
+        change.parent === undefined
+          ? undefined
+          : change.parent === null
+            ? null
+            : (await this.own(space, change.parent)).node;
+      const subtree =
+        to === undefined ? [node] : await this.tree.subtree(space.id, itemId);
+      const entries = placed(subtree, to, title);
       // parents first, as the catalog takes them
       for (let i = 0; i < entries.length; i += MAX_BATCH)
         await w.upsert(entries.slice(i, i + MAX_BATCH));
@@ -141,11 +144,11 @@ export class Uploads {
 
   // a file, or a folder with all in it
   async remove(userId: string, itemId: string) {
-    const { space, node } = await this.own(
-      await this.spaces.of(userId),
-      itemId,
-    );
-    await this.runs.run(space.id, (w) => w.remove([node.key]));
+    const { space } = await this.own(await this.spaces.of(userId), itemId);
+    await this.runs.run(space.id, async (w) => {
+      const { node } = await this.own(space, itemId);
+      await w.remove([node.key]);
+    });
   }
 
   // A folder at the top, shown in a course the user reads (for `year`, or

@@ -5,9 +5,17 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { FileStore } from '@tus/file-store';
-import { Server, type ServerOptions, type Upload } from '@tus/server';
+import {
+  EVENTS,
+  Server,
+  TUS_RESUMABLE,
+  type ServerOptions,
+  type Upload,
+} from '@tus/server';
+import type { Redis } from 'ioredis';
 import { DomainError, type DomainErrorKind } from '@app/kernel';
 import { userIdOf } from '../../identity/contracts.js';
+import { REDIS } from '../../platform/redis/redis.module.js';
 import { BlobStore } from '../../storage/contracts.js';
 import { Uploads } from '../application/uploads.js';
 import type { FileMeta } from '../domain/tree.js';
@@ -58,6 +66,15 @@ const userOf = (req: TusRequest) =>
 const markOf = (userId: string) =>
   `${createHash('sha256').update(userId).digest('hex').slice(0, 16)}-`;
 
+// An upload that finished, as it's kept a while for a client that lost the
+// answer: its size and the Item id it became
+interface Finished {
+  size: number;
+  item: string;
+}
+
+const finishedKey = (id: string) => `uploads:finished:${id}`;
+
 // what an upload's metadata said of its file, as begin checked it
 const metaOf = ({ metadata, size }: Upload): FileMeta => ({
   name: metadata!.name!,
@@ -74,7 +91,12 @@ const metaOf = ({ metadata, size }: Upload): FileMeta => ({
 // its folder (`parent`, an Item id) and its sha256 (`sha256`), which the
 // client hashed: refused before the bytes come if it won't fit (Uploads'
 // begin), and once they're in, the item and its bytes written as a run of
-// the user's connection (finish), the bytes then let go of. Same origin
+// the user's connection (finish), the bytes let go of once it's answered
+// (POST_FINISH: the last PATCH's, or the POST's when the bytes came with
+// it, a file of none among them). A finish asked for again while it goes
+// (a final PATCH sent again) waits for it, and one that finished is
+// answered as done, with the same Upload-Item, for UPLOADS_EXPIRE_HOURS:
+// no upload makes a second item. Same origin
 // only: no CORS header is sent, and tus' own headers (Tus-Resumable) mean
 // another site's page can't send one without a preflight. One instance
 // keeps its locks in memory (MemoryLocker), as the hub runs one API.
@@ -82,11 +104,15 @@ const metaOf = ({ metadata, size }: Upload): FileMeta => ({
 export class TusUploads {
   private readonly logger = new Logger(TusUploads.name);
   private readonly store: FileStore;
+  // the finishes going in this process, by upload id; tus' locks are this
+  // process's too (one API)
+  private readonly finishing = new Map<string, Promise<string>>();
   readonly server: Server;
 
   constructor(
     private readonly uploads: Uploads,
     blobs: BlobStore,
+    @Inject(REDIS) private readonly redis: Redis,
     @Inject(uploadsConfig.KEY)
     private readonly config: ConfigType<typeof uploadsConfig>,
   ) {
@@ -141,19 +167,73 @@ export class TusUploads {
       },
       onUploadFinish: async (req, upload) => {
         try {
-          const id = await this.uploads.finish(
-            userOf(req),
-            metaOf(upload),
-            () => this.store.read(upload.id),
-          );
-          return { headers: { [ITEM_HEADER]: id } };
+          const item = await this.finish(userOf(req), upload);
+          return { headers: { [ITEM_HEADER]: item } };
         } catch (error) {
-          throw refusal(error);
-        } finally {
+          // refused: its bytes go now, the client uploads it again
           await this.store.remove(upload.id).catch(() => undefined);
+          throw refusal(error);
         }
       },
     });
+    // the bytes of a finished upload, once its answer is written
+    this.server.on(EVENTS.POST_FINISH, (_req, _res, upload) => {
+      this.store.remove(upload.id).catch(() => undefined);
+    });
+  }
+
+  // its item, once per upload however often it's asked
+  private finish(userId: string, upload: Upload) {
+    let going = this.finishing.get(upload.id);
+    if (!going) {
+      going = (async () => {
+        const kept = await this.finished(upload.id);
+        if (kept) return kept.item;
+        const item = await this.uploads.finish(userId, metaOf(upload), () =>
+          this.store.read(upload.id),
+        );
+        const done: Finished = { size: upload.size!, item };
+        await this.redis.set(
+          finishedKey(upload.id),
+          JSON.stringify(done),
+          'PX',
+          this.config.expireMs,
+        );
+        return item;
+      })().finally(() => this.finishing.delete(upload.id));
+      this.finishing.set(upload.id, going);
+    }
+    return going;
+  }
+
+  private async finished(id: string): Promise<Finished | null> {
+    const kept = await this.redis.get(finishedKey(id));
+    return kept === null ? null : (JSON.parse(kept) as Finished);
+  }
+
+  // A HEAD or PATCH of an upload of the user's that finished: answered as
+  // done, its whole length in and the item it became, true; false for any
+  // other, which tus answers
+  async answerFinished(
+    userId: string,
+    id: string,
+    method: 'HEAD' | 'PATCH',
+    res: ServerResponse,
+  ) {
+    if (!id.startsWith(markOf(userId))) return false;
+    const done = await this.finished(id);
+    if (!done) return false;
+    res.writeHead(method === 'HEAD' ? 200 : 204, {
+      'Tus-Resumable': TUS_RESUMABLE,
+      'Upload-Offset': String(done.size),
+      ...(method === 'HEAD' && {
+        'Upload-Length': String(done.size),
+        'Cache-Control': 'no-store',
+      }),
+      [ITEM_HEADER]: done.item,
+    });
+    res.end();
+    return true;
   }
 
   handle(req: IncomingMessage, res: ServerResponse) {

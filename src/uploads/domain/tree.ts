@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { StoredText } from '@app/kernel';
+import { MediaType, StoredText } from '@app/kernel';
 import {
   InvalidUploadError,
   MoveIntoItselfError,
@@ -137,6 +137,7 @@ export function checkFile(
   maxBytes: number,
 ): FileMeta {
   const sha = Sha256.safeParse(meta.sha256);
+  const type = MediaType.safeParse(meta.type);
   if (!sha.success) throw new InvalidUploadError('sha256 is 64 hex digits');
   if (meta.size === undefined || !Number.isSafeInteger(meta.size))
     throw new InvalidUploadError('its length, said when it begins');
@@ -144,7 +145,9 @@ export function checkFile(
     throw new OverQuotaError(meta.size > maxBytes ? maxBytes : left);
   return {
     name: titleOf(meta.name ?? ''),
-    ...(meta.type && { type: meta.type.slice(0, 255) }),
+    // a media type's essence, as a download's Content-Type takes it; none
+    // for anything else, which is served as bytes
+    ...(type.success && { type: type.data }),
     ...(meta.parent && { parent: meta.parent }),
     sha256: sha.data,
     size: meta.size,
