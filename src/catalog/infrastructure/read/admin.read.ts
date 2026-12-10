@@ -14,7 +14,8 @@ import { connectorSql } from './links.sql.js';
 // What admins read of the courses they made and the top items they link.
 // Only the links of groups' connections, or of the sets they use, name a
 // top item to an admin, whatever those connections' status: what a user's
-// own connection holds is theirs (queries.ts).
+// own connection holds is theirs (queries.ts). So is a link a user made of
+// their own top item (a space of a connection they own) to a course
 const ofGroups = Prisma.sql`(
   EXISTS (SELECT 1 FROM "Connection" c
     WHERE c.id = l."connectionId" AND c."ownerType" = 'group')
@@ -38,6 +39,9 @@ export class ListHubCoursesHandler implements IQueryHandler<ListHubCoursesQuery>
         t."connectorId"
       FROM "Course" co
       LEFT JOIN "CourseLink" cl ON cl."courseId" = co.id
+        AND NOT EXISTS (SELECT 1 FROM "Connection" own
+          WHERE cl.space LIKE 'p:%' AND own.id = substr(cl.space, 3)
+            AND own.space = cl.space AND own."ownerType" = 'user')
       LEFT JOIN LATERAL (
         SELECT l.title, ${connectorSql} AS "connectorId"
         FROM "Item" i JOIN "Link" l ON l."itemId" = i.id

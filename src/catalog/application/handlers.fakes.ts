@@ -2,12 +2,18 @@ import { CommandBus, CqrsModule } from '@nestjs/cqrs';
 import { Test } from '@nestjs/testing';
 import type { CourseLink } from '../domain/course-link/course-link.js';
 import { CourseLinkRepository } from '../domain/course-link/course-link.repository.js';
+import {
+  OwnTopItems,
+  type OwnedTopItem,
+} from '../domain/course-link/own-top-items.js';
 import type { Course } from '../domain/course/course.js';
 import { CourseRepository } from '../domain/course/course.repository.js';
 import type { TopItemKey } from '../domain/values.js';
 import {
   CreateCourseHandler,
+  LinkOwnTopItemHandler,
   LinkTopItemHandler,
+  UnlinkOwnTopItemHandler,
   UnlinkTopItemHandler,
 } from './course.handlers.js';
 
@@ -42,11 +48,21 @@ export class InMemoryLinks implements CourseLinkRepository {
   }
 }
 
+// top items by their Item ids, with their spaces' owners
+export class InMemoryTopItems implements OwnTopItems {
+  readonly byId = new Map<string, OwnedTopItem>();
+
+  async find(itemId: string) {
+    return this.byId.get(itemId) ?? null;
+  }
+}
+
 // catalog's command handlers on the fakes, behind a real CommandBus
 export async function onFakes() {
   const fakes = {
     courses: new InMemoryCourses(),
     links: new InMemoryLinks(),
+    tops: new InMemoryTopItems(),
   };
   const module = await Test.createTestingModule({
     imports: [CqrsModule.forRoot()],
@@ -54,8 +70,11 @@ export async function onFakes() {
       CreateCourseHandler,
       LinkTopItemHandler,
       UnlinkTopItemHandler,
+      LinkOwnTopItemHandler,
+      UnlinkOwnTopItemHandler,
       { provide: CourseRepository, useValue: fakes.courses },
       { provide: CourseLinkRepository, useValue: fakes.links },
+      { provide: OwnTopItems, useValue: fakes.tops },
     ],
   }).compile();
   await module.init();

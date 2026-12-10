@@ -1,8 +1,14 @@
-import { CourseSlugTakenError, UnknownCourseError } from '../domain/errors.js';
+import {
+  CourseSlugTakenError,
+  NotOwnTopItemError,
+  UnknownCourseError,
+} from '../domain/errors.js';
 import { AcademicYear, CourseName, Slug } from '../domain/values.js';
 import {
   CreateCourseCommand,
+  LinkOwnTopItemCommand,
   LinkTopItemCommand,
+  UnlinkOwnTopItemCommand,
   UnlinkTopItemCommand,
 } from './commands.js';
 import { keyOf, onFakes } from './handlers.fakes.js';
@@ -80,5 +86,79 @@ describe('course commands', () => {
     expect(await unlink()).toEqual({ changed: true });
     expect(await unlink()).toEqual({ changed: false });
     expect(await unlink('nope')).toEqual({ changed: false });
+  });
+});
+
+describe("a user's own top items", () => {
+  const folder = { space: 'p:c1', key: 'notes' };
+
+  async function withTops() {
+    const t = await catalog();
+    t.tops.byId.set('mine', {
+      top: folder,
+      owner: { type: 'user', id: 'ana' },
+    });
+    t.tops.byId.set('groups', {
+      top: { space: 'p:c2', key: 'notes' },
+      owner: { type: 'group', id: 'ana' },
+    });
+    t.tops.byId.set('shared', { top, owner: null });
+    const link = (userId: string, itemId: string, slug = 'os') =>
+      t.commands.execute(
+        new LinkOwnTopItemCommand(userId, itemId, Slug.parse(slug), year),
+      );
+    const unlink = (userId: string, itemId: string) =>
+      t.commands.execute(new UnlinkOwnTopItemCommand(userId, itemId));
+    return { ...t, link, unlink };
+  }
+
+  it('link to a course by their owner, by space and key, moving when linked again', async () => {
+    const { create, link, links } = await withTops();
+    await create('os-old');
+    const os = await create('os');
+
+    await link('ana', 'mine', 'os-old');
+    await link('ana', 'mine');
+
+    expect([...links.byTop.values()]).toEqual([
+      { top: folder, courseId: os.id, year },
+    ]);
+  });
+
+  it("are no one else's to link: another user's, a group's or a shared space's are none", async () => {
+    const { create, link, unlink, links } = await withTops();
+    await create('os');
+
+    for (const [userId, itemId] of [
+      ['bob', 'mine'],
+      ['ana', 'groups'],
+      ['ana', 'shared'],
+      ['ana', 'nothing'],
+    ]) {
+      await expect(link(userId, itemId)).rejects.toBeInstanceOf(
+        NotOwnTopItemError,
+      );
+      await expect(unlink(userId, itemId)).rejects.toBeInstanceOf(
+        NotOwnTopItemError,
+      );
+    }
+    expect(links.byTop.size).toBe(0);
+  });
+
+  it('refuse an unknown course', async () => {
+    const { link } = await withTops();
+    await expect(link('ana', 'mine', 'nope')).rejects.toBeInstanceOf(
+      UnknownCourseError,
+    );
+  });
+
+  it('unlink by their owner, saying whether it was linked', async () => {
+    const { create, link, unlink, links } = await withTops();
+    await create('os');
+    await link('ana', 'mine');
+
+    expect(await unlink('ana', 'mine')).toEqual({ changed: true });
+    expect(await unlink('ana', 'mine')).toEqual({ changed: false });
+    expect(links.byTop.size).toBe(0);
   });
 });
