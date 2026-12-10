@@ -14,6 +14,7 @@ const course = (
   name,
   sources: [],
   sourceCourses: vias.map((via, i) => ({
+    id: `${slug}-${i}`,
     space: 'canvas',
     key: `${slug}:${i}`,
     title: name,
