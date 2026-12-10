@@ -1,7 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
-import { toJson } from '@bufbuild/protobuf';
-import { ManifestSchema } from '@app/connector-kit';
 import { describe as describeConnector } from '@app/plugin-sdk';
 import { EventBus } from '@nestjs/cqrs';
 import { http, HttpResponse } from 'msw';
@@ -13,7 +11,6 @@ import {
   refusal,
   TOKEN,
 } from '@app/plugins/canvas/canvas.fakes.js';
-import type { Prisma } from '../src/generated/prisma/client.js';
 import { SecretsVault } from '../src/connections/domain/secrets-vault.js';
 import { BuiltinRunners } from '../src/runs/application/ports.js';
 import type { Mail } from '../src/identity/domain/mailer.js';
@@ -55,19 +52,6 @@ describe('canvas', { timeout: 40_000 }, () => {
     vi.stubEnv('CONNECTION_SECRETS', `1:${randomBytes(32).toString('base64')}`);
     app = await bootApp({ mails, imports: [CanvasModule] });
     await signUp('canvas-ana@uni.test');
-    await db().connector.upsert({
-      where: { id: 'canvas' },
-      create: {
-        id: 'canvas',
-        transport: 'builtin',
-        trust: 'trusted',
-        manifest: toJson(
-          ManifestSchema,
-          describeConnector(app.get(CanvasConnector)),
-        ) as Prisma.InputJsonValue,
-      },
-      update: {},
-    });
   });
 
   beforeEach(() => {
@@ -84,10 +68,8 @@ describe('canvas', { timeout: 40_000 }, () => {
   });
 
   // A connection of the person's own, of a new account of Canvas each time,
-  // written as the hub writes one the connector's Configure settled (the
-  // hub's Configure finds only the hub's own @BuiltinConnector: an sdk
-  // connector is run, and configured by its own spec): its secrets sealed
-  // by the real vault.
+  // written as the hub writes one the connector's Configure settled (its
+  // steps are its own spec's): its secrets sealed by the real vault.
   async function connect(token = TOKEN) {
     const user = await userId('canvas-ana@uni.test');
     const id = randomUUID();
@@ -153,13 +135,16 @@ describe('canvas', { timeout: 40_000 }, () => {
     );
   }
 
-  it('finds the connector by its decorator, its manifest checked as the hub reads it', () => {
+  it('finds the connector by its decorator, for runs and as a connector connections name', async () => {
     const found = app.get(BuiltinRunners, { strict: false }).find('canvas');
     expect(found).toBeInstanceOf(CanvasConnector);
     expect(describeConnector(found!)).toMatchObject({
       connector: 'canvas',
       topType: 'course',
     });
+    const kept = await db().connector.findUnique({ where: { id: 'canvas' } });
+    expect(kept).toMatchObject({ transport: 'builtin', trust: 'trusted' });
+    expect(kept?.manifest).toMatchObject({ connector: 'canvas' });
   });
 
   it('reads the course as a tree into the catalog, with the bytes of its files', async () => {

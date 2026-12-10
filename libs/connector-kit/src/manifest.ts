@@ -13,7 +13,7 @@ const id = z
   .string()
   .regex(/^[a-z][a-z0-9_-]*$/, 'lowercase letters, digits, - and _');
 
-const field = z
+export const fieldSchema = z
   .strictObject({
     key: z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/),
     label: z.string().min(1),
@@ -66,7 +66,7 @@ const kind = z.strictObject({
   id,
   title: z.string().min(1),
   description: z.string().optional(),
-  fields: z.array(field).superRefine(unique('field')).optional(),
+  fields: z.array(fieldSchema).superRefine(unique('field')).optional(),
   multiple: z.boolean().optional(),
   owners: z.array(z.enum(['OWNER_KIND_USER', 'OWNER_KIND_GROUP'])).optional(),
   stepped: z.boolean().optional(),

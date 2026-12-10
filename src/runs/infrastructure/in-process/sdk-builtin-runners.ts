@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DiscoveryService } from '@nestjs/core';
-import { describe, type ConnectsSource } from '@app/plugin-sdk';
-import { discover } from '@app/plugin-sdk/host.js';
+import type { ConnectsSource } from '@app/plugin-sdk';
+import { connectorsByName } from '@app/plugin-sdk/host.js';
 import { BuiltinRunners } from '../../application/ports.js';
 
 // The built-in connectors: the providers the sdk's @Connector marked, by
@@ -15,23 +15,7 @@ export class SdkBuiltinRunners extends BuiltinRunners {
   }
 
   private byName() {
-    if (this.found) return this.found;
-    const found = new Map<string, ConnectsSource>();
-    for (const { wrapper } of discover(this.discovery).connectors) {
-      // a transient provider's instance is a placeholder whose
-      // constructor never ran, a request-scoped one has one per request
-      if (
-        !wrapper.isDependencyTreeStatic() ||
-        wrapper.isTransient ||
-        !wrapper.instance
-      )
-        throw new Error(`connector ${wrapper.name} must be a singleton`);
-      const { connector } = describe(wrapper.instance);
-      if (found.has(connector))
-        throw new Error(`two built-in connectors are named "${connector}"`);
-      found.set(connector, wrapper.instance);
-    }
-    return (this.found = found);
+    return (this.found ??= connectorsByName(this.discovery));
   }
 
   names() {

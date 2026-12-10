@@ -35,6 +35,8 @@ Declined:
 - `ConditionalModule.registerWhen` for `APP_ROLE`, to leave the workers out of an api process: it reads the environment once per process, so one e2e spec couldn't boot an api and a worker side by side. The libraries' own switches read the role per app instead (`BullRegistrar.register()`, the scheduler's options, the outbox's `relay.enabled`), and `ConnectorsWorker` and `SearchIndexWorker` check it before closing a worker that an api process never registered
 - Trusted Types and styles without `'unsafe-inline'` in the web app's CSP: Mantine writes its theme's `<style>` through `innerHTML` and a component's variables into its `style` attribute; scripts, images, fonts and connections stay `'self'`, so an injected style can't call out
 - racing an unpacker's `next()` against the walk's signal: an unpacker passes the signal to every wait (the sdk says so), and a race would only leave one that stalls anyway behind, still holding what it opened: `return()` waits for the `next()` before it
+- a role or flag of its own for the commands run in the app's pod (`connector-key`, `connections-seed`): `commandContext()` in `main.ts` blanks `METRICS_PORT` and `GRPC_URL` before the context is made, the settings every module reads (each namespace's `registerAs` reads the environment when its module is made)
+- a connector's refusal with its form again (`{ form, error }`) answered as a form with an error: it's the refusal, and the person still has the step they were on
 
 Put off:
 
