@@ -117,7 +117,7 @@ export function withinOf(folders: readonly OwnFolder[], id: string) {
   return within;
 }
 
-// files and folders in a folder, at any depth
+// the files in a folder, at any depth
 export function countIn({ folders, files }: MyFiles, id: string) {
   const within = withinOf(folders, id);
   return files.filter(({ parentId }) => within.has(parentId)).length;

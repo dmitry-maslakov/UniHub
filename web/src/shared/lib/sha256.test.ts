@@ -18,3 +18,22 @@ describe('sha256Hex', () => {
     expect(read).toEqual([4 * 1024 * 1024, 8 * 1024 * 1024, bytes.length]);
   });
 });
+
+describe('sha256Hex stopped', () => {
+  it('stops between chunks once its signal is aborted', async () => {
+    const controller = new AbortController();
+    const bytes = new Uint8Array(9 * 1024 * 1024);
+    const read: number[] = [];
+    await expect(
+      sha256Hex(
+        new Blob([bytes]),
+        (n) => {
+          read.push(n);
+          controller.abort();
+        },
+        controller.signal,
+      ),
+    ).rejects.toThrow();
+    expect(read).toEqual([4 * 1024 * 1024]);
+  });
+});

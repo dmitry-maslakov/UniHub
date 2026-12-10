@@ -5,6 +5,8 @@ export default {
   title: 'Moji fajlovi',
   description:
     'Fajlovi koje sam otpremaš, u svojim folderima. Čitaš ih samo ti, i tvoje AI aplikacije preko tebe. Prikaži folder u predmetu da ti stoji uz taj predmet.',
+  capped:
+    'Nisu prikazani svi tvoji fajlovi: jedan predmet ih ima više od 2.000.',
   loading: 'Učitavanje tvojih fajlova',
   aria: {
     top: 'Tvoji folderi',
@@ -115,6 +117,12 @@ export default {
     action: 'Obriši',
     done: 'Obrisano.',
   },
+  leave: {
+    title: 'Napustiti stranicu dok se fajlovi otpremaju?',
+    body: 'Otpremanja koja još traju se otkazuju. Završeni fajlovi ostaju.',
+    stay: 'Ostani',
+    go: 'Napusti i otkaži',
+  },
   course: {
     title: 'Moji fajlovi u ovom predmetu',
     description:
@@ -141,6 +149,8 @@ export default {
     intoItself: 'Folder ne može u sebe ni u folder koji je u njemu.',
     notAFolder: 'Fajlove može da drži samo folder.',
     notReadable: 'Ne čitaš taj predmet.',
+    unreadable:
+      'Fajl ne može da se pročita. Možda je premešten ili promenjen; izaberi ga ponovo.',
     offline: 'Izgleda da nisi na mreži. Proveri vezu, pa pokušaj ponovo.',
     other: 'Nešto nije u redu. Pokušaj ponovo.',
   },

@@ -15,6 +15,7 @@ export type UploadErrorKey =
   | 'error.intoItself'
   | 'error.notAFolder'
   | 'error.notReadable'
+  | 'error.unreadable'
   | 'error.offline'
   | 'error.other';
 

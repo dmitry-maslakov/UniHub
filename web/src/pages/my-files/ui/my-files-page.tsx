@@ -1,4 +1,4 @@
-import { Group, Stack } from '@mantine/core';
+import { Group, Stack, Text } from '@mantine/core';
 import { getRouteApi } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import {
@@ -9,7 +9,12 @@ import {
   type MyFiles,
 } from '@/entities/upload';
 import { NewFolderButton } from '@/features/manage-uploads';
-import { UploadList, UploadZone, useUploads } from '@/features/upload-files';
+import {
+  UploadList,
+  UploadsGuard,
+  UploadZone,
+  useUploads,
+} from '@/features/upload-files';
 import {
   AnchorLink,
   EmptyState,
@@ -31,7 +36,7 @@ const route = getRouteApi('/_app/files');
 export function MyFilesPage() {
   const { t } = useTranslation('uploads');
   const { folder: folderId } = route.useSearch();
-  const { query, courses } = useMyFiles();
+  const { query, courses, capped } = useMyFiles();
   const uploads = useUploads();
 
   const body = (tree: MyFiles) => {
@@ -59,6 +64,11 @@ export function MyFilesPage() {
           {here?.title ?? t('title')}
         </PageTitle>
         <Stack gap="xl">
+          {capped && (
+            <Text component="output" display="block" size="sm" c="dimmed">
+              {t('capped')}
+            </Text>
+          )}
           <Group gap="sm">
             <NewFolderButton parent={here} />
           </Group>
@@ -95,16 +105,19 @@ export function MyFilesPage() {
   };
 
   return (
-    <QueryState
-      query={query}
-      loading={
-        <>
-          <PageTitle description={t('description')}>{t('title')}</PageTitle>
-          <ListSkeleton rows={4} label={t('loading')} />
-        </>
-      }
-    >
-      {body}
-    </QueryState>
+    <>
+      <UploadsGuard going={uploads.going} />
+      <QueryState
+        query={query}
+        loading={
+          <>
+            <PageTitle description={t('description')}>{t('title')}</PageTitle>
+            <ListSkeleton rows={4} label={t('loading')} />
+          </>
+        }
+      >
+        {body}
+      </QueryState>
+    </>
   );
 }

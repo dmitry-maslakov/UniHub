@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { renderApp } from './render';
 import { server, signedIn } from './server';
@@ -516,6 +516,115 @@ describe('My files', () => {
   });
 });
 
+describe('uploads that go wrong before a byte goes', () => {
+  it('fails a file past the quota left at once, and never hashes or sends it', async () => {
+    setUp();
+    const begun = tus();
+    server.use(
+      http.get(api('/me/uploads/usage'), () =>
+        HttpResponse.json({
+          bytes: 8,
+          items: 1,
+          maxBytes: 10,
+          maxItems: 20_000,
+        }),
+      ),
+    );
+    renderApp(`/files?folder=${SUB}`);
+
+    await screen.findByText(/8 B of 10 B/);
+    await userEvent.upload(dropzoneInput(), [
+      new File(['a'], 'fits.txt'),
+      new File(['abc'], 'big.txt'),
+    ]);
+
+    const list = await screen.findByRole('list', { name: 'Uploads' });
+    expect(
+      await within(list).findByText(
+        'There is no room left for it. Delete some of your files, then try again.',
+      ),
+    ).toBeVisible();
+    expect(await screen.findByText('1 file uploaded.')).toBeVisible();
+    expect(begun.map(({ meta }) => meta.name)).toEqual(['fits.txt']);
+  });
+
+  it("says a file that can't be read, and sends nothing of it", async () => {
+    setUp();
+    const begun = tus();
+    renderApp(`/files?folder=${SUB}`);
+
+    const gone = new File(['abc'], 'gone.txt');
+    gone.slice = () =>
+      ({
+        arrayBuffer: () =>
+          Promise.reject(new DOMException('gone', 'NotReadableError')),
+      }) as unknown as Blob;
+    await screen.findByText('They go into Labs.');
+    await userEvent.upload(dropzoneInput(), gone);
+
+    const list = await screen.findByRole('list', { name: 'Uploads' });
+    expect(
+      await within(list).findByText(
+        "The file couldn't be read. It may have been moved or changed; choose it again.",
+      ),
+    ).toBeVisible();
+    expect(begun).toEqual([]);
+  });
+
+  it('asks before leaving while files upload', async () => {
+    setUp();
+    tus();
+    server.use(
+      http.patch(api('/me/uploads/:id'), async () => {
+        await delay('infinite');
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { router } = renderApp(`/files?folder=${SUB}`);
+
+    await screen.findByText('They go into Labs.');
+    await userEvent.upload(dropzoneInput(), new File(['abc'], 'slow.txt'));
+    await screen.findByText(/Uploading/);
+
+    await userEvent.click(screen.getByRole('link', { name: 'My courses' }));
+    const ask = await screen.findByRole('dialog', {
+      name: 'Leave while files upload?',
+    });
+    await userEvent.click(within(ask).getByRole('button', { name: 'Stay' }));
+    expect(router.state.location.pathname).toBe('/files');
+
+    await userEvent.click(screen.getByRole('link', { name: 'My courses' }));
+    await userEvent.click(
+      within(
+        await screen.findByRole('dialog', {
+          name: 'Leave while files upload?',
+        }),
+      ).getByRole('button', { name: 'Leave and cancel' }),
+    );
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+  });
+
+  it('says when a course holds more of the files than are read', async () => {
+    setUp();
+    server.use(
+      http.get(api('/courses/t~notes/files'), () =>
+        HttpResponse.json(
+          Array.from({ length: 200 }, (_, i) =>
+            file(`p${i}`, `p${i}.pdf`, TOP),
+          ),
+        ),
+      ),
+    );
+    renderApp('/files');
+
+    expect(
+      await screen.findByText(
+        'Not all your files are shown: a course holds more than 2,000 of them.',
+      ),
+    ).toBeVisible();
+  });
+});
+
 describe('uploads elsewhere', () => {
   it("leaves the user's folders out of My courses", async () => {
     setUp();
@@ -606,6 +715,48 @@ describe('uploads elsewhere', () => {
       },
     ]);
     expect(begun.map(({ meta }) => meta.parent)).toEqual([SUB]);
+  });
+
+  it("takes the folder away again when it can't be shown in the course", async () => {
+    const writes = setUp();
+    const begun = tus();
+    server.use(
+      http.get(api('/courses'), () =>
+        HttpResponse.json([
+          notes,
+          { ...os, sources: ['canvas'], sourceCourses: [os.sourceCourses[0]] },
+        ]),
+      ),
+      http.put(api('/me/uploads/items/:id/course'), () =>
+        HttpResponse.json(
+          { statusCode: 404, code: 'NOT_READABLE', message: 'no' },
+          { status: 404 },
+        ),
+      ),
+    );
+    renderApp('/courses/os');
+
+    const input = (
+      await screen.findByRole('button', { name: 'Upload here' })
+    ).parentElement!.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await userEvent.upload(input, new File(['abc'], 'abc.txt'));
+
+    expect(
+      await screen.findByText("You don't read that course."),
+    ).toBeVisible();
+    expect(writes).toEqual([
+      {
+        method: 'POST',
+        path: '/api/me/uploads/folders',
+        body: { title: 'Operating systems' },
+      },
+      {
+        method: 'DELETE',
+        path: `/api/me/uploads/items/${SUB}`,
+        body: undefined,
+      },
+    ]);
+    expect(begun).toEqual([]);
   });
 
   it("offers a file of one's own to rename, move and delete, and no other", async () => {

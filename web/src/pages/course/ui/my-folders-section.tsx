@@ -9,7 +9,7 @@ import {
   writeErrorKey,
 } from '@/entities/upload';
 import { useUploadWrite } from '@/features/manage-uploads';
-import { UploadList, useUploads } from '@/features/upload-files';
+import { UploadList, UploadsGuard, useUploads } from '@/features/upload-files';
 import type { Schemas } from '@/shared/api';
 import {
   Row,
@@ -69,8 +69,13 @@ export function MyFoldersSection({ course }: { course: Course }) {
     mutationFn: async (files: File[]) => {
       let folder = folders[0]?.id;
       if (!folder) {
-        folder = await uploadsApi.createFolder(course.name);
-        await uploadsApi.showIn(folder, course.slug);
+        const made = await uploadsApi.createFolder(course.name);
+        // not shown in the course: no folder of it left behind either
+        await uploadsApi.showIn(made, course.slug).catch(async (error) => {
+          await uploadsApi.remove(made).catch(() => undefined);
+          throw error;
+        });
+        folder = made;
         await refreshUploads(queryClient);
       }
       uploads.add(files, folder);
@@ -80,6 +85,7 @@ export function MyFoldersSection({ course }: { course: Course }) {
   });
   return (
     <Section title={t('course.title')} description={t('course.description')}>
+      <UploadsGuard going={uploads.going} />
       <Stack gap="sm">
         {folders.length > 0 ? (
           <RowList label={t('course.aria')}>

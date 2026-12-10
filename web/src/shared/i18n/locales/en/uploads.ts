@@ -2,6 +2,8 @@ export default {
   title: 'My files',
   description:
     'Files you upload yourself, in folders of your own. Only you read them, and your AI apps through you. Show a folder in a course to keep it beside that course.',
+  capped:
+    'Not all your files are shown: a course holds more than 2,000 of them.',
   loading: 'Loading your files',
   aria: {
     top: 'Your folders',
@@ -112,6 +114,12 @@ export default {
     action: 'Delete',
     done: 'Deleted.',
   },
+  leave: {
+    title: 'Leave while files upload?',
+    body: 'Uploads still going are cancelled. Files that finished stay.',
+    stay: 'Stay',
+    go: 'Leave and cancel',
+  },
   course: {
     title: 'My files in this course',
     description:
@@ -138,6 +146,8 @@ export default {
     intoItself: "A folder can't go into itself or a folder in it.",
     notAFolder: 'Only a folder can hold files.',
     notReadable: "You don't read that course.",
+    unreadable:
+      "The file couldn't be read. It may have been moved or changed; choose it again.",
     offline: 'You seem to be offline. Check your connection, then try again.',
     other: 'Something went wrong. Try again.',
   },

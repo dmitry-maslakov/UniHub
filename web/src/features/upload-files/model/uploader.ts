@@ -1,6 +1,5 @@
 import Uppy from '@uppy/core';
 import Tus, { type TusBody } from '@uppy/tus';
-import { sha256Hex } from '@/shared/lib';
 import { refusalCode } from '../lib/refusal';
 
 // what an upload says of its file besides its name and type: its folder
@@ -22,30 +21,17 @@ export const metaFieldsOf = (parent: string | undefined) =>
 // tus' route of the user's uploads (README, Uploads)
 const ENDPOINT = '/api/me/uploads';
 
-// An Uppy of the user's uploads, over tus (README, Uploads): each file is
-// hashed first, a chunk at a time, its sha256 sent with its name, type and
+// An Uppy of the user's uploads, over tus (README, Uploads): a file comes
+// to it hashed (useUploads), its sha256 sent with its name, type and
 // folder, then sent in parts, each resumable, retried when the network
 // fails but not when the hub refused it for a reason (`code`), which
-// another try would only meet again.
+// another try would only meet again. A few at once: the hub takes a
+// user's writes one at a time, and at most so many unfinished.
 export function createUploader(): Uploader {
   const uppy: Uploader = new Uppy<UploadMeta, TusBody>({ autoProceed: true });
-  uppy.addPreProcessor(async (ids) => {
-    for (const id of ids) {
-      const file = uppy.getFile(id);
-      if (!file || file.meta.sha256) continue;
-      const sha256 = await sha256Hex(file.data as Blob, (read) =>
-        uppy.emit('preprocess-progress', uppy.getFile(id), {
-          mode: 'determinate',
-          message: '',
-          value: file.size ? read / file.size : 1,
-        }),
-      );
-      uppy.setFileMeta(id, { sha256 });
-      uppy.emit('preprocess-complete', uppy.getFile(id));
-    }
-  });
   uppy.use(Tus, {
     endpoint: `${window.location.origin}${ENDPOINT}`,
+    limit: 3,
     // a proxy in the way may take no more in one request
     chunkSize: 50 * 1024 * 1024,
     retryDelays: [0, 1000, 3000, 5000, 10000],

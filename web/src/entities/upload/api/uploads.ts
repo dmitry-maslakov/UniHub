@@ -38,13 +38,15 @@ export const uploadsApi = {
 };
 
 // what a write to the uploads may change: the courses (a top folder is
-// one, or in one), their items and files, a file's page, and the usage
+// one, or in one), their items and files, a file's page, searches that
+// found it, and the usage
 const CHANGED = [
   '/api/courses',
   '/api/courses/{slug}',
   '/api/courses/{slug}/items',
   '/api/courses/{slug}/files',
   '/api/files/{id}',
+  '/api/search',
   '/api/me/uploads/usage',
 ];
 

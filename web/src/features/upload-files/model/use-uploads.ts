@@ -1,12 +1,20 @@
 import { notifications } from '@mantine/notifications';
-import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   refreshUploads,
   uploadErrorKey,
+  usageQuery,
   type UploadErrorKey,
 } from '@/entities/upload';
+import { hashFile } from '../lib/hash-file';
 import { refusalCode } from '../lib/refusal';
 import { createUploader, metaFieldsOf } from './uploader';
 
@@ -22,19 +30,93 @@ export interface Upload {
   error?: UploadErrorKey;
 }
 
+// a file not yet handed to Uppy: waiting for its hash, hashed, or refused
+// before any byte went
+interface Pending {
+  id: string;
+  file: File;
+  parent?: string;
+  read: number;
+  error?: UploadErrorKey;
+  controller: AbortController;
+}
+
 // The user's uploads from this page: files added into a folder (none for
-// the default one, My files), hashed and sent; the ones going or failed,
+// the default one, My files), each checked against the quota left (one
+// that doesn't fit fails at once), hashed one after another off the page's
+// thread, and sent as soon as its hash is ready; the ones going or failed,
 // to retry or cancel. A file that finished refreshes what lists it, and a
-// note says how many did. Leaving the page cancels what's still going.
+// note says how many did. `going` while any is hashed or sent; leaving the
+// page cancels them (UploadsGuard asks first).
 export function useUploads() {
   const { t } = useTranslation('uploads');
   const queryClient = useQueryClient();
+  const usage = useQuery(usageQuery());
   const [uppy] = useState(createUploader);
   const [errors, setErrors] = useState<Record<string, UploadErrorKey>>({});
+  const [pending, setPending] = useState<Pending[]>([]);
+  const hashing = useRef<string | null>(null);
+  // the files not yet with Uppy, for its events; how many finished since
+  // the last note
+  const live = useRef<Pending[]>([]);
+  const finished = useRef(0);
   const state = useSyncExternalStore(
     useCallback((listener) => uppy.store.subscribe(listener), [uppy]),
     () => uppy.getState(),
   );
+
+  const change = useCallback(
+    (id: string, to: Partial<Pending> | null) =>
+      setPending((all) =>
+        to === null
+          ? all.filter((p) => p.id !== id)
+          : all.map((p) => (p.id === id ? { ...p, ...to } : p)),
+      ),
+    [],
+  );
+
+  useEffect(() => {
+    live.current = pending;
+  }, [pending]);
+
+  // the next file to hash, once none is: one at a time
+  useEffect(() => {
+    if (hashing.current) return;
+    const next = pending.find(({ error }) => !error);
+    if (!next) return;
+    hashing.current = next.id;
+    const { id, file, parent, controller } = next;
+    hashFile(file, (read) => change(id, { read }), controller.signal)
+      .then((sha256) => {
+        change(id, null);
+        try {
+          const added = uppy.addFile({
+            name: file.name,
+            type: file.type,
+            data: file,
+            meta: {
+              ...(parent && { parent }),
+              sha256,
+              relativePath: `${parent ?? ''}/${file.name}`,
+            },
+          });
+          uppy.setFileState(added, {
+            tus: { allowedMetaFields: metaFieldsOf(parent) },
+          });
+        } catch {
+          // the same file into the same folder, still going: once is enough
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          change(id, { error: 'error.unreadable' });
+      })
+      .finally(() => {
+        hashing.current = null;
+        // the next one, now this one is out of the way
+        setPending((all) => [...all]);
+      });
+  }, [pending, uppy, change]);
 
   useEffect(() => {
     const failed: Parameters<typeof uppy.on<'upload-error'>>[1] = (
@@ -55,9 +137,17 @@ export function useUploads() {
       if (!done.length) return;
       for (const file of done) uppy.removeFile(file.id);
       void refreshUploads(queryClient);
+      // one note once all that was added is in, not one per file
+      finished.current += done.length;
+      const waiting = live.current.some(({ error }) => !error);
+      const sending = Object.values(uppy.getState().files).some(
+        ({ error }) => !error,
+      );
+      if (waiting || sending) return;
       notifications.show({
-        message: t('upload.done', { count: done.length }),
+        message: t('upload.done', { count: finished.current }),
       });
+      finished.current = 0;
     };
     uppy.on('upload-error', failed).on('complete', complete);
     return () => {
@@ -66,55 +156,72 @@ export function useUploads() {
   }, [uppy, queryClient, t]);
 
   // what's still going is cancelled with the page
-  useEffect(() => () => uppy.cancelAll(), [uppy]);
-
-  const add = useCallback(
-    (files: readonly File[], parent?: string) => {
-      for (const data of files)
-        try {
-          const id = uppy.addFile({
-            name: data.name,
-            type: data.type,
-            data,
-            meta: {
-              ...(parent && { parent }),
-              relativePath: `${parent ?? ''}/${data.name}`,
-            },
-          });
-          uppy.setFileState(id, {
-            tus: { allowedMetaFields: metaFieldsOf(parent) },
-          });
-        } catch {
-          // the same file into the same folder, still going: once is enough
-        }
+  useEffect(
+    () => () => {
+      for (const { controller } of live.current) controller.abort();
+      uppy.cancelAll();
     },
     [uppy],
   );
 
-  const uploads: Upload[] = Object.values(state.files).map((file) => {
-    const error = file.error ? (errors[file.id] ?? 'error.other') : undefined;
-    const preprocess = file.progress.preprocess;
-    const hashing = !file.progress.uploadStarted && !error;
-    return {
-      id: file.id,
-      name: file.name ?? '',
+  const add = useCallback(
+    (files: readonly File[], parent?: string) => {
+      // the quota left, less what's on its way already
+      const sent = Object.values(uppy.getState().files).reduce(
+        (sum, { size }) => sum + (size ?? 0),
+        0,
+      );
+      let left = usage.data
+        ? usage.data.maxBytes - usage.data.bytes - sent
+        : Infinity;
+      setPending((all) => {
+        for (const { file, error } of all) if (!error) left -= file.size;
+        return [
+          ...all,
+          ...files.map((file): Pending => {
+            const fits = file.size <= left;
+            if (fits) left -= file.size;
+            return {
+              id: crypto.randomUUID(),
+              file,
+              parent,
+              read: 0,
+              controller: new AbortController(),
+              ...(!fits && { error: 'error.quota' as const }),
+            };
+          }),
+        ];
+      });
+    },
+    [uppy, usage.data],
+  );
+
+  const uploads: Upload[] = [
+    ...pending.map(({ id, file, read, error }): Upload => ({
+      id,
+      name: file.name,
       size: file.size,
-      stage: error ? 'failed' : hashing ? 'hashing' : 'sending',
-      percent: hashing
-        ? Math.round(
-            100 *
-              (preprocess?.mode === 'determinate'
-                ? (preprocess.value ?? 0)
-                : 0),
-          )
-        : (file.progress.percentage ?? 0),
+      stage: error ? 'failed' : 'hashing',
+      percent: file.size ? Math.round((100 * read) / file.size) : 0,
       error,
-    };
-  });
+    })),
+    ...Object.values(state.files).map((file): Upload => {
+      const error = file.error ? (errors[file.id] ?? 'error.other') : undefined;
+      return {
+        id: file.id,
+        name: file.name ?? '',
+        size: file.size,
+        stage: error ? 'failed' : 'sending',
+        percent: file.progress.percentage ?? 0,
+        error,
+      };
+    }),
+  ];
 
   return {
     add,
     uploads,
+    going: uploads.some(({ stage }) => stage !== 'failed'),
     retry: (id: string) => {
       setErrors((all) => {
         const rest = { ...all };
@@ -123,6 +230,12 @@ export function useUploads() {
       });
       void uppy.retryUpload(id);
     },
-    cancel: (id: string) => uppy.removeFile(id),
+    cancel: (id: string) => {
+      const waiting = pending.find((p) => p.id === id);
+      if (waiting) {
+        waiting.controller.abort();
+        change(id, null);
+      } else uppy.removeFile(id);
+    },
   };
 }

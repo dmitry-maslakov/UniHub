@@ -8,7 +8,8 @@ import { ownFoldersOf } from '../lib/own';
 
 // The user's uploads, folders and files, read through the courses they're
 // in (README, Uploads): `query` for QueryState, its data the tree once the
-// courses and each one's items and files have answered
+// courses and each one's items and files have answered; `capped` when a
+// course held more than is read of it (2,000 of each)
 export function useMyFiles() {
   const courses = useQuery(coursesQuery());
   const holding = useMemo(
@@ -28,13 +29,15 @@ export function useMyFiles() {
   const data = ready
     ? myFilesOf(
         holding,
-        (slug) => items[at(slug)]?.data ?? [],
+        (slug) => items[at(slug)]?.data?.items ?? [],
         (slug) => files[at(slug)]?.data?.files ?? [],
       )
     : undefined;
   const failed = parts.find(({ isError }) => isError);
   return {
     courses: courses.data,
+    // a course past what's read of it: not all the user's files are there
+    capped: [...items, ...files].some(({ data }) => data?.capped),
     query: {
       isPending: !ready && !failed,
       isError: failed !== undefined,
