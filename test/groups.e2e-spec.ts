@@ -41,12 +41,12 @@ describe('groups', { timeout: 30_000 }, () => {
 
   beforeAll(async () => {
     app = await bootApp({ mails });
-    studentCookie = await signUp('ana@ftn.uns.ac.rs');
+    studentCookie = await signUp('ana@student.groups.test');
     student = as(studentCookie);
     adminCookie = await signUp('admin@groups.test');
     admin = as(adminCookie);
     await makeAdmin('admin@groups.test');
-    anaId = await userId('ana@ftn.uns.ac.rs');
+    anaId = await userId('ana@student.groups.test');
   });
 
   afterAll(() => app.close());
@@ -192,7 +192,7 @@ describe('groups', { timeout: 30_000 }, () => {
 
   it('raises the epoch when a user is banned or let back, through Better Auth', async () => {
     const id = await userId('bo@rule.test');
-    const ana = await userId('ana@ftn.uns.ac.rs');
+    const ana = await userId('ana@student.groups.test');
     const { id: group } = (
       await admin
         .post('/api/admin/groups', { slug: 'banned', name: 'Banned' })

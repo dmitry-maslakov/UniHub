@@ -91,7 +91,13 @@ describe('roles', () => {
       expect(await workers(worker!)).toEqual([1, 1, 1, 1]),
     );
     expect(scheduled(worker)).toEqual({
-      crons: ['lifecycle', 'outbox-retention', 'reconcile', 'reconcile-index'],
+      crons: [
+        'lifecycle',
+        'outbox-retention',
+        'reconcile',
+        'reconcile-index',
+        'uploads-expired',
+      ],
       intervals: ['runs-opened', 'runs-workers'],
       timeouts: [
         'reconcile-at-start',

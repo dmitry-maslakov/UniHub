@@ -22,7 +22,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/web/dist ./web/dist
-RUN mkdir -p data/blobs && chown -R node:node data
+RUN mkdir -p data/blobs data/uploads && chown -R node:node data
 # the ocr plugin runs it (README, OCR); a language is one more tesseract-ocr-*
 RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-srp tesseract-ocr-srp-latn && rm -rf /var/lib/apt/lists/*
 USER node
