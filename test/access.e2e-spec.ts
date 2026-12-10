@@ -400,12 +400,13 @@ describe('REST API', { timeout: 20_000 }, () => {
     await get(`/api/files/${ids.slides}`, stranger).expect(404);
   });
 
-  it('lets an admin read every course', async () => {
+  it("lets an admin read every course but what a user's own connection holds", async () => {
     const courses = await get('/api/courses', admin).expect(200);
-    expect(courses.body.map((c: { slug: string }) => c.slug)).toEqual(
-      expect.arrayContaining(['sys', 'net']),
-    );
+    const slugs = courses.body.map((c: { slug: string }) => c.slug);
+    expect(slugs).toContain('net');
+    expect(slugs).not.toContain('sys');
     await get(`/api/files/${ids.copy}`, admin).expect(200);
+    await get(`/api/files/${ids.slides}`, admin).expect(404);
   });
 
   it('lets admins grant and revoke a course', async () => {

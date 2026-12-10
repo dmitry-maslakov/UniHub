@@ -1809,7 +1809,7 @@
             "description": "no such connector or kind (code NO_SUCH_CONNECTOR, NO_SUCH_KIND)"
           },
           "409": {
-            "description": "the kind makes one connection per owner and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED)"
+            "description": "the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED)"
           },
           "422": {
             "description": "the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup"
@@ -1911,7 +1911,7 @@
             "description": "no connection of yours of that id"
           },
           "409": {
-            "description": "the kind makes one connection per owner and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED)"
+            "description": "the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED)"
           },
           "422": {
             "description": "the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup"
@@ -2208,7 +2208,7 @@
             "description": "no such group, connector or kind (code NO_SUCH_GROUP, NO_SUCH_CONNECTOR, NO_SUCH_KIND)"
           },
           "409": {
-            "description": "the kind makes one connection per owner and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED)"
+            "description": "the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED)"
           },
           "422": {
             "description": "the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup"
