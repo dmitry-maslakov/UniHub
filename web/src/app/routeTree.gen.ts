@@ -19,6 +19,7 @@ import { Route as AppConnectRouteImport } from './routes/_app/connect'
 import { Route as AppConnectionsRouteImport } from './routes/_app/connections'
 import { Route as AppConsentRouteImport } from './routes/_app/consent'
 import { Route as AppDeviceRouteImport } from './routes/_app/device'
+import { Route as AppFilesRouteImport } from './routes/_app/files'
 import { Route as AppSearchRouteImport } from './routes/_app/search'
 import { Route as AppSourcesRouteImport } from './routes/_app/sources'
 import { Route as AppSubscriptionsRouteImport } from './routes/_app/subscriptions'
@@ -87,6 +88,11 @@ const AppConsentRoute = AppConsentRouteImport.update({
 const AppDeviceRoute = AppDeviceRouteImport.update({
   id: '/device',
   path: '/device',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFilesRoute = AppFilesRouteImport.update({
+  id: '/files',
+  path: '/files',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSearchRoute = AppSearchRouteImport.update({
@@ -206,6 +212,7 @@ export interface FileRoutesByFullPath {
   '/connections': typeof AppConnectionsRoute
   '/consent': typeof AppConsentRoute
   '/device': typeof AppDeviceRoute
+  '/files': typeof AppFilesRoute
   '/search': typeof AppSearchRoute
   '/sources': typeof AppSourcesRoute
   '/subscriptions': typeof AppSubscriptionsRoute
@@ -236,6 +243,7 @@ export interface FileRoutesByTo {
   '/connections': typeof AppConnectionsRoute
   '/consent': typeof AppConsentRoute
   '/device': typeof AppDeviceRoute
+  '/files': typeof AppFilesRoute
   '/search': typeof AppSearchRoute
   '/sources': typeof AppSourcesRoute
   '/subscriptions': typeof AppSubscriptionsRoute
@@ -269,6 +277,7 @@ export interface FileRoutesById {
   '/_app/connections': typeof AppConnectionsRoute
   '/_app/consent': typeof AppConsentRoute
   '/_app/device': typeof AppDeviceRoute
+  '/_app/files': typeof AppFilesRoute
   '/_app/search': typeof AppSearchRoute
   '/_app/sources': typeof AppSourcesRoute
   '/_app/subscriptions': typeof AppSubscriptionsRoute
@@ -303,6 +312,7 @@ export interface FileRouteTypes {
     | '/connections'
     | '/consent'
     | '/device'
+    | '/files'
     | '/search'
     | '/sources'
     | '/subscriptions'
@@ -333,6 +343,7 @@ export interface FileRouteTypes {
     | '/connections'
     | '/consent'
     | '/device'
+    | '/files'
     | '/search'
     | '/sources'
     | '/subscriptions'
@@ -365,6 +376,7 @@ export interface FileRouteTypes {
     | '/_app/connections'
     | '/_app/consent'
     | '/_app/device'
+    | '/_app/files'
     | '/_app/search'
     | '/_app/sources'
     | '/_app/subscriptions'
@@ -465,6 +477,13 @@ declare module '@tanstack/react-router' {
       path: '/device'
       fullPath: '/device'
       preLoaderRoute: typeof AppDeviceRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/files': {
+      id: '/_app/files'
+      path: '/files'
+      fullPath: '/files'
+      preLoaderRoute: typeof AppFilesRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/search': {
@@ -648,6 +667,7 @@ interface AppRouteChildren {
   AppConnectionsRoute: typeof AppConnectionsRoute
   AppConsentRoute: typeof AppConsentRoute
   AppDeviceRoute: typeof AppDeviceRoute
+  AppFilesRoute: typeof AppFilesRoute
   AppSearchRoute: typeof AppSearchRoute
   AppSourcesRoute: typeof AppSourcesRoute
   AppSubscriptionsRoute: typeof AppSubscriptionsRoute
@@ -667,6 +687,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppConnectionsRoute: AppConnectionsRoute,
   AppConsentRoute: AppConsentRoute,
   AppDeviceRoute: AppDeviceRoute,
+  AppFilesRoute: AppFilesRoute,
   AppSearchRoute: AppSearchRoute,
   AppSourcesRoute: AppSourcesRoute,
   AppSubscriptionsRoute: AppSubscriptionsRoute,

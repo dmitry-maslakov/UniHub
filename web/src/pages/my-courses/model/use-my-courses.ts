@@ -2,6 +2,7 @@ import { useQueries, useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { usePrevious } from '@mantine/hooks';
 import { coursesQuery } from '@/entities/course';
+import { isUploadsOnly } from '@/entities/upload';
 import {
   firstRunOf,
   latestOf,
@@ -11,7 +12,11 @@ import {
 } from '@/entities/run';
 import { api } from '@/shared/api';
 
-// The user's courses, and the connection read for the first time, if one is
+const withoutUploads = <C extends Parameters<typeof isUploadsOnly>[0]>(
+  courses: C[],
+) => courses.filter((course) => !isUploadsOnly(course));
+
+// The user's courses (not their folders of uploads), and the connection read for the first time, if one is
 // (it has had one run, and it goes on): the courses asked for again every
 // 30 s while it is (`connectionsPending` until the connections and their runs
 // have answered), and once more as it ends, so what it found shows without a
@@ -26,6 +31,8 @@ export function useMyCourses() {
   const syncing = firstRunOf(connections.data, runsOf);
   const courses = useQuery({
     ...coursesQuery(),
+    // a folder of the user's uploads is no course: My files lists it
+    select: withoutUploads,
     refetchInterval: whileFirstRun(syncing),
   });
   const wasSyncing = usePrevious(syncing !== undefined);

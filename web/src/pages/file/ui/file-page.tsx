@@ -1,8 +1,11 @@
 import { Stack } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
-import { getRouteApi } from '@tanstack/react-router';
+import { getRouteApi, useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
+import { useCourse } from '@/entities/course';
 import { fileType, viewKind, viewUrl } from '@/entities/file';
+import { isOwnIn, isUploadsOnly } from '@/entities/upload';
+import { OwnFileActions } from '@/features/manage-uploads';
 import { api } from '@/shared/api';
 import {
   AnchorLink,
@@ -30,6 +33,11 @@ export function FilePage() {
   const file = api.useQuery('get', '/api/files/{id}', {
     params: { path: { id: fileId } },
   });
+  // a file of the user's own uploads is theirs to rename, move and delete
+  const { course: ofCourse } = useCourse(slug);
+  const navigate = useNavigate();
+  const own =
+    !member && ofCourse && file.data ? isOwnIn(ofCourse, file.data) : false;
 
   const archive =
     file.data !== undefined &&
@@ -79,7 +87,24 @@ export function FilePage() {
             </AnchorLink>
           )}
           <Stack gap="xxl">
-            <FileActions file={found} slug={slug} member={member} />
+            <Stack gap="sm">
+              <FileActions file={found} slug={slug} member={member} />
+              {own && ofCourse && (
+                <OwnFileActions
+                  target={{
+                    id: found.id,
+                    name: found.name,
+                    kind: 'file',
+                    parentId: found.parentId ?? found.sourceCourseId,
+                  }}
+                  onRemoved={() =>
+                    void (isUploadsOnly(ofCourse)
+                      ? navigate({ to: '/files', search: {} })
+                      : navigate({ to: '/courses/$slug', params: { slug } }))
+                  }
+                />
+              )}
+            </Stack>
             {archive && <MembersSection fileId={fileId} slug={slug} />}
             {found.hasContent &&
               viewKind(member ? null : found.mime, member ?? found.name) ===

@@ -2,6 +2,7 @@ import '@/shared/i18n';
 import '@fontsource-variable/onest';
 import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
+import '@mantine/dropzone/styles.css';
 import '../styles/global.css';
 import { MantineProvider } from '@mantine/core';
 import { ModalsProvider } from '@mantine/modals';

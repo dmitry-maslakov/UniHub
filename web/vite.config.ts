@@ -23,6 +23,12 @@ export default defineConfig({
     environment: 'jsdom',
     environmentOptions: { jsdom: { url: 'http://localhost:3000' } },
     setupFiles: ['./test/setup.ts'],
+    // tus' browser build, over XMLHttpRequest, as the app has it; its node
+    // build would take no browser File
+    alias: {
+      'tus-js-client': 'tus-js-client/lib.esm/browser/index.js',
+    },
+    server: { deps: { inline: ['@uppy/tus'] } },
     include: ['src/**/*.test.{ts,tsx}', 'test/**/*.test.{ts,tsx}'],
   },
 });

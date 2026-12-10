@@ -85,6 +85,7 @@ Put off:
 - a public portal's catalog is matched and paged in memory, the whole of it read per request (Intl's collator ignores case and diacritics, đ as d too, which postgres' `unaccent` would need an extension for and `lower` a locale for): a directory of hundreds of courses; a portal of many thousands would want it in the database
 - tus' locks in the API's memory (`MemoryLocker`) and unfinished uploads counted by their files' names, so two begun at once may both pass `UPLOADS_MAX_UNFINISHED`: one API process; a second would want a lock in Redis
 - a user's writes to their uploads wait for each other in turn (`RUN_USER_WAIT_SECONDS`, one run per connection) rather than in a queue: a run a crash left going holds them for up to `RUN_LEASE_SECONDS`, till the reaper fails it
+- the web app's My files reads the user's uploads through the courses they're in, each course's items and files whole and filtered to the user's own, so past 2,000 of either in one course it shows a note that not all are there: a listing of one's own uploads by folder, paged, from the uploads routes instead
 - a malformed JSON body's 400 quotes a few characters of it (V8's `JSON.parse` message, which Nest answers with): a token sent so shows a part of itself to its own sender, and isn't logged
 
 Done the standard way after all: global prefix, gRPC guard (#36).

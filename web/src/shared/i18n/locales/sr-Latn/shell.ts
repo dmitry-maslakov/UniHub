@@ -6,6 +6,7 @@ export default {
   nav: {
     aria: 'Glavna navigacija',
     myCourses: 'Moji predmeti',
+    myFiles: 'Moji fajlovi',
     search: 'Pretraga',
     connections: 'Veze',
     subscriptions: 'Pretplate',

@@ -1,3 +1,4 @@
+export { courseFilesQuery } from './api/course-files';
 export { contentUrl, opensInline, viewKind, viewUrl } from './lib/content-url';
 export { fileType, type FileType } from './lib/file-type';
 export { filesIn } from './lib/folder-files';
