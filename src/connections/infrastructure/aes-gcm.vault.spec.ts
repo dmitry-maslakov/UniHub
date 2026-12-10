@@ -61,7 +61,7 @@ describe('AesGcmVault', () => {
     const v = vault(`1:${ONE}`);
     const [version, iv, data, tag] = v.seal(SEALED, FOR).split('.');
     const flipped =
-      data.slice(0, -2) + (data.endsWith('A') ? 'B' : 'A') + data.slice(-1);
+      data.slice(0, -2) + (data.at(-2) === 'A' ? 'B' : 'A') + data.slice(-1);
     for (const bad of [
       [version, iv, flipped, tag].join('.'),
       [version, iv, data].join('.'),
