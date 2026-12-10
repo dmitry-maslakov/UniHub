@@ -9,9 +9,10 @@ import type { LinkScope } from '../../application/access.queries.js';
 // of a course granted by hand or under one, when it is a group's
 // connection's, or of a set one uses, that connection active and not
 // expired. A grant never reaches a user's own connection: what someone
-// connected is theirs alone. A top item's own link has no rootId of itself
-// (rootId is the nearest ancestor of the top type), so a grant matches it
-// by its item.
+// connected is theirs alone, and so an admin, who reads every other link,
+// reads no other user's own connection's, nor a set only such connections
+// use. A top item's own link has no rootId of itself (rootId is the nearest
+// ancestor of the top type), so a grant matches it by its item.
 
 // a group's connection that grants at `at`
 const grantingAt = (at: Date) =>
@@ -21,10 +22,34 @@ const grantingAt = (at: Date) =>
     OR: [{ expiresAt: null }, { expiresAt: { gt: at } }],
   }) satisfies Prisma.ConnectionWhereInput;
 
+// a user's own connection, of another user than the viewer
+const othersOwn = (viewer: string) =>
+  ({
+    ownerType: 'user',
+    ownerId: { not: viewer },
+  }) satisfies Prisma.ConnectionWhereInput;
+
 const NONE = { id: { in: [] } } satisfies Prisma.LinkWhereInput;
 
 export function linkVisible(scope: LinkScope): Prisma.LinkWhereInput {
-  if (scope.all) return {};
+  if (scope.all)
+    return {
+      NOT: {
+        OR: [
+          { connection: { is: othersOwn(scope.viewer) } },
+          {
+            set: {
+              is: {
+                connections: {
+                  some: {},
+                  every: { connection: othersOwn(scope.viewer) },
+                },
+              },
+            },
+          },
+        ],
+      },
+    };
   const { connectionIds, setIds, grantRoots, at } = scope;
   const branches: Prisma.LinkWhereInput[] = [];
   if (connectionIds.length)
@@ -59,9 +84,28 @@ const ALIAS = /^[a-z_][a-z0-9_]*$/;
 // The same, as a condition on the link aliased `alias` in a raw query
 export function linkVisibleSql(scope: LinkScope, alias = 'l'): Prisma.Sql {
   if (!ALIAS.test(alias)) throw new Error(`not an alias: ${alias}`);
-  if (scope.all) return Prisma.sql`TRUE`;
-  const { connectionIds, setIds, grantRoots, at } = scope;
   const link = Prisma.raw(alias);
+  if (scope.all) {
+    const c = Prisma.raw('admin_c');
+    const othersOwn = Prisma.sql`${c}."ownerType" = 'user'
+      AND ${c}."ownerId" <> ${scope.viewer}`;
+    return Prisma.sql`(
+      NOT EXISTS (
+        SELECT 1 FROM "Connection" ${c}
+        WHERE ${c}.id = ${link}."connectionId" AND ${othersOwn}
+      ) AND NOT (
+        EXISTS (
+          SELECT 1 FROM "ConnectionSet" admin_cs
+          WHERE admin_cs."setId" = ${link}."setId"
+        ) AND NOT EXISTS (
+          SELECT 1 FROM "ConnectionSet" admin_cs
+          JOIN "Connection" ${c} ON ${c}.id = admin_cs."connectionId"
+          WHERE admin_cs."setId" = ${link}."setId" AND NOT (${othersOwn})
+        )
+      )
+    )`;
+  }
+  const { connectionIds, setIds, grantRoots, at } = scope;
   const granting = (connection: Prisma.Sql) => Prisma.sql`
     ${connection}."ownerType" = 'group' AND ${connection}.status = 'active'
     AND (${connection}."expiresAt" IS NULL OR ${connection}."expiresAt" > ${at})`;

@@ -4,7 +4,8 @@ import type { CourseKey } from '../../connections/contracts.js';
 // How a user reads a top item (a source's course), by the link they read it
 // through (AccessScope.preference): a connection of their own, one of a
 // group they subscribed to, any other of their groups', or none of them (a
-// course granted them by hand; anything at all, for an admin)
+// course granted them by hand; for an admin, anything but other users' own
+// connections)
 export type Via = 'own' | 'subscribed' | 'group' | 'other';
 
 const VIAS: readonly Via[] = ['own', 'subscribed', 'group'];

@@ -18,7 +18,8 @@ import { ALL_GROUP, StandingQuery } from '../../identity/contracts.js';
 // their groups own, active and not expired, or of a set such a connection
 // uses; and, under the top items of the courses granted them by hand, a
 // link of a group's connection (catalog's read/access.ts). An admin reads
-// everything, a banned user nothing. A subscription to a group's connection
+// everything but other users' own connections (what someone connected is
+// theirs alone), a banned user nothing. A subscription to a group's connection
 // gives no access: it only says what a search covers by default, with the
 // user's own connections.
 
@@ -157,7 +158,7 @@ export class AccessScope {
           ),
         ].sort();
     const own = read.filter((c) => c.ownerType === 'user').map((c) => c.id);
-    // an admin reads every connection, so any they subscribed to
+    // an admin reads every group's connection, so any they subscribed to
     const followed = admin
       ? subscribed
       : subscribed.filter((id) => epochs.has(id));
@@ -194,9 +195,10 @@ export class AccessScope {
     );
   }
 
-  // the links the user reads
+  // the links the user reads; an admin's are every one but other users'
+  // own connections'
   links(): LinkScope {
-    if (this.admin) return { all: true };
+    if (this.admin) return { all: true, viewer: this.userId };
     return this.scope(this.connectionIds, this.setIds);
   }
 
@@ -213,7 +215,7 @@ export class AccessScope {
   // Which of the links the user reads an item's metadata comes from, first
   // to last (catalog's Reader): their own connections', those they
   // subscribed to, their groups' others, each with the sets it uses; then
-  // anything else (a grant's, or anyone's for an admin)
+  // anything else (a grant's, or for an admin any group's or set's)
   preference(): LinkTier[] {
     if (this.banned) return [];
     const own = new Set(this.own);
@@ -239,7 +241,9 @@ export class AccessScope {
   // grant, a connection rejected or expired, its own or one a grant reads
   // through, a set replaced) is a key of its own
   fingerprint(scope: LinkScope) {
-    if (scope.all) return 'all';
+    // whose own connections an admin doesn't read is the viewer's alone:
+    // a connection never changes its owner
+    if (scope.all) return `all:${scope.viewer}`;
     const hash = createHash('sha256');
     for (const id of scope.connectionIds)
       hash.update(`c:${id}:${this.stamps.get(id) ?? '?'}\n`);

@@ -1,16 +1,17 @@
 import { Query } from '@nestjs/cqrs';
 
 // Which links a reader reads (connectors-v3.md, §3), as access works it out
-// (its AccessScope): every one, an admin's; or the links of their
-// connections (their own and their groups', active and not expired), of the
-// sets those use, and, under the top items of the courses granted them by
-// hand (grantRoots, Item ids), the links of groups' connections and of the
-// sets those use, never another user's own. `at` is when it holds: a group's
-// connection that has expired by then grants nothing. Catalog reads every
-// list, count and search through it (read/access.ts), before anything is
-// ranked.
+// (its AccessScope): an admin's, every one but those of another user's own
+// connections (`viewer` the admin), whatever their status, and of the sets
+// only such connections use; or the links of their connections (their own
+// and their groups', active and not expired), of the sets those use, and,
+// under the top items of the courses granted them by hand (grantRoots, Item
+// ids), the links of groups' connections and of the sets those use, never
+// another user's own. `at` is when it holds: a group's connection that has
+// expired by then grants nothing. Catalog reads every list, count and
+// search through it (read/access.ts), before anything is ranked.
 export type LinkScope =
-  | { readonly all: true }
+  | { readonly all: true; readonly viewer: string }
   | {
       readonly all: false;
       readonly connectionIds: readonly string[];
