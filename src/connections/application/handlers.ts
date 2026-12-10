@@ -11,12 +11,13 @@ import {
   ConnectorRepository,
   type ConnectorEntry,
 } from '../domain/connector.js';
-import { ConnectionRepository } from '../domain/connection.js';
+import { ConnectionRepository, type Connection } from '../domain/connection.js';
 import { ConnectorTransport } from './ports.js';
 import { ConnectorKeys } from './keys.js';
 import { Connections } from './connections.js';
 import { Connectors } from './connectors.js';
 import { HiddenCourses } from './hidden-courses.js';
+import { OwnConnections } from './own-connections.js';
 import {
   AccessibleConnectionsQuery,
   AnnounceManifestCommand,
@@ -25,6 +26,8 @@ import {
   ConnectorOfKeyQuery,
   ConnectorQuery,
   ConnectorsQuery,
+  EnsureOwnConnectionCommand,
+  OwnConnectionQuery,
   PushRunCommand,
   HiddenCoursesOfQuery,
   HideCoursesCommand,
@@ -221,5 +224,29 @@ export class UserDeletedHandler implements IEventHandler<UserDeletedEvent> {
   async handle({ userId }: UserDeletedEvent) {
     await this.connections.removeAllOf(userId);
     await this.hidden.removeAllOf(userId);
+  }
+}
+
+const ownConnection = ({ snapshot: s }: Connection) => ({
+  id: s.id,
+  space: s.space,
+});
+
+@QueryHandler(OwnConnectionQuery)
+export class OwnConnectionHandler implements IQueryHandler<OwnConnectionQuery> {
+  constructor(private readonly own: OwnConnections) {}
+
+  async execute({ userId, connectorId }: OwnConnectionQuery) {
+    const found = await this.own.of(userId, connectorId);
+    return found && ownConnection(found);
+  }
+}
+
+@CommandHandler(EnsureOwnConnectionCommand)
+export class EnsureOwnConnectionHandler implements ICommandHandler<EnsureOwnConnectionCommand> {
+  constructor(private readonly own: OwnConnections) {}
+
+  async execute({ userId, connectorId }: EnsureOwnConnectionCommand) {
+    return ownConnection(await this.own.ensure(userId, connectorId));
   }
 }

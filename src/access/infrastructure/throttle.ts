@@ -41,6 +41,10 @@ const LIMITS = {
   zips: 30,
   // a post's text, per user: HTML is read in a worker thread each
   text: 60,
+  // an upload begun, a folder made, renamed, moved or removed, per user:
+  // each is a run of their uploads connection (the parts of an upload
+  // count under `api`)
+  uploads: 120,
 };
 type Limit = keyof typeof LIMITS;
 

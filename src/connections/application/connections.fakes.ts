@@ -21,6 +21,7 @@ import {
   type ConnectorTraits,
 } from '../domain/connector.js';
 import {
+  ConnectionExistsError,
   ConnectorExistsError,
   UnreadableSecretsError,
 } from '../domain/errors.js';
@@ -40,6 +41,7 @@ import { Configure } from './configure.js';
 import { Connections } from './connections.js';
 import { Connectors } from './connectors.js';
 import { ConnectorKeys } from './keys.js';
+import { OwnConnections } from './own-connections.js';
 import {
   AdminsPort,
   BuiltinConnectors,
@@ -170,7 +172,20 @@ export class InMemoryConnections extends ConnectionRepository {
     return null;
   }
 
+  // as the database's unique (connector, owner, identity) keeps them
   async save(connection: Connection, sealed: string | null) {
+    const s = connection.snapshot;
+    if (
+      s.identity !== null &&
+      [...this.rows.values()].some(
+        ({ state: o }) =>
+          o.id !== s.id &&
+          o.connectorId === s.connectorId &&
+          o.identity === s.identity &&
+          sameOwner(o.owner, s.owner),
+      )
+    )
+      throw new ConnectionExistsError(s.connectorId);
     this.rows.set(connection.id, { state: { ...connection.snapshot }, sealed });
   }
 
@@ -496,6 +511,7 @@ export function setup(
     configure,
     directory,
     seed: new Seed(directory, registry, configure),
+    own: new OwnConnections(connections, registry, configure),
     subscribing: new Subscriptions(connections, subscriptions, groups),
     keys: new ConnectorKeys(registry, keys),
   };

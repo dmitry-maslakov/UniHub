@@ -15,7 +15,9 @@ function setup() {
   const schedules = new FakeSchedules();
   const ports = new FakeConnections(
     [
-      runner('wiki', 'builtin', RunInitiator.CONNECTOR),
+      runner('wiki', 'builtin', RunInitiator.HUB),
+      // a built-in one whose users write (uploads)
+      runner('drop', 'builtin', RunInitiator.CONNECTOR),
       runner('acs', 'grpc', RunInitiator.HUB),
       runner('own', 'grpc', RunInitiator.CONNECTOR),
     ],

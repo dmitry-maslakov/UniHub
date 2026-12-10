@@ -9,6 +9,7 @@ describe('runs settings', () => {
       concurrency: 4,
       timeoutMs: 60 * 60_000,
       longPollMs: 50_000,
+      userWaitMs: 30_000,
     });
   });
 

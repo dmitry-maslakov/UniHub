@@ -634,6 +634,88 @@
       }
     },
     {
+      "files": ["src/uploads/infrastructure/**", "src/uploads/application/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/catalog/**",
+                  "!**/catalog/contracts.js",
+                  "**/ingest/**",
+                  "!**/ingest/contracts.js",
+                  "**/storage/**",
+                  "!**/storage/contracts.js",
+                  "**/processing/**",
+                  "!**/processing/contracts.js",
+                  "**/plugins/**",
+                  "!**/plugins/contracts.js",
+                  "**/identity/**",
+                  "!**/identity/contracts.js",
+                  "**/access/**",
+                  "!**/access/contracts.js",
+                  "**/connections/**",
+                  "!**/connections/contracts.js",
+                  "**/runs/**",
+                  "!**/runs/contracts.js",
+                  "**/web/**",
+                  "!**/web/contracts.js"
+                ],
+                "message": "other modules are used through their contracts.ts"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/uploads/application/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/catalog/**",
+                  "!**/catalog/contracts.js",
+                  "**/ingest/**",
+                  "!**/ingest/contracts.js",
+                  "**/storage/**",
+                  "!**/storage/contracts.js",
+                  "**/processing/**",
+                  "!**/processing/contracts.js",
+                  "**/plugins/**",
+                  "!**/plugins/contracts.js",
+                  "**/identity/**",
+                  "!**/identity/contracts.js",
+                  "**/access/**",
+                  "!**/access/contracts.js",
+                  "**/connections/**",
+                  "!**/connections/contracts.js",
+                  "**/runs/**",
+                  "!**/runs/contracts.js",
+                  "**/web/**",
+                  "!**/web/contracts.js"
+                ],
+                "message": "other modules are used through their contracts.ts"
+              },
+              {
+                "group": [
+                  "**/infrastructure/**",
+                  "**/generated/**",
+                  "**/platform/**"
+                ],
+                "message": "application code talks to infrastructure through domain ports"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["src/*/domain/**"],
       "rules": {
         "no-restricted-imports": [

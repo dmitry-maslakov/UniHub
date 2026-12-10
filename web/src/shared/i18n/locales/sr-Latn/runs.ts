@@ -37,6 +37,7 @@ export default {
       manual: 'Pokrenuo si ga ti',
       connector: 'Pokrenuo ga je konektor',
       configure: 'Posle povezivanja',
+      user: 'Tvoja izmena',
     },
   },
 } satisfies Messages<typeof en>;

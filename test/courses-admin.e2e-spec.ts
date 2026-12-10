@@ -109,6 +109,7 @@ describe('course admin routes', { timeout: 20_000 }, () => {
       sources: [SPACE],
       sourceCourses: [
         {
+          id: expect.any(String),
           space: SPACE,
           key: 'site/1388',
           title: 'OS 2026/27',

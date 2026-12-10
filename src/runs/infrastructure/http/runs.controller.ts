@@ -44,7 +44,9 @@ const adminQuery = z.object({
 export class RunResponse implements RunView {
   @ApiProperty() id!: string;
   @ApiProperty() connectionId!: string;
-  @ApiProperty({ enum: ['schedule', 'manual', 'connector', 'configure'] })
+  @ApiProperty({
+    enum: ['schedule', 'manual', 'connector', 'configure', 'user'],
+  })
   trigger!: RunTrigger;
   @ApiProperty({ enum: STATUSES }) status!: RunStatus;
   @ApiProperty({ description: 'how many times it was taken' })

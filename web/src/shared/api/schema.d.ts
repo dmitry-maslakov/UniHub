@@ -676,6 +676,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/uploads/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["UploadsController_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/uploads/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UploadsController_createFolder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/uploads/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["UploadsController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["UploadsController_update"];
+        trace?: never;
+    };
+    "/api/me/uploads/items/{id}/course": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["UploadsController_show"];
+        post?: never;
+        delete: operations["UploadsController_stop"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -716,6 +780,8 @@ export interface components {
             source: "manual" | "rule";
         };
         SourceCourseResponse: {
+            /** @description its top item's id: what /api/me/uploads names one of your own folders by */
+            id: string;
             /**
              * @description the space of its connector the hub keys it in
              * @example canvas
@@ -776,6 +842,8 @@ export interface components {
         };
         ItemResponse: {
             id: string;
+            /** @description the source course (top item) it is under: a sourceCourses[].id of its course */
+            sourceCourseId: string;
             /** @description the item it is under, null right under its course */
             parentId: string | null;
             /**
@@ -805,6 +873,8 @@ export interface components {
         };
         FileResponse: {
             id: string;
+            /** @description the source course (top item) it is under: a sourceCourses[].id of its course */
+            sourceCourseId: string;
             /** @description the item it is under (a post, a folder), null right under its course */
             parentId: string | null;
             /**
@@ -841,6 +911,8 @@ export interface components {
         };
         FileDetailsResponse: {
             id: string;
+            /** @description the source course (top item) it is under: a sourceCourses[].id of its course */
+            sourceCourseId: string;
             /** @description the item it is under (a post, a folder), null right under its course */
             parentId: string | null;
             /**
@@ -1173,7 +1245,7 @@ export interface components {
             id: string;
             connectionId: string;
             /** @enum {string} */
-            trigger: "schedule" | "manual" | "connector" | "configure";
+            trigger: "schedule" | "manual" | "connector" | "configure" | "user";
             /** @enum {string} */
             status: "queued" | "running" | "succeeded" | "partial" | "failed" | "cancelled";
             /** @description how many times it was taken */
@@ -1206,6 +1278,20 @@ export interface components {
              * @description the next run starts no sooner
              */
             retryAfter: string | null;
+        };
+        UploadsUsageResponse: {
+            /** @description bytes your files keep */
+            bytes: number;
+            /** @description your folders and files */
+            items: number;
+            /** @description the most bytes you may keep */
+            maxBytes: number;
+            /** @description the most folders and files you may have */
+            maxItems: number;
+        };
+        UploadItemResponse: {
+            /** @description the item's id, as the course routes and /files/{id} name it */
+            id: string;
         };
     };
     responses: never;
@@ -2970,6 +3056,291 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RunResponse"][];
                 };
+            };
+        };
+    };
+    UploadsController_usage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadsUsageResponse"];
+                };
+            };
+        };
+    };
+    UploadsController_createFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description its name, 1 to 255 characters */
+                    title: string;
+                    /**
+                     * Format: uuid
+                     * @description the folder it goes in, by its id; none for the top
+                     */
+                    parent?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description made; one at the top is a course of its own among yours */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadItemResponse"];
+                };
+            };
+            /** @description not a name (code INVALID_UPLOAD), or past the quota of items (QUOTA) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description no such folder of yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description another write of yours is going on and outlasted the wait (code RUN_ACTIVE); try again */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the parent is a file (NOT_A_FOLDER), or too deep (TOO_DEEP) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 120 a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UploadsController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description gone, a folder with all in it; its bytes leave your quota at once */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description no such item of yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description another write of yours is going on and outlasted the wait (code RUN_ACTIVE); try again */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 120 a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UploadsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description its name, 1 to 255 characters */
+                    title?: string;
+                    /**
+                     * Format: uuid
+                     * @description the folder it goes in, by its id; null for the top (a folder alone); none where it is
+                     */
+                    parent?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description renamed, moved, or both; a folder moves with all in it. A file is found in a search by its new name from the next hourly reconcile on */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a name (code INVALID_UPLOAD) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description no such item or folder of yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description another write of yours is going on and outlasted the wait (code RUN_ACTIVE); try again */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description into a file (NOT_A_FOLDER), into itself or a folder in it (MOVE_INTO_ITSELF), too deep (TOO_DEEP) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 120 a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UploadsController_show: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description an admin's course you read, by its slug */
+                    course: string;
+                    /** @default null */
+                    year?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description shown in the course, to you alone; one shown in another course moves */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description no such item of yours (code NO_SUCH_UPLOAD), or no course you read (NOT_READABLE) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a folder at the top (code NOT_A_TOP_FOLDER) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 120 a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UploadsController_stop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description in no course now */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description no such item of yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a folder at the top (code NOT_A_TOP_FOLDER) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 120 a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

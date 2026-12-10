@@ -13,6 +13,8 @@ import {
   ConnectorHandler,
   ConnectorOfKeyHandler,
   ConnectorsHandler,
+  EnsureOwnConnectionHandler,
+  OwnConnectionHandler,
   PushRunHandler,
   HiddenCoursesOfHandler,
   HideCoursesHandler,
@@ -30,6 +32,7 @@ import {
   GroupDirectory,
   GroupsPort,
 } from './application/ports.js';
+import { OwnConnections } from './application/own-connections.js';
 import { Seed } from './application/seed.js';
 import { Subscriptions } from './application/subscriptions.js';
 import { connectionsConfig } from './connections.config.js';
@@ -113,6 +116,7 @@ import { PrismaSubscriptionRepository } from './infrastructure/prisma-subscripti
     ConnectorKeys,
     HiddenCourses,
     Seed,
+    OwnConnections,
     AccessibleConnectionsHandler,
     ConnectionsOfUserHandler,
     RunConnectionHandler,
@@ -127,6 +131,8 @@ import { PrismaSubscriptionRepository } from './infrastructure/prisma-subscripti
     HideCoursesHandler,
     UnhideCoursesHandler,
     UserDeletedHandler,
+    OwnConnectionHandler,
+    EnsureOwnConnectionHandler,
   ],
 })
 export class ConnectionsModule {}

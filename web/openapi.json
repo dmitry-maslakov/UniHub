@@ -2556,6 +2556,308 @@
           "admin"
         ]
       }
+    },
+    "/api/me/uploads/usage": {
+      "get": {
+        "operationId": "UploadsController_usage",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadsUsageResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "uploads"
+        ]
+      }
+    },
+    "/api/me/uploads/folders": {
+      "post": {
+        "operationId": "UploadsController_createFolder",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "maxLength": 1024,
+                    "description": "its name, 1 to 255 characters"
+                  },
+                  "parent": {
+                    "description": "the folder it goes in, by its id; none for the top",
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "title"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "made; one at the top is a course of its own among yours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadItemResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not a name (code INVALID_UPLOAD), or past the quota of items (QUOTA)"
+          },
+          "404": {
+            "description": "no such folder of yours"
+          },
+          "409": {
+            "description": "another write of yours is going on and outlasted the wait (code RUN_ACTIVE); try again"
+          },
+          "422": {
+            "description": "the parent is a file (NOT_A_FOLDER), or too deep (TOO_DEEP)"
+          },
+          "429": {
+            "description": "120 a minute"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "uploads"
+        ]
+      }
+    },
+    "/api/me/uploads/items/{id}": {
+      "patch": {
+        "operationId": "UploadsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "maxLength": 1024,
+                    "description": "its name, 1 to 255 characters"
+                  },
+                  "parent": {
+                    "description": "the folder it goes in, by its id; null for the top (a folder alone); none where it is",
+                    "nullable": true,
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "renamed, moved, or both; a folder moves with all in it. A file is found in a search by its new name from the next hourly reconcile on"
+          },
+          "400": {
+            "description": "not a name (code INVALID_UPLOAD)"
+          },
+          "404": {
+            "description": "no such item or folder of yours"
+          },
+          "409": {
+            "description": "another write of yours is going on and outlasted the wait (code RUN_ACTIVE); try again"
+          },
+          "422": {
+            "description": "into a file (NOT_A_FOLDER), into itself or a folder in it (MOVE_INTO_ITSELF), too deep (TOO_DEEP)"
+          },
+          "429": {
+            "description": "120 a minute"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "uploads"
+        ]
+      },
+      "delete": {
+        "operationId": "UploadsController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "gone, a folder with all in it; its bytes leave your quota at once"
+          },
+          "404": {
+            "description": "no such item of yours"
+          },
+          "409": {
+            "description": "another write of yours is going on and outlasted the wait (code RUN_ACTIVE); try again"
+          },
+          "429": {
+            "description": "120 a minute"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "uploads"
+        ]
+      }
+    },
+    "/api/me/uploads/items/{id}/course": {
+      "put": {
+        "operationId": "UploadsController_show",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "course": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                    "description": "an admin's course you read, by its slug"
+                  },
+                  "year": {
+                    "default": null,
+                    "nullable": true,
+                    "type": "integer",
+                    "minimum": 1901,
+                    "maximum": 2999
+                  }
+                },
+                "required": [
+                  "course"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "shown in the course, to you alone; one shown in another course moves"
+          },
+          "404": {
+            "description": "no such item of yours (code NO_SUCH_UPLOAD), or no course you read (NOT_READABLE)"
+          },
+          "422": {
+            "description": "not a folder at the top (code NOT_A_TOP_FOLDER)"
+          },
+          "429": {
+            "description": "120 a minute"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "uploads"
+        ]
+      },
+      "delete": {
+        "operationId": "UploadsController_stop",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "in no course now"
+          },
+          "404": {
+            "description": "no such item of yours"
+          },
+          "422": {
+            "description": "not a folder at the top (code NOT_A_TOP_FOLDER)"
+          },
+          "429": {
+            "description": "120 a minute"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "uploads"
+        ]
+      }
     }
   },
   "info": {
@@ -2692,6 +2994,10 @@
       "SourceCourseResponse": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "description": "its top item's id: what /api/me/uploads names one of your own folders by"
+          },
           "space": {
             "type": "string",
             "example": "canvas",
@@ -2734,6 +3040,7 @@
           }
         },
         "required": [
+          "id",
           "space",
           "key",
           "title",
@@ -2824,6 +3131,10 @@
           "id": {
             "type": "string"
           },
+          "sourceCourseId": {
+            "type": "string",
+            "description": "the source course (top item) it is under: a sourceCourses[].id of its course"
+          },
           "parentId": {
             "type": "string",
             "nullable": true,
@@ -2871,6 +3182,7 @@
         },
         "required": [
           "id",
+          "sourceCourseId",
           "parentId",
           "type",
           "title",
@@ -2887,6 +3199,10 @@
         "properties": {
           "id": {
             "type": "string"
+          },
+          "sourceCourseId": {
+            "type": "string",
+            "description": "the source course (top item) it is under: a sourceCourses[].id of its course"
           },
           "parentId": {
             "type": "string",
@@ -2932,6 +3248,7 @@
         },
         "required": [
           "id",
+          "sourceCourseId",
           "parentId",
           "type",
           "name",
@@ -2981,6 +3298,10 @@
         "properties": {
           "id": {
             "type": "string"
+          },
+          "sourceCourseId": {
+            "type": "string",
+            "description": "the source course (top item) it is under: a sourceCourses[].id of its course"
           },
           "parentId": {
             "type": "string",
@@ -3032,6 +3353,7 @@
         },
         "required": [
           "id",
+          "sourceCourseId",
           "parentId",
           "type",
           "name",
@@ -3944,7 +4266,8 @@
               "schedule",
               "manual",
               "connector",
-              "configure"
+              "configure",
+              "user"
             ]
           },
           "status": {
@@ -4039,6 +4362,45 @@
           "failScope",
           "failMessage",
           "retryAfter"
+        ]
+      },
+      "UploadsUsageResponse": {
+        "type": "object",
+        "properties": {
+          "bytes": {
+            "type": "number",
+            "description": "bytes your files keep"
+          },
+          "items": {
+            "type": "number",
+            "description": "your folders and files"
+          },
+          "maxBytes": {
+            "type": "number",
+            "description": "the most bytes you may keep"
+          },
+          "maxItems": {
+            "type": "number",
+            "description": "the most folders and files you may have"
+          }
+        },
+        "required": [
+          "bytes",
+          "items",
+          "maxBytes",
+          "maxItems"
+        ]
+      },
+      "UploadItemResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "the item's id, as the course routes and /files/{id} name it"
+          }
+        },
+        "required": [
+          "id"
         ]
       }
     }

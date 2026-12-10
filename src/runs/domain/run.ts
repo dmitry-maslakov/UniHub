@@ -4,7 +4,9 @@ import { randomUUID } from 'node:crypto';
 // status. The queue that hands runs out is BullMQ's; a run here says what
 // it was asked by, how far it got and how it ended.
 
-export type RunTrigger = 'schedule' | 'manual' | 'connector' | 'configure';
+// user: a write of the connection's own user (an upload), a run of its own
+export type RunTrigger =
+  'schedule' | 'manual' | 'connector' | 'configure' | 'user';
 
 // queued: waiting for a connector to take it; running: one took it; then
 // how it ended
@@ -64,6 +66,19 @@ export class Run {
       trigger: 'connector',
       status: 'running',
       tokenHash,
+      attempt: 1,
+      startedAt: now,
+    });
+  }
+
+  // a write its user makes to the connection, in the hub's process (an
+  // upload, a folder renamed): running from the start, as one the
+  // connector opened, with no token: no call comes from outside
+  static forUser(connectionId: string, now: Date) {
+    return new Run({
+      ...blank(connectionId, now),
+      trigger: 'user',
+      status: 'running',
       attempt: 1,
       startedAt: now,
     });

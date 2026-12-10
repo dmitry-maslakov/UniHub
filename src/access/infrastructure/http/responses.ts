@@ -29,6 +29,11 @@ import type {
 
 export class SourceCourseResponse implements SourceCourseView {
   @ApiProperty({
+    description:
+      "its top item's id: what /api/me/uploads names one of your own folders by",
+  })
+  id!: string;
+  @ApiProperty({
     example: 'canvas',
     description: 'the space of its connector the hub keys it in',
   })
@@ -108,6 +113,11 @@ export class CourseProcessingResponse {
 export class ItemResponse implements ItemView {
   @ApiProperty() id!: string;
   @ApiProperty({
+    description:
+      'the source course (top item) it is under: a sourceCourses[].id of its course',
+  })
+  sourceCourseId!: string;
+  @ApiProperty({
     type: String,
     nullable: true,
     description: 'the item it is under, null right under its course',
@@ -156,6 +166,11 @@ export class PostTextResponse {
 
 export class FileResponse implements FileView {
   @ApiProperty() id!: string;
+  @ApiProperty({
+    description:
+      'the source course (top item) it is under: a sourceCourses[].id of its course',
+  })
+  sourceCourseId!: string;
   @ApiProperty({
     type: String,
     nullable: true,

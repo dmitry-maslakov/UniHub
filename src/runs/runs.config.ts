@@ -23,6 +23,9 @@ export const runsSettings = z
     // how long NextRun waits for a run: under a proxy's timeout (Cloudflare
     // gives 100 s)
     RUN_LONG_POLL_SECONDS: whole(1, 90).default(50),
+    // how long a user's write to their own connection (an upload) waits
+    // for the run going there to end: their writes go one at a time
+    RUN_USER_WAIT_SECONDS: whole(0, 600).default(30),
   })
   .transform((env) => ({
     everyMs: env.RUN_EVERY_MINUTES * 60_000,
@@ -31,6 +34,7 @@ export const runsSettings = z
     concurrency: env.RUN_CONCURRENCY,
     timeoutMs: env.RUN_TIMEOUT_MINUTES * 60_000,
     longPollMs: env.RUN_LONG_POLL_SECONDS * 1_000,
+    userWaitMs: env.RUN_USER_WAIT_SECONDS * 1_000,
   }));
 
 export const runsConfig = settings('runs', runsSettings);

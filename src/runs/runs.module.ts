@@ -25,6 +25,7 @@ import { PushRuns } from './application/push-runs.js';
 import { RunSessions } from './application/run-sessions.js';
 import { Runs } from './application/runs.js';
 import { RunScheduler } from './application/scheduler.js';
+import { UserRuns } from './application/user-runs.js';
 import { RunRepository } from './domain/run.js';
 import { BullmqRunQueues } from './infrastructure/bullmq/run-queues.js';
 import {
@@ -66,7 +67,8 @@ import { runsConfig } from './runs.config.js';
 // transports serve those calls with the session's RunCtx. A connector
 // calls the hub's Hub service over gRPC, gRPC-web and Connect on the h2c
 // server (GRPC_URL) and, by Connect over HTTP, in the API at
-// /api/connector/v2 (app.setup.ts), with the blobs by PUT.
+// /api/connector/v2 (app.setup.ts), with the blobs by PUT. A user's own
+// write to a connection of theirs (an upload) is a run too (UserRuns).
 @Module({
   imports: [
     ConfigModule.forFeature(runsConfig),
@@ -92,6 +94,7 @@ import { runsConfig } from './runs.config.js';
     { provide: RunMetrics, useClass: OtelRunMetrics },
     Runs,
     RunSessions,
+    UserRuns,
     Executor,
     PushRuns,
     RunScheduler,
@@ -109,6 +112,6 @@ import { runsConfig } from './runs.config.js';
     ConnectRouter,
     ConnectExpress,
   ],
-  exports: [Runs, RunSessions, ConnectExpress, ConnectRouter],
+  exports: [Runs, RunSessions, UserRuns, ConnectExpress, ConnectRouter],
 })
 export class RunsModule {}

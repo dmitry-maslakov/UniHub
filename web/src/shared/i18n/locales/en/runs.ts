@@ -34,6 +34,7 @@ export default {
       manual: 'Started by you',
       connector: 'Started by the connector',
       configure: 'After connecting',
+      user: 'Your change',
     },
   },
 };

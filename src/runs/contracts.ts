@@ -3,6 +3,7 @@
 // own pieces the rest of the hub mounts or calls with. Not the module
 // itself: AppModule imports it from its own file.
 export { Runs } from './application/runs.js';
+export { UserRuns } from './application/user-runs.js';
 export {
   RunSessions,
   type RunLease,

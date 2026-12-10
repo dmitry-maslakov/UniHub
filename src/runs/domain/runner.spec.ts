@@ -22,17 +22,17 @@ describe('a runner', () => {
     expect(wayOf(runner('grpc', null))).toBe('pull');
   });
 
-  it('has the hub start its runs when its manifest says so', () => {
-    expect(hubStarts(runner('grpc', { initiator: RunInitiator.HUB }))).toBe(
-      true,
-    );
-    expect(
-      hubStarts(runner('grpc', { initiator: RunInitiator.CONNECTOR })),
-    ).toBe(false);
+  it('has the hub start its runs when its manifest says so, a built-in one as any other', () => {
+    for (const transport of ['grpc', 'builtin'] as const) {
+      expect(
+        hubStarts(runner(transport, { initiator: RunInitiator.HUB })),
+      ).toBe(true);
+      // one that decides itself, or whose users write (uploads)
+      expect(
+        hubStarts(runner(transport, { initiator: RunInitiator.CONNECTOR })),
+      ).toBe(false);
+    }
     expect(hubStarts(runner('grpc', null))).toBe(false);
-    expect(
-      hubStarts(runner('builtin', { initiator: RunInitiator.CONNECTOR })),
-    ).toBe(true);
   });
 });
 

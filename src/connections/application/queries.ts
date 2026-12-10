@@ -157,3 +157,30 @@ export class UnhideCoursesCommand extends Command<void> {
     super();
   }
 }
+
+// A user's one connection of a perUser connector, as a part of the hub
+// that writes to it for them (uploads) needs it: its id and its space
+export interface OwnConnection {
+  id: string;
+  space: string;
+}
+
+// theirs, null for none yet
+export class OwnConnectionQuery extends Query<OwnConnection | null> {
+  constructor(
+    public readonly userId: string,
+    public readonly connectorId: string,
+  ) {
+    super();
+  }
+}
+
+// theirs, made on first use (OwnConnections): one however many ask at once
+export class EnsureOwnConnectionCommand extends Command<OwnConnection> {
+  constructor(
+    public readonly userId: string,
+    public readonly connectorId: string,
+  ) {
+    super();
+  }
+}

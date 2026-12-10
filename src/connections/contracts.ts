@@ -10,6 +10,8 @@ export {
   ConnectorOfKeyQuery,
   ConnectorQuery,
   ConnectorsQuery,
+  EnsureOwnConnectionCommand,
+  OwnConnectionQuery,
   PushRunCommand,
   HiddenCoursesOfQuery,
   HideCoursesCommand,
@@ -18,6 +20,7 @@ export {
   UnhideCoursesCommand,
   type AccessibleConnection,
   type ConnectionSummary,
+  type OwnConnection,
   type RunConnection,
   type RunConnector,
 } from './application/queries.js';
