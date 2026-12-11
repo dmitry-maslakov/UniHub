@@ -1,6 +1,7 @@
 import {
   Alert,
   Button,
+  Checkbox,
   Group,
   Loader,
   Skeleton,
@@ -8,6 +9,7 @@ import {
   Text,
 } from '@mantine/core';
 import { getRouteApi } from '@tanstack/react-router';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DeviceCode, normalizeCode } from '@/entities/device';
 import { safeNext } from '@/shared/lib';
@@ -24,7 +26,8 @@ export function SignInPhonePage() {
   const { t } = useTranslation(['auth', 'common']);
   const { next } = route.useSearch();
   const target = safeNext(next);
-  const { code, status, newCode } = usePhoneSignIn(target);
+  const [remember, setRemember] = useState(true);
+  const { code, status, newCode } = usePhoneSignIn(target, remember);
 
   const newCodeButton = (
     <Button w="fit-content" onClick={newCode}>
@@ -62,6 +65,12 @@ export function SignInPhonePage() {
                   minutes: Math.round(code.data.expires_in / 60),
                 })}
               </Text>
+              <Checkbox
+                checked={remember}
+                onChange={(e) => setRemember(e.currentTarget.checked)}
+                label={t('phone.remember')}
+                description={t('phone.rememberHint')}
+              />
             </>
           )}
         {status === 'approved' && (

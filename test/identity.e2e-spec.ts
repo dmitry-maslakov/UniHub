@@ -145,7 +145,11 @@ describe('identity', { timeout: 20_000 }, () => {
   });
 
   // a screen asks for a code, a signed-in phone approves it, the screen polls
-  const approvedDevice = async (clientId: string, phone: string) => {
+  const approvedDevice = async (
+    clientId: string,
+    phone: string,
+    query: Record<string, string> = {},
+  ) => {
     const code = await post('/device/code', { client_id: clientId }).expect(
       200,
     );
@@ -156,12 +160,21 @@ describe('identity', { timeout: 20_000 }, () => {
       .set('cookie', phone)
       .expect(200);
     await post('/device/approve', { userCode: user_code }, phone).expect(200);
-    return post('/device/token', {
-      grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
-      device_code,
-      client_id: clientId,
-    }).expect(200);
+    return http()
+      .post('/api/auth/device/token')
+      .query(query)
+      .send({
+        grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+        device_code,
+        client_id: clientId,
+      })
+      .expect(200);
   };
+
+  const sessionCookieOf = (res: { headers: Record<string, unknown> }) =>
+    (res.headers['set-cookie'] as string[]).find((c) =>
+      c.includes('session_token='),
+    )!;
 
   it('signs the web app in on the screen that asked, by a cookie, once a phone approves', async () => {
     const phone = await signUp('wa@uni.test');
@@ -175,6 +188,32 @@ describe('identity', { timeout: 20_000 }, () => {
       .set('cookie', cookie)
       .expect(200);
     expect(session.body.user.email).toBe('wa@uni.test');
+    // remembered: the cookie outlasts the browser
+    expect(sessionCookieOf(token)).toMatch(/Max-Age=\d+/);
+  });
+
+  it('signs a screen not to be remembered in until the browser closes, for a day at most', async () => {
+    const phone = await signUp('wf@uni.test');
+    const token = await approvedDevice('unihub-web', phone, {
+      remember: 'false',
+    });
+    expect(sessionCookieOf(token)).not.toMatch(/Max-Age|Expires/);
+    // what keeps a later refresh from giving it a Max-Age
+    expect(token.headers['set-cookie']).toEqual(
+      expect.arrayContaining([expect.stringContaining('dont_remember=')]),
+    );
+    const cookie = (token.headers['set-cookie'] as unknown as string[]).join(
+      '; ',
+    );
+    const session = await http()
+      .get('/api/auth/get-session')
+      .set('cookie', cookie)
+      .expect(200);
+    expect(session.body.user.email).toBe('wf@uni.test');
+    const left =
+      new Date(session.body.session.expiresAt).getTime() - Date.now();
+    expect(left).toBeLessThanOrEqual(24 * 60 * 60 * 1000);
+    expect(left).toBeGreaterThan(23 * 60 * 60 * 1000);
   });
 
   it("gives the hub's app a token and no cookie", async () => {
