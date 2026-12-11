@@ -11,10 +11,10 @@ import { CourseProcessing } from './application/course-processing.js';
 import { CourseReader } from './application/course-reader.js';
 import { ConnectionModes } from './application/connection-modes.js';
 import { CourseModes } from './application/course-modes.js';
+import { PlaceCourseHandler } from './application/course-placement.js';
 import { PageRenderer } from './application/renderer.js';
 import { Downloads } from './application/downloads.js';
 import { HubCourses } from './application/hub-courses.js';
-import { ShowOwnTopItemHandler } from './application/own-top-items.js';
 import { DownloadRequests } from './domain/download-requests.js';
 import { CourseAccessController } from './infrastructure/http/course-access.controller.js';
 import { CoursesController } from './infrastructure/http/courses.controller.js';
@@ -22,6 +22,7 @@ import { DownloadsController } from './infrastructure/http/downloads.controller.
 import { FilesController } from './infrastructure/http/files.controller.js';
 import { HubCoursesController } from './infrastructure/http/hub-courses.controller.js';
 import { ItemsController } from './infrastructure/http/items.controller.js';
+import { PlacementsController } from './infrastructure/http/placements.controller.js';
 import { SubscriptionsController } from './infrastructure/http/subscriptions.controller.js';
 import { CourseTools } from './infrastructure/mcp/course.tools.js';
 import { McpHttpController } from './infrastructure/mcp/mcp-http.controller.js';
@@ -37,8 +38,9 @@ import { AccessSearchModule } from './search.module.js';
 // user's AccessScope (Readable), every grant through CourseGrants. A user
 // sets where they find a course (README, Course modes) through CourseModes,
 // which connections keeps, the old clients' subscriptions through
-// ConnectionModes; and shows a top item of their own (an uploads
-// folder) in a course they read (ShowOwnTopItemCommand).
+// ConnectionModes; and shows a course of their own in another course they
+// read (README, Course placement) by PlaceCourseCommand, which their
+// uploads' folders take too.
 @Module({
   imports: [
     // MCP's @McpAuth() guard authenticates through it, and its Origin check
@@ -58,6 +60,7 @@ import { AccessSearchModule } from './search.module.js';
     CourseAccessController,
     HubCoursesController,
     SubscriptionsController,
+    PlacementsController,
     McpHttpController,
     CourseTools,
   ],
@@ -71,7 +74,7 @@ import { AccessSearchModule } from './search.module.js';
     { provide: DownloadRequests, useClass: RedisDownloadRequests },
     CourseGrants,
     HubCourses,
-    ShowOwnTopItemHandler,
+    PlaceCourseHandler,
   ],
 })
 export class AccessModule implements NestModule {

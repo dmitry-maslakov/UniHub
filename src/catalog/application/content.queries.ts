@@ -98,6 +98,8 @@ export interface FindingDto {
   publishedAt: Date | null;
   contentHash: ContentHash | null;
   textHash: ContentHash | null;
+  // the top item it is under, null for none
+  rootId: string | null;
   // null for a link under no top item
   course: { slug: string; name: string } | null;
 }

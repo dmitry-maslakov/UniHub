@@ -14,7 +14,11 @@ import {
   type RecordMatch,
   type TextHit,
 } from '../../processing/contracts.js';
-import { CourseSettingsOfQuery } from '../../connections/contracts.js';
+import {
+  CoursePlacementsOfQuery,
+  CourseSettingsOfQuery,
+  type CoursePlacement,
+} from '../../connections/contracts.js';
 import { CourseSearch } from './course-search.js';
 import { NotReadableError } from './errors.js';
 import type { Readable } from './readable.js';
@@ -81,15 +85,27 @@ const finding = (
   publishedAt: null,
   contentHash: null,
   textHash: null,
+  rootId: 'os-root',
   course: os,
   ...fields,
 });
 // ana's links, in catalog's order: her own first; the slides in two items
 const findings: FindingDto[] = [
   finding('s1', { contentHash: slides, title: 'l1.pdf' }),
-  finding('n1', { contentHash: notes, title: 'notes.txt' }),
+  // in a course of her own
+  finding('n1', {
+    contentHash: notes,
+    title: 'notes.txt',
+    rootId: 'notes-root',
+    course: { slug: 't~notesnotesnotesn', name: 'Notes' },
+  }),
   finding('z1', { contentHash: labs, title: 'labs.zip' }),
-  finding('s2', { contentHash: slides, title: 'Lecture 1.pdf', course: null }),
+  finding('s2', {
+    contentHash: slides,
+    title: 'Lecture 1.pdf',
+    rootId: null,
+    course: null,
+  }),
   finding('p1', {
     type: 'announcement',
     title: 'Exam',
@@ -146,10 +162,12 @@ function searching(
       name: string;
       rootIds: string[];
     } | null,
+    placements = [] as CoursePlacement[],
   } = {},
 ) {
   const queries = new FakeBus([
     [CourseSettingsOfQuery, () => []],
+    [CoursePlacementsOfQuery, () => placements],
     [
       VisibleHashesQuery,
       ({ options }: VisibleHashesQuery) =>
@@ -178,6 +196,29 @@ function searching(
   const scopes = { of: async () => scope } as unknown as AccessScopes;
   // the courses she reads, as she sees them: the one named, if any
   const named_: { scope: AccessScope; slug: string }[] = [];
+  // her courses, as grouping.ts gives them their modes; her notes are
+  // placed in os
+  const coursesIn = vi.fn(async () => ({
+    courses: [
+      {
+        ...os,
+        mode: 'main',
+        tops: [{ itemId: 'os-root' }, { itemId: 'notes-root' }],
+      },
+      {
+        slug: 'net',
+        name: 'Networks',
+        mode: 'search',
+        tops: [{ itemId: 'net-root' }, { itemId: 'net-2' }],
+      },
+      {
+        slug: 'wiki',
+        name: 'Wiki',
+        mode: 'background',
+        tops: [{ itemId: 'wiki-root' }],
+      },
+    ],
+  }));
   const readable = {
     courseIn: async (of: AccessScope, slug: string) => {
       named_.push({ scope: of, slug });
@@ -185,17 +226,11 @@ function searching(
         throw new NotReadableError('course');
       return { rootIds: named.rootIds };
     },
-    // her courses, as grouping.ts gives them their modes
-    coursesIn: async () => ({
-      courses: [
-        { mode: 'main', tops: [{ itemId: 'os-root' }] },
-        { mode: 'search', tops: [{ itemId: 'net-root' }, { itemId: 'net-2' }] },
-        { mode: 'background', tops: [{ itemId: 'wiki-root' }] },
-      ],
-    }),
+    coursesIn,
   } as unknown as Readable;
   return {
     queries,
+    coursesIn,
     named: named_,
     search: new CourseSearch(
       queries.queries,
@@ -475,7 +510,7 @@ describe('CourseSearch', () => {
       scope: 'default',
     });
 
-    const rootIds = ['os-root', 'net-root', 'net-2'];
+    const rootIds = ['os-root', 'notes-root', 'net-root', 'net-2'];
     expect(sentOf(queries, VisibleHashesQuery)).toEqual([
       new VisibleHashesQuery(scopeOf().links(), { texts: true, rootIds }),
     ]);
@@ -527,7 +562,10 @@ describe('CourseSearch', () => {
     expect(sentOf(queries, VisibleHashesQuery)).toEqual([
       new VisibleHashesQuery(
         { all: true, viewer: 'ana' },
-        { texts: true, rootIds: ['os-root', 'net-root', 'net-2'] },
+        {
+          texts: true,
+          rootIds: ['os-root', 'notes-root', 'net-root', 'net-2'],
+        },
       ),
     ]);
     expect(sentOf(queries, SearchTextsQuery)[0].among.hashes).toEqual([
@@ -535,5 +573,48 @@ describe('CourseSearch', () => {
       labs,
       code,
     ]);
+  });
+
+  it('names what she finds in a course she placed in another by that one', async () => {
+    const results = async (placements: CoursePlacement[]) =>
+      (
+        await searching([hit(notes)], { placements }).search.search(
+          'ana',
+          request({ q: 'notes' }),
+        )
+      ).results.map((r) => [r.itemId, r.course, r.courseName]);
+
+    expect(await results([])).toEqual([['n1', 't~notesnotesnotesn', 'Notes']]);
+    expect(
+      await results([
+        {
+          space: 'p:1',
+          key: 'notes',
+          into: { courseId: 'os-id' },
+          year: null,
+        },
+      ]),
+    ).toEqual([['n1', 'os', 'Operativni sistemi']]);
+  });
+
+  it('works out her courses and asks for her placements once a search', async () => {
+    const { queries, coursesIn, search } = searching([hit(notes)], {
+      placements: [
+        {
+          space: 'p:1',
+          key: 'notes',
+          into: { courseId: 'os-id' },
+          year: null,
+        },
+      ],
+    });
+
+    await search.search('ana', {
+      ...request({ q: 'notes' }),
+      scope: 'default',
+    });
+
+    expect(coursesIn).toHaveBeenCalledTimes(1);
+    expect(sentOf(queries, CoursePlacementsOfQuery)).toHaveLength(1);
   });
 });

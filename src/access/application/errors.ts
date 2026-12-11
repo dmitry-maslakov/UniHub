@@ -64,3 +64,32 @@ export class NothingToSetError extends UnprocessableError {
     super('the course has no source course to set');
   }
 }
+
+// a top item an admin linked to a course: it stays there, whatever the
+// user places it in (README, Course placement)
+export class AdminLinkedError extends UnprocessableError {
+  readonly reason = 'ADMIN_LINKED';
+
+  constructor() {
+    super("an admin's course holds it");
+  }
+}
+
+// a course placed in itself, or in a course that is placed in it
+export class IntoItselfError extends UnprocessableError {
+  readonly reason = 'INTO_ITSELF';
+
+  constructor() {
+    super('a course can not be placed in itself');
+  }
+}
+
+// a course placed at the end of a longer chain of courses placed in each
+// other than is followed (grouping.ts, MAX_STEPS)
+export class TooDeepError extends UnprocessableError {
+  readonly reason = 'TOO_DEEP';
+
+  constructor(steps: number) {
+    super(`placed in more than ${steps} courses placed in each other`);
+  }
+}

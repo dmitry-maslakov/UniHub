@@ -209,6 +209,8 @@ describe('REST API', { timeout: 20_000 }, () => {
             year: 2026,
             connector: SPACE,
             via: 'own',
+            placedBy: 'admin',
+            overridden: false,
           },
         ],
         mode: 'main',

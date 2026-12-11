@@ -12,6 +12,8 @@ const source = (id: string, connector: string, title = id) => ({
   year: null,
   connector,
   via: 'own' as const,
+  placedBy: null,
+  overridden: false,
 });
 const course = (
   slug: string,

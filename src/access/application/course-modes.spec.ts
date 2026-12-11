@@ -1,6 +1,7 @@
 import { FakeBus } from '../../../test/fake-bus.js';
 import { CourseSlug, ListCoursesQuery } from '../../catalog/contracts.js';
 import {
+  CoursePlacementsOfQuery,
   CourseSettingsOfQuery,
   ResetCourseModeCommand,
   SetCourseModeCommand,
@@ -24,6 +25,7 @@ function modes() {
             ]
           : [],
     ],
+    [CoursePlacementsOfQuery, () => []],
     [CourseSettingsOfQuery, () => []],
   ]);
   return { bus, modes: new CourseModes(readableOn(bus), bus.commands) };

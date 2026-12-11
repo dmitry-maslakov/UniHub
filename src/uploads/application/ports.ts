@@ -55,7 +55,8 @@ export abstract class UploadRuns {
   ): Promise<T>;
 }
 
-// The user's own top folder in a course they read (access), and out of it
+// The user's own top folder in a course they read (access's placement of
+// a course of theirs), and out of it
 export abstract class UploadCourses {
   abstract show(
     userId: string,
@@ -63,6 +64,5 @@ export abstract class UploadCourses {
     course: string,
     year: number | null,
   ): Promise<void>;
-  // false if it was in none
-  abstract stop(userId: string, itemId: string): Promise<boolean>;
+  abstract stop(userId: string, itemId: string): Promise<void>;
 }

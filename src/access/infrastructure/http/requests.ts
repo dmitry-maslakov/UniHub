@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { StoredText } from '@app/kernel';
+import { AcademicYear, CourseSlug } from '../../../catalog/contracts.js';
 import { COURSE_MODES } from '../../../connections/contracts.js';
 import { pageSchema } from '../../application/page.js';
 
@@ -30,3 +31,12 @@ export const courseModeBody = z.object({
     ),
 });
 export type CourseModeBody = z.output<typeof courseModeBody>;
+
+// where a course of the user's own is shown (README, Course placement)
+export const placementBody = z.object({
+  into: CourseSlug.describe('a course you read, by its slug'),
+  year: AcademicYear.nullable()
+    .default(null)
+    .describe('the academic year it is shown for there; none for all'),
+});
+export type PlacementBody = z.output<typeof placementBody>;

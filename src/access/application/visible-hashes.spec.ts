@@ -13,7 +13,10 @@ import {
   UserGroups,
   type ConnectionStanding,
 } from './scope.js';
-import type { CourseSetting } from '../../connections/contracts.js';
+import type {
+  CoursePlacement,
+  CourseSetting,
+} from '../../connections/contracts.js';
 import { VisibleHashCache, VisibleHashes } from './visible-hashes.js';
 
 class InMemoryCache extends VisibleHashCache {
@@ -93,8 +96,12 @@ function setUp() {
     of: async () => hashes.of(await scopes.of('ana')),
     searchable: async (rootIds?: readonly string[]) =>
       hashes.searchable(await scopes.of('ana'), { rootIds }),
-    roots: async (settings: CourseSetting[], read: () => Promise<string[]>) =>
-      hashes.rootsByDefault(await scopes.of('ana'), settings, read),
+    roots: async (
+      settings: CourseSetting[],
+      read: () => Promise<string[]>,
+      placements: CoursePlacement[] = [],
+    ) =>
+      hashes.rootsByDefault(await scopes.of('ana'), settings, placements, read),
   };
 }
 
@@ -180,7 +187,7 @@ describe('VisibleHashes', () => {
     expect(asked()).toBe(0);
   });
 
-  it('keeps the top items searched by default till a setting or the scope changes', async () => {
+  it('keeps the top items searched by default till a setting, a placement or the scope changes', async () => {
     const { roots, state } = setUp();
     const read = vi.fn(async () => ['os-root']);
     const main: CourseSetting[] = [
@@ -191,8 +198,19 @@ describe('VisibleHashes', () => {
     expect(read).toHaveBeenCalledTimes(1);
     await roots([{ ...main[0], mode: 'search' }], read);
     expect(read).toHaveBeenCalledTimes(2);
+    const placed: CoursePlacement = {
+      space: 'p:1',
+      key: 'notes',
+      into: { anchor: { space: 'canvas', key: 'os' } },
+      year: null,
+    };
+    await roots(main, read, [placed]);
+    await roots(main, read, [placed]);
+    expect(read).toHaveBeenCalledTimes(3);
+    await roots(main, read, [{ ...placed, year: 2026 }]);
+    expect(read).toHaveBeenCalledTimes(4);
     state.connections = [active('mine', 1)];
     await roots(main, read);
-    expect(read).toHaveBeenCalledTimes(3);
+    expect(read).toHaveBeenCalledTimes(5);
   });
 });

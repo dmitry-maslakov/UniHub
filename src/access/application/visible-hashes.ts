@@ -4,7 +4,10 @@ import type { ContentHash } from '@app/kernel';
 import { QueryBus } from '@nestjs/cqrs';
 import { VisibleHashesQuery, type LinkScope } from '../../catalog/contracts.js';
 import { ListContainedQuery } from '../../processing/contracts.js';
-import type { CourseSetting } from '../../connections/contracts.js';
+import type {
+  CoursePlacement,
+  CourseSetting,
+} from '../../connections/contracts.js';
 import type { AccessScope } from './scope.js';
 
 // The bytes a user's scope reads, by sha256, kept a while per user and
@@ -60,18 +63,20 @@ export class VisibleHashes {
   }
 
   // The top items a search covers by default (README, Course modes), kept
-  // as the hashes are: under the scope's fingerprint and the user's
-  // settings, so a mode set or a scope changed counts at once, and a top
+  // as the hashes are: under the scope's fingerprint, the user's settings
+  // and their placements (a course placed counts in its host's mode), so a
+  // mode set, a course placed or a scope changed counts at once, and a top
   // item an admin links to a course, or a new one, once the kept list runs
   // out (the adapter's time). `read` works them out on a miss
   async rootsByDefault(
     scope: AccessScope,
     settings: readonly CourseSetting[],
+    placements: readonly CoursePlacement[],
     read: () => Promise<string[]>,
   ): Promise<readonly string[]> {
     const key = `${scope.fingerprint(scope.links())}:roots:${digest(
       settings.map(({ space, key, mode }) => `${space}\0${key}\0${mode}`),
-    )}`;
+    )}:${digest(placements.map((p) => JSON.stringify(p)))}`;
     const kept = await this.cache.get(scope.userId, key);
     if (kept) return kept;
     const rootIds = await read();

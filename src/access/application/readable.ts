@@ -7,7 +7,11 @@ import {
   type CourseSlug,
   type Reader,
 } from '../../catalog/contracts.js';
-import { CourseSettingsOfQuery } from '../../connections/contracts.js';
+import {
+  CoursePlacementsOfQuery,
+  CourseSettingsOfQuery,
+  type CoursePlacement,
+} from '../../connections/contracts.js';
 import { NotReadableError } from './errors.js';
 import { grouped } from './grouping.js';
 import { AccessScopes, type AccessScope } from './scope.js';
@@ -31,28 +35,54 @@ export class Readable {
   }
 
   // The courses the user reads, as they see them (grouping.ts), in every
-  // mode, by name
+  // mode, by name, those they placed in others among their hosts'
   async courses(userId: string) {
     return this.coursesIn(await this.scopes.of(userId));
   }
 
   // the same, of a scope the caller worked out already
   async coursesIn(scope: AccessScope) {
-    const reader = scope.reader();
-    const [courses, settings] = await Promise.all([
-      this.queries.execute(new ListCoursesQuery(reader)),
-      this.queries.execute(new CourseSettingsOfQuery(scope.userId)),
-    ]);
-    return { reader, courses: grouped(courses, settings, scope.admin) };
+    const { reader, courses, placements } = await this.placingIn(scope);
+    return { reader, courses: courses(placements) };
   }
 
-  // one of them by its slug, with the ids of its top items
+  // The same with the user's placements apart: the courses as they'd be
+  // with others (`courses`), for a placement to be checked before it's kept
+  async placing(userId: string) {
+    const { courses, placements } = await this.placingIn(
+      await this.scopes.of(userId),
+    );
+    return { placements, courses };
+  }
+
+  private async placingIn(scope: AccessScope) {
+    const reader = scope.reader();
+    const [read, settings, placements] = await Promise.all([
+      this.queries.execute(new ListCoursesQuery(reader)),
+      this.queries.execute(new CourseSettingsOfQuery(scope.userId)),
+      this.queries.execute(new CoursePlacementsOfQuery(scope.userId)),
+    ]);
+    return {
+      reader,
+      placements,
+      courses: (these: readonly CoursePlacement[]) =>
+        grouped(read, settings, these, scope.admin),
+    };
+  }
+
+  // one of them by its slug, with the ids of its top items, those placed
+  // in it too
   async course(userId: string, slug: CourseSlug) {
     return this.courseIn(await this.scopes.of(userId), slug);
   }
 
-  async courseIn(scope: AccessScope, slug: CourseSlug) {
-    const { reader, courses } = await this.coursesIn(scope);
+  // `read`, the courses as coursesIn() gave them already
+  async courseIn(
+    scope: AccessScope,
+    slug: CourseSlug,
+    read: ReturnType<Readable['coursesIn']> = this.coursesIn(scope),
+  ) {
+    const { reader, courses } = await read;
     const course = courses.find((c) => c.slug === slug);
     if (!course) throw new NotReadableError('course');
     return { reader, course, rootIds: course.tops.map(({ itemId }) => itemId) };

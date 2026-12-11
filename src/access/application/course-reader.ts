@@ -7,6 +7,7 @@ import {
   GetTextQuery,
   ListCourseFilesQuery,
   ListCourseItemsQuery,
+  SharedContentQuery,
   type CourseSlug,
   type Reader,
 } from '../../catalog/contracts.js';
@@ -25,7 +26,13 @@ import type { FilesAt, Page, TextAt, ViewAt } from './page.js';
 import { Readable } from './readable.js';
 import { PageRenderer } from './renderer.js';
 import { VIEW_LIMITS, viewKind } from './viewable.js';
-import { courseView, fileView, itemView } from './views.js';
+import { suggestedHost } from './suggestions.js';
+import {
+  courseView,
+  fileView,
+  itemView,
+  type CourseDetailsView,
+} from './views.js';
 
 export const VIEW_SLOTS = 2;
 export const MAX_WAITING = 8;
@@ -51,9 +58,33 @@ export class CourseReader {
     return courses.map(courseView);
   }
 
-  async course(userId: string, slug: CourseSlug) {
-    const { course } = await this.readable.course(userId, slug);
-    return courseView(course);
+  // One course, and for a course of its own not on My courses, the course
+  // on My courses it may be placed in (README, Course placement): the one
+  // sharing the most files with it by content, as the user reads both
+  async course(userId: string, slug: CourseSlug): Promise<CourseDetailsView> {
+    const { reader, courses } = await this.readable.courses(userId);
+    const course = courses.find((c) => c.slug === slug);
+    if (!course) throw new NotReadableError('course');
+    if (course.id !== null || course.mode === 'main')
+      return { ...courseView(course), suggestedInto: null };
+    const candidates = new Map(
+      courses
+        .filter((c) => c.mode === 'main' && c.slug !== slug)
+        .flatMap(({ slug, name, tops }) =>
+          tops.map(({ itemId }) => [itemId, { slug, name }] as const),
+        ),
+    );
+    const shared = await this.queries.execute(
+      new SharedContentQuery(
+        reader,
+        course.tops.map(({ itemId }) => itemId),
+        [...candidates.keys()],
+      ),
+    );
+    return {
+      ...courseView(course),
+      suggestedInto: suggestedHost(shared, candidates),
+    };
   }
 
   // why the user reads no course, for an agent to tell them: no connection

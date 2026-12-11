@@ -232,6 +232,9 @@ describe('identity', { timeout: 20_000 }, () => {
     await prisma.courseSetting.create({
       data: { userId: id, space: 'canvas', key: 'os', mode: 'main' },
     });
+    await prisma.coursePlacement.create({
+      data: { userId: id, space: 'canvas', key: 'os', intoCourseId: 'c' },
+    });
     await expect(
       prisma.hiddenCourse.create({
         data: { userId: id, space: 'canvas', key: 'os' },
@@ -256,9 +259,9 @@ describe('identity', { timeout: 20_000 }, () => {
     );
     expect(await prisma.user.count({ where: { id } })).toBe(0);
     expect(await prisma.apikey.count({ where: { referenceId: id } })).toBe(0);
-    // connections' course settings, and a row from before modes, which the
-    // migration's triggers refuse an app from before to write or delete (a
-    // write conflict, 40001: Prisma's P2034)
+    // connections' course settings and placements, and a row from before
+    // modes, which the migration's triggers refuse an app from before to
+    // write or delete (a write conflict, 40001: Prisma's P2034)
     await vi.waitFor(async () => {
       expect(await prisma.courseSetting.count({ where: { userId: id } })).toBe(
         0,
@@ -266,6 +269,9 @@ describe('identity', { timeout: 20_000 }, () => {
       expect(await prisma.hiddenCourse.count({ where: { userId: id } })).toBe(
         0,
       );
+      expect(
+        await prisma.coursePlacement.count({ where: { userId: id } }),
+      ).toBe(0);
     });
   });
 

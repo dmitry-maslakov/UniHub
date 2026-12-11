@@ -16,18 +16,14 @@ import {
 import { PrismaRunStore } from './infrastructure/prisma-run.store.js';
 import {
   CreateCourseHandler,
-  LinkOwnTopItemHandler,
   LinkTopItemHandler,
-  UnlinkOwnTopItemHandler,
   UnlinkTopItemHandler,
 } from './application/course.handlers.js';
 import { CourseLinkRepository } from './domain/course-link/course-link.repository.js';
-import { OwnTopItems } from './domain/course-link/own-top-items.js';
 import { CourseRepository } from './domain/course/course.repository.js';
 import { CoursesAdminController } from './infrastructure/http/courses-admin.controller.js';
 import { PrismaCourseLinkRepository } from './infrastructure/prisma-course-link.repository.js';
 import { PrismaCourseRepository } from './infrastructure/prisma-course.repository.js';
-import { PrismaOwnTopItems } from './infrastructure/prisma-own-top-items.js';
 import {
   CourseRootsHandler,
   GrantSourcesHandler,
@@ -55,6 +51,7 @@ import {
 import {
   GetCourseFileHandler,
   ListCourseContentsHandler,
+  SharedContentHandler,
   ListCourseFilesHandler,
 } from './infrastructure/read/files.read.js';
 import {
@@ -90,12 +87,9 @@ import {
     { provide: RunLog, useClass: PrismaRunLog },
     { provide: CourseRepository, useClass: PrismaCourseRepository },
     { provide: CourseLinkRepository, useClass: PrismaCourseLinkRepository },
-    { provide: OwnTopItems, useClass: PrismaOwnTopItems },
     CreateCourseHandler,
     LinkTopItemHandler,
     UnlinkTopItemHandler,
-    LinkOwnTopItemHandler,
-    UnlinkOwnTopItemHandler,
     ListCoursesHandler,
     FindCourseHandler,
     ListCourseItemsHandler,
@@ -104,6 +98,7 @@ import {
     ListCourseFilesHandler,
     GetCourseFileHandler,
     ListCourseContentsHandler,
+    SharedContentHandler,
     ListHubCoursesHandler,
     ListLinkableTopItemsHandler,
     GetPortalCourseHandler,
