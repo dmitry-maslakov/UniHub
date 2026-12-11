@@ -1674,7 +1674,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "the connectors you may connect, each with the kinds of connection you may make and their first fields",
+            "description": "the connectors you may connect, each with the kinds of connection you may make and their first fields; one the hub connects for you on first use (your uploads') with none, for its name",
             "content": {
               "application/json": {
                 "schema": {
@@ -1809,10 +1809,10 @@
             "description": "no such connector or kind (code NO_SUCH_CONNECTOR, NO_SUCH_KIND)"
           },
           "409": {
-            "description": "the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED); or the connector makes its connection itself, on first use (your uploads'), and it isn't configured by hand (code PER_USER_CONNECTOR)"
+            "description": "the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED)"
           },
           "422": {
-            "description": "the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup"
+            "description": "the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup; or the connector makes its connection itself, on first use (your uploads'), and it isn't configured by hand (PER_USER_CONNECTOR)"
           },
           "429": {
             "description": "10 a minute"
@@ -1911,10 +1911,10 @@
             "description": "no connection of yours of that id"
           },
           "409": {
-            "description": "the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED); or the connector makes its connection itself, on first use (your uploads'), and it isn't configured by hand (code PER_USER_CONNECTOR)"
+            "description": "the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED)"
           },
           "422": {
-            "description": "the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup"
+            "description": "the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup; or the connector makes its connection itself, on first use (your uploads'), and it isn't configured by hand (PER_USER_CONNECTOR)"
           },
           "429": {
             "description": "10 a minute"
@@ -1988,7 +1988,7 @@
           "404": {
             "description": "no connection of yours of that id"
           },
-          "409": {
+          "422": {
             "description": "the connector makes its connection itself (your uploads'), and its runs are its writes: it isn't read now (code PER_USER_CONNECTOR)"
           }
         },

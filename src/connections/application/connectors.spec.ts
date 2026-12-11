@@ -57,7 +57,7 @@ describe('Connectors', () => {
     );
   });
 
-  it("offers a user what they may connect, someone's personal one to them alone, a perUser one never", async () => {
+  it("offers a user what they may connect, someone's personal one to them alone, a perUser one with no kind", async () => {
     const t = setup([
       builtin('canvas'),
       personal('mine', 'ana'),
@@ -72,9 +72,11 @@ describe('Connectors', () => {
     expect(await offered('ana', 'user')).toEqual([
       ['canvas', ['token', 'repos']],
       ['mine', ['mine']],
+      ['drop', []],
     ]);
     expect(await offered('bob', 'user')).toEqual([
       ['canvas', ['token', 'repos']],
+      ['drop', []],
     ]);
     expect(await offered('ana', 'group')).toEqual([['canvas', ['wiki']]]);
     await expect(t.registry.usable('mine', 'bob')).rejects.toThrow(

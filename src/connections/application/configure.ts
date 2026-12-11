@@ -20,12 +20,14 @@ import {
 import {
   checkOwner,
   kindOf,
+  usableBy,
   type ConnectorEntry,
 } from '../domain/connector.js';
 import {
   AccountConnectedError,
   ConfigureRefusedError,
   ConnectorUnavailableError,
+  NoSuchConnectorError,
   NoSuchGroupError,
   OnePerOwnerError,
   PerUserConnectorError,
@@ -97,8 +99,11 @@ export class Configure {
   }
 
   // The user's one connection of a perUser connector, as the hub makes it
-  // on first use (OwnConnections): no answers, nobody to answer a step
+  // on first use (OwnConnections): no answers, nobody to answer a step.
+  // NoSuchConnectorError for a connector that isn't perUser
   async perUser(userId: string, connector: ConnectorEntry, kind: string) {
+    if (!connector.perUser || !usableBy(connector, userId))
+      throw new NoSuchConnectorError(connector.id);
     return this.configure(
       connector,
       kind,

@@ -193,7 +193,7 @@ export class ConnectionExistsError extends ConflictError {
 // A perUser connector's connection is the hub's to make, on first use, and
 // a part of it writes to it for the user (uploads): it's not connected,
 // configured again or read now by hand
-export class PerUserConnectorError extends ConflictError {
+export class PerUserConnectorError extends UnprocessableError {
   readonly reason = 'PER_USER_CONNECTOR';
 
   constructor(readonly connectorId: string) {

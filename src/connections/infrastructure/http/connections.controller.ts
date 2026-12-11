@@ -41,10 +41,6 @@ import {
   connectorResponse,
 } from './responses.js';
 
-// a perUser connector's connection, refused to its user's own routes
-const PER_USER =
-  "the connector makes its connection itself, on first use (your uploads'), and it isn't configured by hand (code PER_USER_CONNECTOR)";
-
 // what a configure route may answer, besides its form or connection; a
 // user's own may also be refused a perUser connector
 export const ConfigureAnswers = (own = false) =>
@@ -58,12 +54,14 @@ export const ConfigureAnswers = (own = false) =>
     }),
     ApiConflictResponse({
       description:
-        'the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED)' +
-        (own ? `; or ${PER_USER}` : ''),
+        'the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED)',
     }),
     ApiUnprocessableEntityResponse({
       description:
-        'the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup',
+        'the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup' +
+        (own
+          ? "; or the connector makes its connection itself, on first use (your uploads'), and it isn't configured by hand (PER_USER_CONNECTOR)"
+          : ''),
     }),
     ApiServiceUnavailableResponse({
       description:
@@ -84,7 +82,7 @@ export class ConnectorsController {
   @ApiOkResponse({
     type: [ConnectorResponse],
     description:
-      'the connectors you may connect, each with the kinds of connection you may make and their first fields',
+      "the connectors you may connect, each with the kinds of connection you may make and their first fields; one the hub connects for you on first use (your uploads') with none, for its name",
   })
   async list(@CurrentUserId() userId: string): Promise<ConnectorResponse[]> {
     return (await this.connectors.offered(userId, 'user')).map(
@@ -176,7 +174,7 @@ export class ConnectionsController {
   @Limited('link')
   @ApiAcceptedResponse({ description: 'a run of it is asked for' })
   @ApiNotFoundResponse({ description: 'no connection of yours of that id' })
-  @ApiConflictResponse({
+  @ApiUnprocessableEntityResponse({
     description:
       "the connector makes its connection itself (your uploads'), and its runs are its writes: it isn't read now (code PER_USER_CONNECTOR)",
   })

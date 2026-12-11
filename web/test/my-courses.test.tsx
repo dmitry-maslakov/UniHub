@@ -16,6 +16,14 @@ const connectors = [
     kinds: [],
   },
   { id: 'git', title: 'Git', description: null, personal: false, kinds: [] },
+  // the user's uploads': listed for its name, nothing of it to connect
+  {
+    id: 'uploads',
+    title: 'Your files',
+    description: null,
+    personal: true,
+    kinds: [],
+  },
 ];
 const connection = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -100,6 +108,22 @@ describe('My courses', () => {
     expect(await within(row).findByText('Canvas')).toBeVisible();
     expect(within(row).getByText('Git')).toBeVisible();
     expect(within(row).getByText('2026')).toBeVisible();
+  });
+
+  it("names the user's uploads among a course's sources", async () => {
+    signedIn();
+    server.use(
+      http.get(api('/courses'), () =>
+        HttpResponse.json([{ ...os, sources: ['canvas', 'uploads'] }]),
+      ),
+      ...connections(),
+    );
+    renderApp('/');
+
+    const list = await screen.findByRole('list', { name: 'Your courses' });
+    const row = within(list).getByRole('link', { name: /Operativni sistemi/ });
+    expect(await within(row).findByText('Your files')).toBeVisible();
+    expect(within(row).queryByText('uploads')).toBeNull();
   });
 
   it('hides a course into a list of its own, and shows it again from there', async () => {

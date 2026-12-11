@@ -340,15 +340,16 @@ describe('uploads', { timeout: 60_000 }, () => {
       .expect(204);
   });
 
-  it("keeps the uploads' connection the hub's: not offered, configured or read now by hand", async () => {
+  it("keeps the uploads' connection the hub's: not connected, configured or read now by hand", async () => {
     const dee = await signUp('dee@uploads.test');
     await folder(dee, 'A');
     const connectors = await http()
       .get('/api/connectors')
       .set('cookie', dee)
       .expect(200);
-    expect(connectors.body).not.toContainEqual(
-      expect.objectContaining({ id: 'uploads' }),
+    // for its name alone: nothing of it to connect
+    expect(connectors.body).toContainEqual(
+      expect.objectContaining({ id: 'uploads', kinds: [] }),
     );
     const [own] = (
       await http().get('/api/me/connections').set('cookie', dee).expect(200)
@@ -367,7 +368,7 @@ describe('uploads', { timeout: 60_000 }, () => {
     ];
     for (const request of refused) {
       const answer = await request().set('cookie', dee);
-      expect(answer.status).toBe(409);
+      expect(answer.status).toBe(422);
       expect(answer.body).toMatchObject({ code: 'PER_USER_CONNECTOR' });
     }
   });

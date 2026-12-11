@@ -178,6 +178,27 @@ describe('connections', () => {
     expect(screen.getByText(/Run by someone else/)).toBeVisible();
   });
 
+  it('offers nothing of a connector listed with no kind, such as the uploads', async () => {
+    hub({
+      connectors: [
+        canvas,
+        {
+          id: 'uploads',
+          title: 'Your files',
+          description: null,
+          personal: true,
+          kinds: [],
+        },
+      ],
+    });
+    renderApp('/connections');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Canvas', level: 3 }),
+    ).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Your files' })).toBeNull();
+  });
+
   it('does not offer a kind of one that is connected already', async () => {
     hub({ connections: [connection()] });
     renderApp('/connections');

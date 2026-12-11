@@ -2432,7 +2432,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description the connectors you may connect, each with the kinds of connection you may make and their first fields */
+            /** @description the connectors you may connect, each with the kinds of connection you may make and their first fields; one the hub connects for you on first use (your uploads') with none, for its name */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2519,14 +2519,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED); or the connector makes its connection itself, on first use (your uploads'), and it isn't configured by hand (code PER_USER_CONNECTOR) */
+            /** @description the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED) */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup */
+            /** @description the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup; or the connector makes its connection itself, on first use (your uploads'), and it isn't configured by hand (PER_USER_CONNECTOR) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2604,14 +2604,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED); or the connector makes its connection itself, on first use (your uploads'), and it isn't configured by hand (code PER_USER_CONNECTOR) */
+            /** @description the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED) */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup */
+            /** @description the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup; or the connector makes its connection itself, on first use (your uploads'), and it isn't configured by hand (PER_USER_CONNECTOR) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2687,7 +2687,7 @@ export interface operations {
                 content?: never;
             };
             /** @description the connector makes its connection itself (your uploads'), and its runs are its writes: it isn't read now (code PER_USER_CONNECTOR) */
-            409: {
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

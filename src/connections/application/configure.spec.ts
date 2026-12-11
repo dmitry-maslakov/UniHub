@@ -242,6 +242,15 @@ describe('Configure', () => {
       expect(t.transport.requests).toHaveLength(1);
     });
 
+    it("makes the hub's connection of a perUser connector alone", async () => {
+      const t = setup([builtin('canvas')], { answer: () => done({}) });
+      const canvas = (await t.connectorRows.find('canvas'))!;
+      await expect(t.configure.perUser('ana', canvas, 'token')).rejects.toThrow(
+        NoSuchConnectorError,
+      );
+      expect(t.transport.requests).toEqual([]);
+    });
+
     it('makes as many as asked of a kind that makes many', async () => {
       const t = setup([builtin('canvas')], {
         answer: (r) => done({ label: answersOf(r).repo }),
