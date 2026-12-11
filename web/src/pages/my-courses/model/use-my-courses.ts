@@ -1,6 +1,7 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { usePrevious } from '@mantine/hooks';
+import { myConnectionsQuery } from '@/entities/connection';
 import { coursesQuery } from '@/entities/course';
 import { isUploadsOnly } from '@/entities/upload';
 import {
@@ -10,7 +11,6 @@ import {
   runsQuery,
   whileFirstRun,
 } from '@/entities/run';
-import { api } from '@/shared/api';
 
 const withoutUploads = <C extends Parameters<typeof isUploadsOnly>[0]>(
   courses: C[],
@@ -22,7 +22,7 @@ const withoutUploads = <C extends Parameters<typeof isUploadsOnly>[0]>(
 // have answered), and once more as it ends, so what it found shows without a
 // reload
 export function useMyCourses() {
-  const connections = useQuery(api.queryOptions('get', '/api/me/connections'));
+  const connections = useQuery(myConnectionsQuery());
   const runs = useQueries({
     queries: (connections.data ?? []).map(({ id }) => runsQuery(id)),
   });

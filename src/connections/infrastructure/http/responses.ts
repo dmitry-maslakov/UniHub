@@ -103,6 +103,11 @@ export class ConnectionResponse implements ConnectionView {
   })
   expiresAt!: Date | null;
   @ApiProperty() createdAt!: Date;
+  @ApiProperty({
+    description:
+      "a perUser connector's (your uploads): the hub makes it on first use and writes to it, so it isn't configured again or read now",
+  })
+  perUser!: boolean;
 }
 
 // a group's connection as its members see it: no settings, no owner
@@ -179,5 +184,8 @@ export const configureResponse = (
   outcome: ConfigureOutcome,
 ): ConfigureResponse => ({
   form: outcome.form ?? null,
-  connection: outcome.connection ? connectionView(outcome.connection) : null,
+  // Configure settles none of a perUser connector's by hand
+  connection: outcome.connection
+    ? connectionView(outcome.connection, false)
+    : null,
 });

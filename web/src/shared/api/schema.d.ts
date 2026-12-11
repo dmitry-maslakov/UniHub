@@ -1191,6 +1191,8 @@ export interface components {
             expiresAt: string | null;
             /** Format: date-time */
             createdAt: string;
+            /** @description a perUser connector's (your uploads): the hub makes it on first use and writes to it, so it isn't configured again or read now */
+            perUser: boolean;
         };
         FormResponse: {
             /** @description the step to name when answering it */
@@ -2430,7 +2432,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description the connectors you may connect, each with the kinds of connection you may make and their first fields */
+            /** @description the connectors you may connect, each with the kinds of connection you may make and their first fields; one the hub connects for you on first use (your uploads') with none, for its name */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2524,7 +2526,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup */
+            /** @description the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup; or the connector makes its connection itself, on first use (your uploads'), and it isn't configured by hand (PER_USER_CONNECTOR) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2609,7 +2611,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup */
+            /** @description the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup; or the connector makes its connection itself, on first use (your uploads'), and it isn't configured by hand (PER_USER_CONNECTOR) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2679,6 +2681,13 @@ export interface operations {
             };
             /** @description no connection of yours of that id */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the connector makes its connection itself (your uploads'), and its runs are its writes: it isn't read now (code PER_USER_CONNECTOR) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

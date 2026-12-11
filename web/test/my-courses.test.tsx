@@ -16,6 +16,14 @@ const connectors = [
     kinds: [],
   },
   { id: 'git', title: 'Git', description: null, personal: false, kinds: [] },
+  // the user's uploads': listed for its name, nothing of it to connect
+  {
+    id: 'uploads',
+    title: 'Your files',
+    description: null,
+    personal: true,
+    kinds: [],
+  },
 ];
 const connection = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -27,6 +35,7 @@ const connection = {
   status: 'active',
   expiresAt: null,
   createdAt: '2026-12-01T10:00:00.000Z',
+  perUser: false,
 };
 const run = (status: string, over = {}) => ({
   id: 'r1',
@@ -99,6 +108,22 @@ describe('My courses', () => {
     expect(await within(row).findByText('Canvas')).toBeVisible();
     expect(within(row).getByText('Git')).toBeVisible();
     expect(within(row).getByText('2026')).toBeVisible();
+  });
+
+  it("names the user's uploads among a course's sources", async () => {
+    signedIn();
+    server.use(
+      http.get(api('/courses'), () =>
+        HttpResponse.json([{ ...os, sources: ['canvas', 'uploads'] }]),
+      ),
+      ...connections(),
+    );
+    renderApp('/');
+
+    const list = await screen.findByRole('list', { name: 'Your courses' });
+    const row = within(list).getByRole('link', { name: /Operativni sistemi/ });
+    expect(await within(row).findByText('Your files')).toBeVisible();
+    expect(within(row).queryByText('uploads')).toBeNull();
   });
 
   it('hides a course into a list of its own, and shows it again from there', async () => {
@@ -344,6 +369,26 @@ describe('My courses', () => {
       'href',
       '/sources',
     );
+  });
+
+  it("shows no status for the user's uploads' connection, whose runs are their writes", async () => {
+    signedIn();
+    server.use(
+      http.get(api('/courses'), () => HttpResponse.json([os])),
+      http.get(api('/connectors'), () => HttpResponse.json(connectors)),
+      http.get(api('/me/connections'), () =>
+        HttpResponse.json([
+          { ...connection, connector: 'uploads', kind: 'files', perUser: true },
+        ]),
+      ),
+      http.get(api('/me/connections/:id/runs'), () =>
+        HttpResponse.json([run('failed', { failCode: 'auth' })]),
+      ),
+    );
+    renderApp('/');
+
+    await screen.findByRole('list', { name: 'Your courses' });
+    expect(screen.queryByRole('heading', { name: 'Your sources' })).toBeNull();
   });
 
   it('shows no status for sources that are up to date', async () => {

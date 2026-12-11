@@ -92,6 +92,7 @@ const connection = (
   status: 'active',
   expiresAt: null,
   createdAt: '2026-12-01T10:00:00.000Z',
+  perUser: false,
   ...over,
 });
 
@@ -145,6 +146,26 @@ describe('connections', () => {
     expect(within(rows[1]!).queryByText('Needs connecting again')).toBeNull();
   });
 
+  it("leaves the user's uploads' connection to My files", async () => {
+    hub({
+      connections: [
+        connection({ id: 'c1', label: 'Alpha' }),
+        connection({
+          id: 'c2',
+          connector: 'uploads',
+          kind: 'files',
+          label: 'Your files',
+          perUser: true,
+        }),
+      ],
+    });
+    renderApp('/connections');
+
+    const list = await screen.findByRole('list', { name: 'Your connections' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(list).queryByText('Your files')).toBeNull();
+  });
+
   it('says so when there is nothing yet, and offers the sources by what the connector says', async () => {
     hub();
     renderApp('/connections');
@@ -155,6 +176,27 @@ describe('connections', () => {
     ).toBeVisible();
     expect(screen.getByText('The school LMS')).toBeVisible();
     expect(screen.getByText(/Run by someone else/)).toBeVisible();
+  });
+
+  it('offers nothing of a connector listed with no kind, such as the uploads', async () => {
+    hub({
+      connectors: [
+        canvas,
+        {
+          id: 'uploads',
+          title: 'Your files',
+          description: null,
+          personal: true,
+          kinds: [],
+        },
+      ],
+    });
+    renderApp('/connections');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Canvas', level: 3 }),
+    ).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Your files' })).toBeNull();
   });
 
   it('does not offer a kind of one that is connected already', async () => {

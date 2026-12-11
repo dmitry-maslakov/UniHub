@@ -46,7 +46,7 @@ describe('OwnConnections', () => {
     const first = await t.own.ensure('ana', 'uploads');
     // as if the check before had seen none yet
     vi.spyOn(t.own, 'of').mockResolvedValueOnce(null);
-    vi.spyOn(t.configure, 'asUser').mockRejectedValueOnce(
+    vi.spyOn(t.configure, 'perUser').mockRejectedValueOnce(
       new ConnectionExistsError('uploads'),
     );
     expect((await t.own.ensure('ana', 'uploads')).id).toBe(first.id);

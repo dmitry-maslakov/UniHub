@@ -3,10 +3,12 @@ import {
   AccountConnectedError,
   ConfigureRefusedError,
   ConnectorUnavailableError,
+  NoSuchConnectionError,
   NoSuchConnectorError,
   NoSuchGroupError,
   OnePerOwnerError,
   OwnerNotAllowedError,
+  PerUserConnectorError,
 } from '../domain/errors.js';
 import { ConnectionRemovedEvent, RunRequestedEvent } from '../domain/events.js';
 import {
@@ -205,29 +207,48 @@ describe('Configure', () => {
       expect(t.connections.rows.size).toBe(2);
     });
 
-    it('refuses a second connection of a perUser connector, of any kind, but one for each user', async () => {
+    it('makes one connection of a perUser connector per user, of any kind', async () => {
       const t = setup([perUser('drop')], {
-        answer: (r) => done({ label: answersOf(r).name }),
+        answer: (r) => done({ label: answersOf(r).name ?? 'own' }),
       });
-      const { connection } = await t.configure.asUser('ana', 'drop', 'repos', {
-        answers: { name: 'a' },
-      });
+      const drop = (await t.connectorRows.find('drop'))!;
+      const { connection } = await t.configure.perUser('ana', drop, 'repos');
       expect(connection!.snapshot).toMatchObject({
         owner: { type: 'user', id: 'ana' },
         space: 'p:' + connection!.id,
       });
       for (const kind of ['repos', 'token'])
-        await expect(
-          t.configure.asUser('ana', 'drop', kind, { answers: { name: 'b' } }),
-        ).rejects.toThrow(OnePerOwnerError);
-      // configured again, it's the same one
-      await t.configure.again('ana', connection!.id, {
-        answers: { name: 'c' },
-      });
-      await t.configure.asUser('bob', 'drop', 'repos', {
-        answers: { name: 'a' },
-      });
+        await expect(t.configure.perUser('ana', drop, kind)).rejects.toThrow(
+          OnePerOwnerError,
+        );
+      await t.configure.perUser('bob', drop, 'repos');
       expect(t.connections.rows.size).toBe(2);
+    });
+
+    it("leaves a perUser connector's connection to the hub: none made or configured again by hand", async () => {
+      const t = setup([perUser('drop')], { answer: () => done({}) });
+      await expect(
+        t.configure.asUser('ana', 'drop', 'repos', { answers: {} }),
+      ).rejects.toThrow(PerUserConnectorError);
+      const drop = (await t.connectorRows.find('drop'))!;
+      const { connection } = await t.configure.perUser('ana', drop, 'repos');
+      await expect(
+        t.configure.again('ana', connection!.id, { answers: {} }),
+      ).rejects.toThrow(PerUserConnectorError);
+      // someone else's is none to them, as any connection is
+      await expect(
+        t.configure.again('bob', connection!.id, { answers: {} }),
+      ).rejects.toThrow(NoSuchConnectionError);
+      expect(t.transport.requests).toHaveLength(1);
+    });
+
+    it("makes the hub's connection of a perUser connector alone", async () => {
+      const t = setup([builtin('canvas')], { answer: () => done({}) });
+      const canvas = (await t.connectorRows.find('canvas'))!;
+      await expect(t.configure.perUser('ana', canvas, 'token')).rejects.toThrow(
+        NoSuchConnectorError,
+      );
+      expect(t.transport.requests).toEqual([]);
     });
 
     it('makes as many as asked of a kind that makes many', async () => {

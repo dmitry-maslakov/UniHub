@@ -47,9 +47,7 @@ export class OwnConnections {
       throw new NoSuchConnectorError(connectorId);
     let outcome;
     try {
-      outcome = await this.configure.asUser(userId, connectorId, kind.id, {
-        answers: {},
-      });
+      outcome = await this.configure.perUser(userId, connector, kind.id);
     } catch (error) {
       // made meanwhile, by a first use at the same time
       if (

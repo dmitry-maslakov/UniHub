@@ -20,14 +20,17 @@ import {
 import {
   checkOwner,
   kindOf,
+  usableBy,
   type ConnectorEntry,
 } from '../domain/connector.js';
 import {
   AccountConnectedError,
   ConfigureRefusedError,
   ConnectorUnavailableError,
+  NoSuchConnectorError,
   NoSuchGroupError,
   OnePerOwnerError,
+  PerUserConnectorError,
   SeedNotSettledError,
 } from '../domain/errors.js';
 import { RunRequestedEvent } from '../domain/events.js';
@@ -82,7 +85,8 @@ export class Configure {
     private readonly events: EventBus,
   ) {}
 
-  // a connection of the user's own
+  // A connection of the user's own, as they make it. A perUser
+  // connector's is the hub's to make (PerUserConnectorError)
   async asUser(
     userId: string,
     connectorId: string,
@@ -90,7 +94,23 @@ export class Configure {
     input: ConfigureInput,
   ) {
     const connector = await this.connectors.usable(connectorId, userId);
+    if (connector.perUser) throw new PerUserConnectorError(connectorId);
     return this.configure(connector, kind, userOwner(userId), input, null);
+  }
+
+  // The user's one connection of a perUser connector, as the hub makes it
+  // on first use (OwnConnections): no answers, nobody to answer a step.
+  // NoSuchConnectorError for a connector that isn't perUser
+  async perUser(userId: string, connector: ConnectorEntry, kind: string) {
+    if (!connector.perUser || !usableBy(connector, userId))
+      throw new NoSuchConnectorError(connector.id);
+    return this.configure(
+      connector,
+      kind,
+      userOwner(userId),
+      { answers: {} },
+      null,
+    );
   }
 
   // a group's connection, which only an admin makes
@@ -110,11 +130,13 @@ export class Configure {
     return this.configure(connector, kind, groupOwner(groupId), input, null);
   }
 
-  // a connection configured again, by its owner or (a group's) an admin
+  // A connection configured again, by its owner or (a group's) an admin;
+  // a perUser connector's never is (PerUserConnectorError)
   async again(actorId: string, connectionId: string, input: ConfigureInput) {
     const connection = await this.owned.changeableBy(actorId, connectionId);
     const { connectorId, kind } = connection.snapshot;
     const connector = await this.connectors.get(connectorId);
+    if (connector.perUser) throw new PerUserConnectorError(connectorId);
     return this.configure(connector, kind, connection.owner, input, connection);
   }
 

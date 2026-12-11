@@ -39,7 +39,6 @@ import {
   type RunConnection,
   type RunConnector,
 } from './queries.js';
-import { connectionView } from './views.js';
 
 @QueryHandler(AccessibleConnectionsQuery)
 export class AccessibleConnectionsHandler implements IQueryHandler<AccessibleConnectionsQuery> {
@@ -69,7 +68,7 @@ export class ConnectionsOfUserHandler implements IQueryHandler<ConnectionsOfUser
   constructor(private readonly connections: Connections) {}
 
   async execute({ userId }: ConnectionsOfUserQuery) {
-    return (await this.connections.ofUser(userId)).map(connectionView);
+    return this.connections.viewsOf(userId);
   }
 }
 

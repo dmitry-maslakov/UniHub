@@ -1,9 +1,16 @@
 import {
   NoSuchConnectionError,
+  PerUserConnectorError,
   UnreadableSecretsError,
 } from '../domain/errors.js';
 import { ConnectionRemovedEvent, RunRequestedEvent } from '../domain/events.js';
-import { builtin, done, personal, setup } from './connections.fakes.js';
+import {
+  builtin,
+  done,
+  perUser,
+  personal,
+  setup,
+} from './connections.fakes.js';
 
 const SITE = 'https://canvas.example.edu';
 
@@ -82,6 +89,27 @@ describe('Connections', () => {
     expect(t.events.published).toEqual([
       new RunRequestedEvent(own.id, 'manual'),
       new RunRequestedEvent(wiki.id, 'manual'),
+    ]);
+  });
+
+  it("of a perUser connector aren't read now by hand, and say so", async () => {
+    const t = setup([builtin('canvas'), perUser('drop')], {
+      answer: () => done({}),
+    });
+    const own = await t.own.ensure('ana', 'drop');
+    const canvas = (
+      await t.configure.asUser('ana', 'canvas', 'token', { answers: {} })
+    ).connection!;
+    t.events.published.length = 0;
+    await expect(t.owned.requestRun('ana', own.id)).rejects.toThrow(
+      PerUserConnectorError,
+    );
+    expect(t.events.published).toEqual([]);
+    expect(
+      (await t.owned.viewsOf('ana')).map(({ id, perUser }) => [id, perUser]),
+    ).toEqual([
+      [own.id, true],
+      [canvas.id, false],
     ]);
   });
 
