@@ -26,7 +26,7 @@ export default {
       title: 'Nema šta da se poveže',
       body: 'Na ovom UniHub-u nema izvora čiji nalog možeš da povežeš.',
     },
-    action: 'Poveži {{kind}}',
+    action: 'Poveži',
     actionAria: 'Poveži {{kind}} izvora {{connector}}',
     personal:
       'Vodi ga neko drugi: ono što čita pripada samo njemu i ne ide nikome drugom.',

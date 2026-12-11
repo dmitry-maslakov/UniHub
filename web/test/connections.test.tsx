@@ -140,9 +140,9 @@ describe('connections', () => {
     const list = await screen.findByRole('list', { name: 'Your connections' });
     const rows = within(list).getAllByRole('listitem');
     expect(rows[0]).toHaveTextContent(
-      'ZetaNeeds connecting againCanvas, Canvas account · Credential works until Dec 30, 2026',
+      'ZetaNeeds connecting againCanvas · Credential works until Dec 30, 2026',
     );
-    expect(rows[1]).toHaveTextContent('AlphaCanvas, Canvas account');
+    expect(rows[1]).toHaveTextContent('AlphaCanvas');
     expect(within(rows[1]!).queryByText('Needs connecting again')).toBeNull();
   });
 
