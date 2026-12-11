@@ -4,6 +4,7 @@ import type { ContentHash } from '@app/kernel';
 import { QueryBus } from '@nestjs/cqrs';
 import { VisibleHashesQuery, type LinkScope } from '../../catalog/contracts.js';
 import { ListContainedQuery } from '../../processing/contracts.js';
+import type { CourseSetting } from '../../connections/contracts.js';
 import type { AccessScope } from './scope.js';
 
 // The bytes a user's scope reads, by sha256, kept a while per user and
@@ -58,6 +59,26 @@ export class VisibleHashes {
     );
   }
 
+  // The top items a search covers by default (README, Course modes), kept
+  // as the hashes are: under the scope's fingerprint and the user's
+  // settings, so a mode set or a scope changed counts at once, and a top
+  // item an admin links to a course, or a new one, once the kept list runs
+  // out (the adapter's time). `read` works them out on a miss
+  async rootsByDefault(
+    scope: AccessScope,
+    settings: readonly CourseSetting[],
+    read: () => Promise<string[]>,
+  ): Promise<readonly string[]> {
+    const key = `${scope.fingerprint(scope.links())}:roots:${digest(
+      settings.map(({ space, key, mode }) => `${space}\0${key}\0${mode}`),
+    )}`;
+    const kept = await this.cache.get(scope.userId, key);
+    if (kept) return kept;
+    const rootIds = await read();
+    await this.cache.put(scope.userId, key, rootIds);
+    return rootIds;
+  }
+
   private async kept(
     scope: AccessScope,
     rootIds: readonly string[] | undefined,
@@ -74,7 +95,7 @@ export class VisibleHashes {
       !links.grantRoots.length
     )
       return new Set();
-    const key = `${scope.fingerprint(links)}${rootIds ? `:${rootsKey(rootIds)}` : ''}${suffix}`;
+    const key = `${scope.fingerprint(links)}${rootIds ? `:${digest([...new Set(rootIds)].sort())}` : ''}${suffix}`;
     const kept = await this.cache.get(scope.userId, key);
     if (kept) return new Set(kept);
     const hashes = await read(links);
@@ -83,11 +104,9 @@ export class VisibleHashes {
   }
 }
 
-// top items as a part of a cache key: the same ones in any order are one
-const rootsKey = (rootIds: readonly string[]) =>
-  createHash('sha256')
-    .update([...new Set(rootIds)].sort().join('\n'))
-    .digest('base64url');
+// lines as a part of a cache key
+const digest = (lines: readonly string[]) =>
+  createHash('sha256').update(lines.join('\n')).digest('base64url');
 
 // the hashes a search finds among the links of a scope, of these top items
 // alone if named: their bytes and texts, and the members with a text of the

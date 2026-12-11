@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { QueryBus } from '@nestjs/cqrs';
 import type { ContentHash } from '@app/kernel';
 import { ListFindingsQuery } from '../../catalog/contracts.js';
+import { CourseSettingsOfQuery } from '../../connections/contracts.js';
 import {
   ListContainersQuery,
   SearchTextsQuery,
@@ -96,10 +97,16 @@ export class CourseSearch {
   }
 
   // the top items of the courses the user keeps on My courses or in search
+  // (kept a while: VisibleHashes.rootsByDefault)
   private async byDefault(scope: AccessScope) {
-    const { courses } = await this.readable.coursesIn(scope);
-    return courses
-      .filter(({ mode }) => mode !== 'background')
-      .flatMap(({ tops }) => tops.map(({ itemId }) => itemId));
+    const settings = await this.queries.execute(
+      new CourseSettingsOfQuery(scope.userId),
+    );
+    return this.visible.rootsByDefault(scope, settings, async () => {
+      const { courses } = await this.readable.coursesIn(scope);
+      return courses
+        .filter(({ mode }) => mode !== 'background')
+        .flatMap(({ tops }) => tops.map(({ itemId }) => itemId));
+    });
   }
 }

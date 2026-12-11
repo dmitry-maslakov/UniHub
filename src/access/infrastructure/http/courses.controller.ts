@@ -74,7 +74,7 @@ export class CoursesController {
   }
 
   @Put(':slug/mode')
-  @Limited('picks')
+  @Limited('courses')
   @ApiTooManyRequestsResponse({ description: '30 a minute' })
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiNoContentResponse({
@@ -94,7 +94,7 @@ export class CoursesController {
   }
 
   @Delete(':slug/mode')
-  @Limited('picks')
+  @Limited('courses')
   @ApiTooManyRequestsResponse({ description: '30 a minute' })
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiNoContentResponse({
@@ -109,7 +109,7 @@ export class CoursesController {
   }
 
   @Put(':slug/hidden')
-  @Limited('picks')
+  @Limited('courses')
   @ApiTooManyRequestsResponse({ description: '30 a minute' })
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiNoContentResponse({
@@ -124,7 +124,7 @@ export class CoursesController {
   }
 
   @Delete(':slug/hidden')
-  @Limited('picks')
+  @Limited('courses')
   @ApiTooManyRequestsResponse({ description: '30 a minute' })
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiNoContentResponse({

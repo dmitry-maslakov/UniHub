@@ -41,7 +41,16 @@ export class PrismaCourseSettingRepository extends CourseSettingRepository {
     });
   }
 
+  // their settings, and their rows from before modes (Subscription,
+  // HiddenCourse) till those tables are dropped: the migration's triggers
+  // refuse a delete that doesn't say it's this, in its transaction
   async removeAllOf(userId: string) {
-    await this.txHost.tx.courseSetting.deleteMany({ where: { userId } });
+    await this.txHost.withTransaction(async () => {
+      const tx = this.txHost.tx;
+      await tx.courseSetting.deleteMany({ where: { userId } });
+      await tx.$executeRaw`SELECT set_config('unihub.old_course_rows', 'remove', true)`;
+      await tx.subscription.deleteMany({ where: { userId } });
+      await tx.hiddenCourse.deleteMany({ where: { userId } });
+    });
   }
 }

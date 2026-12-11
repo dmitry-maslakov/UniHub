@@ -13,6 +13,7 @@ import {
   UserGroups,
   type ConnectionStanding,
 } from './scope.js';
+import type { CourseSetting } from '../../connections/contracts.js';
 import { VisibleHashCache, VisibleHashes } from './visible-hashes.js';
 
 class InMemoryCache extends VisibleHashCache {
@@ -92,6 +93,8 @@ function setUp() {
     of: async () => hashes.of(await scopes.of('ana')),
     searchable: async (rootIds?: readonly string[]) =>
       hashes.searchable(await scopes.of('ana'), { rootIds }),
+    roots: async (settings: CourseSetting[], read: () => Promise<string[]>) =>
+      hashes.rootsByDefault(await scopes.of('ana'), settings, read),
   };
 }
 
@@ -175,5 +178,21 @@ describe('VisibleHashes', () => {
     const { searchable, asked } = setUp();
     expect(await searchable([])).toEqual(new Set());
     expect(asked()).toBe(0);
+  });
+
+  it('keeps the top items searched by default till a setting or the scope changes', async () => {
+    const { roots, state } = setUp();
+    const read = vi.fn(async () => ['os-root']);
+    const main: CourseSetting[] = [
+      { space: 'canvas', key: 'os', mode: 'main' },
+    ];
+    expect(await roots(main, read)).toEqual(['os-root']);
+    expect(await roots(main, read)).toEqual(['os-root']);
+    expect(read).toHaveBeenCalledTimes(1);
+    await roots([{ ...main[0], mode: 'search' }], read);
+    expect(read).toHaveBeenCalledTimes(2);
+    state.connections = [active('mine', 1)];
+    await roots(main, read);
+    expect(read).toHaveBeenCalledTimes(3);
   });
 });

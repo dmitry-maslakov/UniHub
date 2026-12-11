@@ -229,6 +229,24 @@ describe('identity', { timeout: 20_000 }, () => {
     await post('/api-key/create', { name: 'agent' }, cookie).expect(200);
     const prisma = app.get(PrismaService);
     expect(await prisma.apikey.count({ where: { referenceId: id } })).toBe(1);
+    await prisma.courseSetting.create({
+      data: { userId: id, space: 'canvas', key: 'os', mode: 'main' },
+    });
+    await expect(
+      prisma.hiddenCourse.create({
+        data: { userId: id, space: 'canvas', key: 'os' },
+      }),
+    ).rejects.toMatchObject({ code: 'P2034' });
+    // as one written before the migration
+    await prisma.$transaction([
+      prisma.$executeRaw`SET LOCAL session_replication_role = replica`,
+      prisma.hiddenCourse.create({
+        data: { userId: id, space: 'canvas', key: 'os' },
+      }),
+    ]);
+    await expect(
+      prisma.hiddenCourse.deleteMany({ where: { userId: id } }),
+    ).rejects.toMatchObject({ code: 'P2034' });
 
     const wrong = await post('/delete-user', { password: 'not it' }, cookie);
     expect(wrong.status).toBe(400);
@@ -238,6 +256,17 @@ describe('identity', { timeout: 20_000 }, () => {
     );
     expect(await prisma.user.count({ where: { id } })).toBe(0);
     expect(await prisma.apikey.count({ where: { referenceId: id } })).toBe(0);
+    // connections' course settings, and a row from before modes, which the
+    // migration's triggers refuse an app from before to write or delete (a
+    // write conflict, 40001: Prisma's P2034)
+    await vi.waitFor(async () => {
+      expect(await prisma.courseSetting.count({ where: { userId: id } })).toBe(
+        0,
+      );
+      expect(await prisma.hiddenCourse.count({ where: { userId: id } })).toBe(
+        0,
+      );
+    });
   });
 
   it('asks a user with a password for it, even on a fresh session', async () => {

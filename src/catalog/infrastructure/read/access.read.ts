@@ -3,10 +3,12 @@ import { InjectTransactionHost } from '@nestjs-cls/transactional';
 import { Prisma } from '../../../generated/prisma/client.js';
 import type { PrismaTxHost } from '../../../platform/database/prisma.service.js';
 import {
+  ConnectionTopItemsQuery,
   CourseRootsQuery,
   GrantSourcesQuery,
   SetsInUseQuery,
   VisibleHashesQuery,
+  type ConnectionTopItem,
   type GrantSource,
 } from '../../application/access.queries.js';
 import { linkVisibleSql } from './access.js';
@@ -94,5 +96,23 @@ export class VisibleHashesHandler implements IQueryHandler<VisibleHashesQuery> {
       }
       ORDER BY 1`;
     return rows.map(({ hash }) => hash);
+  }
+}
+
+@QueryHandler(ConnectionTopItemsQuery)
+export class ConnectionTopItemsHandler implements IQueryHandler<ConnectionTopItemsQuery> {
+  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
+
+  async execute({ connectionIds }: ConnectionTopItemsQuery) {
+    if (!connectionIds.length) return [];
+    return this.txHost.tx.$queryRaw<ConnectionTopItem[]>`
+      SELECT DISTINCT c.id AS "connectionId", i.space, i.key
+      FROM unnest(${[...connectionIds]}::text[]) c(id)
+      JOIN "Link" l ON l."rootId" = l."itemId"
+        AND (l."connectionId" = c.id
+          OR l."setId" IN (SELECT cs."setId" FROM "ConnectionSet" cs
+                           WHERE cs."connectionId" = c.id))
+      JOIN "Item" i ON i.id = l."itemId"
+      ORDER BY 1, 2, 3`;
   }
 }

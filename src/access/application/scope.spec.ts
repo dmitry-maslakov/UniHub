@@ -187,30 +187,6 @@ describe('AccessScope', () => {
     expect((await world.of('ana')).setIds).toEqual(['commit-1']);
   });
 
-  it('reads one connection alone through it, with its sets and no grant, none she cannot read', async () => {
-    world.standing.set('ana', { kind: 'reader', courses: ['os'] });
-    world.roots.set('os', ['os-2026']);
-    world.sets = [
-      { connectionId: 'ftn-wiki', setId: 'commit-1' },
-      { connectionId: 'ana-canvas', setId: 'commit-2' },
-    ];
-    const scope = await world.of('ana');
-    expect(scope.through('ftn-wiki')).toEqual({
-      all: false,
-      connectionIds: ['ftn-wiki'],
-      setIds: ['commit-1'],
-      grantRoots: [],
-      at: now,
-    });
-    expect(scope.through('math-wiki')).toEqual({
-      all: false,
-      connectionIds: [],
-      setIds: [],
-      grantRoots: [],
-      at: now,
-    });
-  });
-
   it("takes the top items of the courses granted her, for groups' connections to grant", async () => {
     world.standing.set('ana', { kind: 'reader', courses: ['os'] });
     world.roots.set('os', ['os-2025', 'os-2026']);
@@ -229,7 +205,7 @@ describe('AccessScope', () => {
     const { scopes, bus } = world.scopes();
     const scope = await scopes.of('ana', now);
     expect(scope.readsNothing).toBe(true);
-    for (const links of [scope.links(), scope.through('ftn-wiki')])
+    for (const links of [scope.links()])
       expect(links).toEqual({
         all: false,
         connectionIds: [],
@@ -240,17 +216,12 @@ describe('AccessScope', () => {
     expect(bus.sent).toHaveLength(1);
   });
 
-  it("reads everything but other users' own connections as an admin, her groups' through them alone too", async () => {
+  it("reads everything but other users' own connections as an admin", async () => {
     world.standing.set('ana', { kind: 'admin' });
-    world.sets = [{ connectionId: 'ftn-wiki', setId: 'commit-2' }];
     const scope = await world.of('ana');
     expect(scope.links()).toEqual({ all: true, viewer: 'ana' });
     expect(scope.fingerprint(scope.links())).toBe('all:ana');
     expect(scope.readsNothing).toBe(false);
-    expect(scope.through('ftn-wiki')).toMatchObject({
-      connectionIds: ['ftn-wiki'],
-      setIds: ['commit-2'],
-    });
   });
 
   it('reads nothing through a rejected or turned off connection', async () => {

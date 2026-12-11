@@ -14,6 +14,7 @@ import {
   type RecordMatch,
   type TextHit,
 } from '../../processing/contracts.js';
+import { CourseSettingsOfQuery } from '../../connections/contracts.js';
 import { CourseSearch } from './course-search.js';
 import { NotReadableError } from './errors.js';
 import type { Readable } from './readable.js';
@@ -148,6 +149,7 @@ function searching(
   } = {},
 ) {
   const queries = new FakeBus([
+    [CourseSettingsOfQuery, () => []],
     [
       VisibleHashesQuery,
       ({ options }: VisibleHashesQuery) =>

@@ -31,6 +31,7 @@ import { PrismaOwnTopItems } from './infrastructure/prisma-own-top-items.js';
 import {
   CourseRootsHandler,
   GrantSourcesHandler,
+  ConnectionTopItemsHandler,
   SetsInUseHandler,
   VisibleHashesHandler,
 } from './infrastructure/read/access.read.js';
@@ -111,6 +112,7 @@ import {
     SetsInUseHandler,
     CourseRootsHandler,
     GrantSourcesHandler,
+    ConnectionTopItemsHandler,
     VisibleHashesHandler,
     ContentNamesHandler,
     HeldContentsHandler,

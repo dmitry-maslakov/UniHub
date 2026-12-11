@@ -30,5 +30,6 @@ export abstract class CourseSettingRepository {
   ): Promise<void>;
   // none to drop is as good as dropped
   abstract reset(userId: string, courses: readonly CourseKey[]): Promise<void>;
+  // a deleted user's, those kept from before modes too
   abstract removeAllOf(userId: string): Promise<void>;
 }

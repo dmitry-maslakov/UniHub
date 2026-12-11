@@ -67,8 +67,8 @@ const stampOf = (connection: ConnectionStanding, at: Date) =>
 
 const EMPTY: readonly never[] = [];
 
-// A user's scope at a time: what they read (links(), or through one
-// connection alone, through()), and a fingerprint of either for caches
+// A user's scope at a time: what they read (links()), and a fingerprint of
+// it for caches
 export class AccessScope {
   private constructor(
     readonly userId: string,
@@ -187,14 +187,6 @@ export class AccessScope {
     return this.scope(this.connectionIds, this.setIds);
   }
 
-  // The links of one connection the user reads through, with the sets it
-  // uses and no grant: what its top items are, as the user reads them.
-  // None for one they don't read through now
-  through(connectionId: string): LinkScope {
-    const ids = this.epochs.has(connectionId) ? [connectionId] : EMPTY;
-    return this.scope(ids, this.setsOf(new Set(ids)), EMPTY);
-  }
-
   // Which of the links the user reads an item's metadata comes from, first
   // to last (catalog's Reader): their own connections', their groups', each
   // with the sets it uses; then anything else (a grant's, or for an admin
@@ -245,7 +237,6 @@ export class AccessScope {
   private scope(
     connectionIds: readonly string[],
     setIds: readonly string[],
-    grantRoots = this.grantRoots,
   ): LinkScope {
     if (this.banned)
       return {
@@ -259,7 +250,7 @@ export class AccessScope {
       all: false,
       connectionIds,
       setIds,
-      grantRoots: [...grantRoots].sort(),
+      grantRoots: [...this.grantRoots].sort(),
       at: this.at,
     };
   }

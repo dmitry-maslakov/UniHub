@@ -15,6 +15,17 @@ CREATE TABLE "CourseSetting" (
     CONSTRAINT "CourseSetting_pkey" PRIMARY KEY ("userId","space","key")
 );
 
+-- The moves and the triggers, all of it or none: prisma runs a migration's
+-- statements one by one, so a failure partway would leave some rows moved
+-- and the old tables still written to
+BEGIN;
+
+-- The old tables at once in the strongest mode: the copies below take
+-- every write committed before them, and none comes in between. An app
+-- from before that writes meanwhile waits for the commit, and the triggers
+-- at the end refuse it (README, Updating)
+LOCK TABLE "Subscription", "HiddenCourse" IN ACCESS EXCLUSIVE MODE;
+
 -- a subscription to a group's connection is `main` for its top items:
 -- those of its own links and of the sets it uses. A course the source
 -- makes later is in the background, as any other group's
@@ -32,11 +43,16 @@ ON CONFLICT DO NOTHING;
 INSERT INTO "CourseSetting" ("userId", "space", "key", "mode", "updatedAt")
 SELECT h."userId", h."space", h."key", 'background'::"CourseMode", now()
 FROM "HiddenCourse" h
-ON CONFLICT ("userId", "space", "key") DO UPDATE SET "mode" = 'background';
+ON CONFLICT ("userId", "space", "key")
+DO UPDATE SET "mode" = 'background', "updatedAt" = now();
 
--- an app from before, still running beside this one for a while (README,
--- Updating), has its subscribing and hiding refused rather than lost: the
--- tables are dropped once none runs
+-- An app from before, still running beside this one for a while, has its
+-- subscribing and hiding refused rather than lost, its unsubscribing and
+-- showing too: a write conflict, tried again on the new app. What the
+-- database removes with a connection (its foreign key's cascade, a
+-- trigger's depth past 0) goes as before, and so does what the new app
+-- removes of a deleted user's, saying so in its transaction. The tables
+-- are dropped once no app from before runs
 CREATE FUNCTION "course_settings_moved"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION USING ERRCODE = '40001', MESSAGE = 'moved to CourseSetting';
@@ -46,3 +62,13 @@ CREATE TRIGGER "Subscription_moved" BEFORE INSERT OR UPDATE ON "Subscription"
   FOR EACH ROW EXECUTE FUNCTION "course_settings_moved"();
 CREATE TRIGGER "HiddenCourse_moved" BEFORE INSERT OR UPDATE ON "HiddenCourse"
   FOR EACH ROW EXECUTE FUNCTION "course_settings_moved"();
+CREATE TRIGGER "Subscription_moved_delete" BEFORE DELETE ON "Subscription"
+  FOR EACH ROW WHEN (pg_trigger_depth() = 0
+    AND current_setting('unihub.old_course_rows', true) IS DISTINCT FROM 'remove')
+  EXECUTE FUNCTION "course_settings_moved"();
+CREATE TRIGGER "HiddenCourse_moved_delete" BEFORE DELETE ON "HiddenCourse"
+  FOR EACH ROW WHEN (pg_trigger_depth() = 0
+    AND current_setting('unihub.old_course_rows', true) IS DISTINCT FROM 'remove')
+  EXECUTE FUNCTION "course_settings_moved"();
+
+COMMIT;
