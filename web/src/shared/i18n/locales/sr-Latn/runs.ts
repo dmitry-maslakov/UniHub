@@ -11,11 +11,12 @@ export default {
     cancelled: 'Zaustavljeno',
   },
   progress: {
-    withEstimate: '{{upserts}} od oko {{expected}} stavki, {{blobs}} fajlova',
-    plain: 'Do sada {{upserts}} stavki, {{blobs}} fajlova',
+    withEstimate:
+      'Pročitano {{upserts}} od oko {{expected}} zapisa, preuzeto {{blobs}} fajlova',
+    plain: 'Do sada pročitano {{upserts}} zapisa, preuzeto {{blobs}} fajlova',
     aria: 'Napredak čitanja',
   },
-  firstRun: 'Čita se prvi put',
+  firstRun: 'Prvo čitanje',
   failed: {
     auth: 'Izvor je odbio tvoju prijavu. Poveži ga ponovo.',
     not_found: 'Izvor kaže da tamo nema ničega.',

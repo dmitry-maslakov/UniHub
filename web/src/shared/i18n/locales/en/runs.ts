@@ -8,11 +8,12 @@ export default {
     cancelled: 'Stopped',
   },
   progress: {
-    withEstimate: '{{upserts}} of about {{expected}} things, {{blobs}} files',
-    plain: '{{upserts}} things, {{blobs}} files so far',
+    withEstimate:
+      '{{upserts}} of about {{expected}} records read, {{blobs}} files downloaded',
+    plain: '{{upserts}} records read, {{blobs}} files downloaded so far',
     aria: 'Progress of the run',
   },
-  firstRun: 'Reading it for the first time',
+  firstRun: 'First read',
   failed: {
     auth: 'The source refused your sign-in. Connect it again.',
     not_found: 'The source says it has nothing there.',

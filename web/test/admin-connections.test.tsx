@@ -86,7 +86,7 @@ describe('admin, connections', () => {
       name: "Groups' connections",
     });
     expect(within(list).getByRole('listitem')).toHaveTextContent(
-      'Course wikipmwiki, A wiki · For FTN',
+      'Course wikipmwiki · For FTN',
     );
     expect(
       within(list).getByRole('button', { name: 'Connect Course wiki again' }),

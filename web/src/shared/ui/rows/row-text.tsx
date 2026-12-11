@@ -15,7 +15,7 @@ export function RowText({
 }) {
   const parts = meta?.filter(Boolean) ?? [];
   return (
-    <Stack gap={2} miw={0} style={{ flex: '1 1 14rem' }}>
+    <Stack gap={2} className={classes.text}>
       <Group gap="xs" wrap="wrap">
         <Text fw={600} className={classes.title}>
           {title}

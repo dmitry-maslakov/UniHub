@@ -1,4 +1,4 @@
-import { Button, Group, Stack, Text } from '@mantine/core';
+import { Button, Group, Text } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -7,7 +7,7 @@ import { configureAgain, ConfigureModal } from '@/features/add-connection';
 import { SignInAgain } from '@/features/sign-in-again';
 import type { Schemas } from '@/shared/api';
 import { useFormat } from '@/shared/i18n';
-import { Row, RowAction, RowText } from '@/shared/ui';
+import { Row, RowAction, RowBody, RowText } from '@/shared/ui';
 import { useConnectionActions } from '../api/connection-actions';
 
 // One of the user's connections: what it is and where it stands, and what
@@ -54,22 +54,23 @@ export function ConnectionRow({
 
   return (
     <Row>
-      <Stack gap={4} miw={0} style={{ flex: '1 1 14rem' }}>
+      <RowBody>
         <RowText
           title={label}
           badges={<ConnectionBadge status={connection.status} />}
           meta={[
-            t('kindOf', {
-              connector: connector?.title ?? connection.connector,
-              kind: kind?.title ?? connection.kind,
-            }),
+            // the kind only where the connector has more than one, else
+            // its title says the same twice ("Canvas, Canvas account")
+            connector && connector.kinds.length > 1 && kind
+              ? t('kindOf', { connector: connector.title, kind: kind.title })
+              : (connector?.title ?? connection.connector),
             note,
             connection.expiresAt &&
               t('expires', { date: date(connection.expiresAt) }),
           ]}
         />
         {status}
-      </Stack>
+      </RowBody>
       <RowAction>
         <Group gap="xs" wrap="wrap">
           {kind && (

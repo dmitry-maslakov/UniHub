@@ -1,7 +1,7 @@
-import { Button, Progress, Stack, Text } from '@mantine/core';
+import { Button, Progress, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { useFormat } from '@/shared/i18n';
-import { Row, RowAction, RowList, RowText } from '@/shared/ui';
+import { Row, RowAction, RowBody, RowList, RowText } from '@/shared/ui';
 import type { Upload } from '../model/use-uploads';
 
 // a refusal another try may get past
@@ -33,7 +33,7 @@ export function UploadList({
         const retryable = upload.error && RETRYABLE.has(upload.error);
         return (
           <Row key={upload.id}>
-            <Stack gap={6} miw={0} style={{ flex: '1 1 14rem' }}>
+            <RowBody>
               <RowText
                 title={upload.name}
                 meta={[
@@ -54,7 +54,7 @@ export function UploadList({
                   animated={upload.stage === 'hashing'}
                 />
               )}
-            </Stack>
+            </RowBody>
             <RowAction>
               {retryable ? (
                 <Button

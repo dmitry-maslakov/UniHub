@@ -85,7 +85,7 @@ export function AddSection({
                                 })}
                                 onClick={() => setChosen({ connector, kind })}
                               >
-                                {t('add.action', { kind: kind.title })}
+                                {t('add.action')}
                               </Button>
                             </RowAction>
                           )}

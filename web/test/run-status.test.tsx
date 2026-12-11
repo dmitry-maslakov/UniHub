@@ -68,8 +68,10 @@ describe('the run status', () => {
     show('status');
 
     expect(await screen.findByText('Reading')).toBeVisible();
-    expect(screen.getByText('Reading it for the first time')).toBeVisible();
-    expect(screen.getByText('40 of about 100 things, 3 files')).toBeVisible();
+    expect(screen.getByText('First read')).toBeVisible();
+    expect(
+      screen.getByText('40 of about 100 records read, 3 files downloaded'),
+    ).toBeVisible();
     expect(
       screen.getByRole('progressbar', { name: 'Progress of the run' }),
     ).toHaveAttribute('aria-valuenow', '40');
@@ -79,7 +81,9 @@ describe('the run status', () => {
     runs([run('running', { upserts: 40, blobs: 3 }), run('succeeded')]);
     show('status');
 
-    expect(await screen.findByText('40 things, 3 files so far')).toBeVisible();
+    expect(
+      await screen.findByText('40 records read, 3 files downloaded so far'),
+    ).toBeVisible();
     expect(screen.queryByText('Reading it for the first time')).toBeNull();
   });
 
