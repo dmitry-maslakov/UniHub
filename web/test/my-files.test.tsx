@@ -429,9 +429,9 @@ describe('My files', () => {
     const show = await screen.findByRole('dialog', {
       name: 'Show “Notes” inside a course',
     });
-    await userEvent.click(
-      within(show).getByRole('combobox', { name: 'Course' }),
-    );
+    const field = within(show).getByRole('combobox', { name: 'Course' });
+    await waitFor(() => expect(field).toBeEnabled());
+    await userEvent.click(field);
     await userEvent.click(
       await within(show).findByRole('option', { name: 'Operating systems' }),
     );

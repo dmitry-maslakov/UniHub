@@ -1,7 +1,7 @@
 import { Box, Group, Stack, Tabs } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ownTopOf, useCourse } from '@/entities/course';
 import { canHoldUploads } from '@/entities/upload';
@@ -40,6 +40,8 @@ export function CoursePage() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
   const { query } = useCourse(slug);
+  // where focus goes once the course is placed in another: that one's page
+  const heading = useRef<HTMLHeadingElement>(null);
   // the same query the Files tab reads: one request
   const files = useQuery(courseFilesQuery(slug));
   const targets = useMemo(
@@ -69,7 +71,7 @@ export function CoursePage() {
         const own = ownTopOf(course);
         return (
           <>
-            <PageTitle>{course.name}</PageTitle>
+            <PageTitle titleRef={heading}>{course.name}</PageTitle>
             <ProcessingNote slug={slug} />
             <Stack gap="lg">
               <SourcesStrip
@@ -84,13 +86,14 @@ export function CoursePage() {
                       topItemId={own.id}
                       name={course.name}
                       // its address is no course's once it's placed: to the
-                      // course it's in now
-                      first={(into) =>
-                        navigate({
+                      // course it's in now, focus on its heading
+                      first={async (into) => {
+                        await navigate({
                           to: '/courses/$slug',
                           params: { slug: into.slug },
-                        })
-                      }
+                        });
+                        setTimeout(() => heading.current?.focus());
+                      }}
                     />
                   )}
                 </Group>

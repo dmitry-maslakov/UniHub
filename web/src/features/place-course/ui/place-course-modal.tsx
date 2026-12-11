@@ -2,6 +2,7 @@ import {
   Alert,
   Button,
   Group,
+  Loader,
   Modal,
   NumberInput,
   Select,
@@ -9,7 +10,7 @@ import {
   Text,
 } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { courseQuery, coursesQuery, ownTopOf } from '@/entities/course';
 import {
@@ -48,11 +49,15 @@ export function PlaceCourseModal({
   const courses = useQuery(coursesQuery()).data ?? [];
   const home = courseHolding(courses, topItemId);
   const own = home && ownTopOf(home)?.id === topItemId ? home : undefined;
-  const suggestion = useQuery({
+  const suggesting = useQuery({
     ...courseQuery(own?.slug ?? ''),
     enabled: opened && !!own,
     retry: false,
-  }).data?.suggestedInto;
+  });
+  const suggestion = suggesting.data?.suggestedInto;
+  // the list waits for the suggestion, so it isn't regrouped under the
+  // user's hand; one that fails leaves it out
+  const waiting = !!own && suggesting.isPending;
   const { suggested, others } = destinationsFor(
     courses,
     topItemId,
@@ -61,6 +66,7 @@ export function PlaceCourseModal({
   const [slug, setSlug] = useState<string | null>(null);
   const [year, setYear] = useState<number | string>('');
   const [badYear, setBadYear] = useState(false);
+  const yearField = useRef<HTMLInputElement>(null);
   const place = usePlaceCourse(topItemId, {
     first: async (into) => {
       onClose();
@@ -91,7 +97,11 @@ export function PlaceCourseModal({
         onSubmit={(event) => {
           event.preventDefault();
           if (!chosen) return;
-          if (year !== '' && !validYear(year)) return setBadYear(true);
+          if (year !== '' && !validYear(year)) {
+            setBadYear(true);
+            yearField.current?.focus();
+            return;
+          }
           place.mutate({
             into: chosen,
             year: typeof year === 'number' ? year : null,
@@ -106,21 +116,16 @@ export function PlaceCourseModal({
             <>
               <Select
                 label={t('place.label')}
-                placeholder={t('place.placeholder')}
+                placeholder={t(waiting ? 'place.loading' : 'place.placeholder')}
                 nothingFoundMessage={t('place.nothing')}
-                description={
-                  suggested && suggestion
-                    ? t('place.suggestion', {
-                        name: suggested.name,
-                        shared: t('place.shared', {
-                          count: suggestion.shared,
-                        }),
-                      })
-                    : undefined
-                }
-                data={data}
+                data={waiting ? [] : data}
+                disabled={waiting}
+                rightSection={waiting ? <Loader size="xs" /> : undefined}
                 value={slug}
-                onChange={setSlug}
+                onChange={(value) => {
+                  setSlug(value);
+                  place.reset();
+                }}
                 renderOption={({ option }) =>
                   option.value === suggested?.slug && suggestion ? (
                     <div>
@@ -138,6 +143,7 @@ export function PlaceCourseModal({
                 comboboxProps={{ withinPortal: false }}
               />
               <NumberInput
+                ref={yearField}
                 label={t('place.year.label')}
                 description={t('place.year.description')}
                 placeholder={t('place.year.placeholder')}
@@ -150,6 +156,7 @@ export function PlaceCourseModal({
                 onChange={(value) => {
                   setYear(value);
                   setBadYear(false);
+                  place.reset();
                 }}
               />
             </>

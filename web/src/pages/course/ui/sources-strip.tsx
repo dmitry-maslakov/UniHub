@@ -12,7 +12,7 @@ type Source = Schemas['SourceCourseResponse'];
 // one source course: its connector, its name linking to it at its source,
 // how the user reads it; one the user placed here says so, with the
 // button that takes it out, and one an admin put here though the user
-// placed it elsewhere says that
+// placed it elsewhere says that, with the button that drops their placement
 function SourceRow({
   part,
   remove,
@@ -62,16 +62,21 @@ function SourceRow({
             </Badge>
           )}
         </Group>
-        {placed && (
+        {(placed || part.overridden) && (
           <Button
             variant="subtle"
             size="compact-sm"
             color="gray"
-            loading={remove.isPending && remove.variables === part.id}
-            onClick={() => remove.mutate(part.id)}
-            aria-label={t('sources.placed.removeAria', { name: part.title })}
+            loading={remove.isPending && remove.variables?.id === part.id}
+            onClick={() => remove.mutate(part)}
+            aria-label={t(
+              placed
+                ? 'sources.placed.removeAria'
+                : 'sources.placed.forgetAria',
+              { name: part.title },
+            )}
           >
-            {t('sources.placed.remove')}
+            {t(placed ? 'sources.placed.remove' : 'sources.placed.forget')}
           </Button>
         )}
       </Group>

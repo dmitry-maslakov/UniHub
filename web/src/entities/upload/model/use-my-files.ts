@@ -35,7 +35,6 @@ export function useMyFiles() {
     : undefined;
   const failed = parts.find(({ isError }) => isError);
   return {
-    courses: courses.data,
     // a course past what's read of it: not all the user's files are there
     capped: [...items, ...files].some(({ data }) => data?.capped),
     query: {

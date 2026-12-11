@@ -123,11 +123,11 @@ export default {
       "It shows inside that course for you alone, after the course's own sources, and you can remove it there again. Nobody else sees the change.",
     label: 'Course',
     placeholder: 'Find a course by name',
+    loading: 'Finding your courses…',
     nothing: 'No course by that name',
     none: "There's no other course you read to show it in.",
     suggested: 'Suggested',
-    all: 'Your courses',
-    suggestion: 'Suggested: {{name}} ({{shared}})',
+    all: 'Other courses',
     shared_one: '{{count}} shared file',
     shared_few: '{{count}} shared files',
     shared_other: '{{count}} shared files',
@@ -139,7 +139,12 @@ export default {
     },
     save: 'Show in course',
     done: 'Shown inside {{course}}.',
-    removed: "Removed from {{course}}. It's a course of its own again.",
+    removed: {
+      course: "Removed from {{course}}. It's a course of its own again.",
+      folder: 'Removed from {{course}}. The folder stays in My files.',
+      overridden:
+        'Your placement is removed. It stays in {{course}}, where an admin put it.',
+    },
     error: {
       notReadable:
         'That course is no longer one you read. Reload the page, then try again.',
@@ -162,6 +167,8 @@ export default {
       byYou: 'Added by you',
       remove: 'Remove from this course',
       removeAria: 'Remove {{name}} from this course',
+      forget: 'Remove my placement',
+      forgetAria: 'Remove my placement of {{name}}',
       overridden: 'An admin placed this course here, not where you put it.',
     },
     via: {

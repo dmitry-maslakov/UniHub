@@ -1123,14 +1123,11 @@ describe('course placement', () => {
     const dialog = await screen.findByRole('dialog', {
       name: 'Show “Wiki OS” inside a course',
     });
-    expect(
-      await within(dialog).findByText(
-        'Suggested: Operating systems (3 shared files)',
-      ),
-    ).toBeVisible();
-    await userEvent.click(
-      within(dialog).getByRole('combobox', { name: 'Course' }),
-    );
+    // the list waits for the suggestion
+    const field = within(dialog).getByRole('combobox', { name: 'Course' });
+    await waitFor(() => expect(field).toBeEnabled());
+    await userEvent.click(field);
+    expect(within(dialog).getByText('Suggested')).toBeVisible();
     const options = await within(dialog).findAllByRole('option');
     // the suggested one first, with what the two share; itself not offered
     expect(options.map((option) => option.textContent)).toEqual([
@@ -1162,11 +1159,40 @@ describe('course placement', () => {
     await waitFor(() =>
       expect(router.state.location.pathname).toBe('/courses/os'),
     );
+    // focus on the page it went to
+    await waitFor(() =>
+      expect(
+        screen.getByRole('heading', { level: 1, name: 'Operating systems' }),
+      ).toHaveFocus(),
+    );
     expect(writes).toEqual([
       {
         method: 'PUT',
         path: `/api/me/placements/${WIKI}`,
         body: { into: 'os', year: 2026 },
+      },
+    ]);
+  });
+
+  it("drops the user's placement of a course an admin put here", async () => {
+    const writes = setUp();
+    renderApp('/courses/os');
+
+    await userEvent.click(
+      await screen.findByRole('button', {
+        name: 'Remove my placement of OS 2026',
+      }),
+    );
+    expect(
+      await screen.findByText(
+        'Your placement is removed. It stays in Operating systems, where an admin put it.',
+      ),
+    ).toBeVisible();
+    expect(writes).toEqual([
+      {
+        method: 'DELETE',
+        path: `/api/me/placements/${CANVAS}`,
+        body: undefined,
       },
     ]);
   });
@@ -1195,6 +1221,9 @@ describe('course placement', () => {
   ])('says why it was refused: %s', async (code, status, message) => {
     setUp();
     server.use(
+      http.get(api('/courses/t~wiki'), () =>
+        HttpResponse.json({ ...wiki, suggestedInto: null }),
+      ),
       http.put(api('/me/placements/:id'), () =>
         HttpResponse.json({ statusCode: status, code }, { status }),
       ),
@@ -1205,9 +1234,9 @@ describe('course placement', () => {
       await screen.findByRole('button', { name: 'Show inside a course…' }),
     );
     const dialog = await screen.findByRole('dialog');
-    await userEvent.click(
-      within(dialog).getByRole('combobox', { name: 'Course' }),
-    );
+    const field = within(dialog).getByRole('combobox', { name: 'Course' });
+    await waitFor(() => expect(field).toBeEnabled());
+    await userEvent.click(field);
     await userEvent.click(
       await within(dialog).findByRole('option', { name: 'Algebra' }),
     );
@@ -1230,6 +1259,32 @@ describe('course placement', () => {
 
   it("says who put a source course here, and takes out the user's own", async () => {
     const writes = setUp();
+    let removed = false;
+    server.use(
+      http.get(api('/courses'), () =>
+        HttpResponse.json(
+          removed
+            ? [
+                wiki,
+                { ...os, sourceCourses: [os.sourceCourses[0]] },
+                algebra,
+                course('t~notes', 'OS notes', [
+                  source(NOTES, 'uploads', 'OS notes', null),
+                ]),
+              ]
+            : [wiki, os, algebra],
+        ),
+      ),
+      http.delete(api('/me/placements/:id'), ({ request }) => {
+        removed = true;
+        writes.push({
+          method: 'DELETE',
+          path: new URL(request.url).pathname,
+          body: undefined,
+        });
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
     renderApp('/courses/os');
 
     const strip = await screen.findByRole('list', { name: 'Sources' });
@@ -1240,7 +1295,11 @@ describe('course placement', () => {
       ),
     ).toBeVisible();
     expect(within(canvas).queryByText('Added by you')).toBeNull();
-    expect(within(canvas).queryByRole('button')).toBeNull();
+    expect(
+      within(canvas).getByRole('button', {
+        name: 'Remove my placement of OS 2026',
+      }),
+    ).toBeVisible();
     expect(within(notes).getByText('Added by you')).toBeVisible();
     // an admin's course is no course of the user's own to place
     expect(
@@ -1254,9 +1313,14 @@ describe('course placement', () => {
     );
     expect(
       await screen.findByText(
-        "Removed from Operating systems. It's a course of its own again.",
+        'Removed from Operating systems. The folder stays in My files.',
       ),
     ).toBeVisible();
+    // its row gone, focus on the sources
+    await waitFor(() =>
+      expect(within(strip).getAllByRole('listitem')).toHaveLength(1),
+    );
+    expect(within(strip).queryByText('OS notes')).toBeNull();
     await waitFor(() => expect(strip).toHaveFocus());
     expect(writes).toEqual([
       {

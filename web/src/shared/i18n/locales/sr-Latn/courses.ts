@@ -125,11 +125,11 @@ export default {
       'Prikazuje se unutar tog predmeta samo tebi, posle izvora tog predmeta, i tamo možeš opet da ga ukloniš. Niko drugi ne vidi promenu.',
     label: 'Predmet',
     placeholder: 'Nađi predmet po imenu',
+    loading: 'Tražim tvoje predmete…',
     nothing: 'Nema predmeta s tim imenom',
     none: 'Nema drugog predmeta koji čitaš u kom bi se prikazao.',
     suggested: 'Predlog',
-    all: 'Tvoji predmeti',
-    suggestion: 'Predlog: {{name}} ({{shared}})',
+    all: 'Ostali predmeti',
     shared_one: '{{count}} zajednički fajl',
     shared_few: '{{count}} zajednička fajla',
     shared_other: '{{count}} zajedničkih fajlova',
@@ -141,7 +141,13 @@ export default {
     },
     save: 'Prikaži u predmetu',
     done: 'Prikazano unutar predmeta {{course}}.',
-    removed: 'Uklonjeno iz predmeta {{course}}. Ponovo je zaseban predmet.',
+    removed: {
+      course: 'Uklonjeno iz predmeta {{course}}. Ponovo je zaseban predmet.',
+      folder:
+        'Uklonjeno iz predmeta {{course}}. Folder ostaje u Mojim fajlovima.',
+      overridden:
+        'Tvoje smeštanje je uklonjeno. Ostaje u predmetu {{course}}, gde ga je stavio administrator.',
+    },
     error: {
       notReadable:
         'Taj predmet više ne čitaš. Osveži stranicu, pa pokušaj ponovo.',
@@ -161,9 +167,11 @@ export default {
     aria: 'Izvori',
     withYear: '{{name}} ({{year}})',
     placed: {
-      byYou: 'Tvoj dodatak',
+      byYou: 'Dodato po tvom izboru',
       remove: 'Ukloni iz ovog predmeta',
       removeAria: 'Ukloni {{name}} iz ovog predmeta',
+      forget: 'Ukloni svoje smeštanje',
+      forgetAria: 'Ukloni svoje smeštanje predmeta {{name}}',
       overridden:
         'Administrator je ovaj predmet smestio ovde, a ne tamo gde ga ti držiš.',
     },
