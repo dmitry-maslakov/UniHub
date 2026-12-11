@@ -2,12 +2,16 @@ import { Injectable } from '@nestjs/common';
 import { EventBus } from '@nestjs/cqrs';
 import { ConnectionRepository, type Connection } from '../domain/connection.js';
 import { ConnectorRepository } from '../domain/connector.js';
-import { NoSuchConnectionError } from '../domain/errors.js';
+import {
+  NoSuchConnectionError,
+  PerUserConnectorError,
+} from '../domain/errors.js';
 import { ConnectionRemovedEvent, RunRequestedEvent } from '../domain/events.js';
 import { groupOwner, userOwner } from '../domain/owner.js';
 import { SecretsVault, secretsFor } from '../domain/secrets-vault.js';
 import { SubscriptionRepository } from '../domain/subscriptions.js';
 import { AdminsPort, GroupsPort } from './ports.js';
+import { connectionView, type ConnectionView } from './views.js';
 
 // a connection someone reads through, and whether they subscribed to it
 export interface Accessible {
@@ -90,10 +94,30 @@ export class Connections {
     await this.connectors.removeOwnedBy(userId);
   }
 
-  // a run now, as the one who may change it asks
+  // A run now, as the one who may change it asks. A perUser connector's
+  // runs are its writes, by the part of the hub that makes them
+  // (PerUserConnectorError)
   async requestRun(actorId: string, id: string) {
     const connection = await this.changeableBy(actorId, id);
+    const { connectorId } = connection.snapshot;
+    if ((await this.connectors.find(connectorId))?.perUser)
+      throw new PerUserConnectorError(connectorId);
     this.events.publish(new RunRequestedEvent(connection.id, 'manual'));
+  }
+
+  // the user's own as they're shown to them, each saying whether it's a
+  // perUser connector's
+  async viewsOf(userId: string): Promise<ConnectionView[]> {
+    const [connections, connectors] = await Promise.all([
+      this.ofUser(userId),
+      this.connectors.all(),
+    ]);
+    const perUser = new Set(
+      connectors.filter((c) => c.perUser).map((c) => c.id),
+    );
+    return connections.map((c) =>
+      connectionView(c, perUser.has(c.snapshot.connectorId)),
+    );
   }
 
   // The source refused its credential (a run's Fail(auth)): read through no

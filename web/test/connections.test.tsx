@@ -92,6 +92,7 @@ const connection = (
   status: 'active',
   expiresAt: null,
   createdAt: '2026-12-01T10:00:00.000Z',
+  perUser: false,
   ...over,
 });
 
@@ -143,6 +144,26 @@ describe('connections', () => {
     );
     expect(rows[1]).toHaveTextContent('AlphaCanvas, Canvas account');
     expect(within(rows[1]!).queryByText('Needs connecting again')).toBeNull();
+  });
+
+  it("leaves the user's uploads' connection to My files", async () => {
+    hub({
+      connections: [
+        connection({ id: 'c1', label: 'Alpha' }),
+        connection({
+          id: 'c2',
+          connector: 'uploads',
+          kind: 'files',
+          label: 'Your files',
+          perUser: true,
+        }),
+      ],
+    });
+    renderApp('/connections');
+
+    const list = await screen.findByRole('list', { name: 'Your connections' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(list).queryByText('Your files')).toBeNull();
   });
 
   it('says so when there is nothing yet, and offers the sources by what the connector says', async () => {

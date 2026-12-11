@@ -60,6 +60,9 @@ export interface ConnectionView {
   status: ConnectionStatus;
   expiresAt: Date | null;
   createdAt: Date;
+  // a perUser connector's, the hub's to make and write to (the user's
+  // uploads): not configured again or read now by hand
+  perUser: boolean;
 }
 
 // A group's connection as a member of the group sees it: what it is and
@@ -100,7 +103,11 @@ export const kindView = (kind: ConnectionKind): KindView => ({
   stepped: kind.stepped,
 });
 
-export function connectionView(connection: Connection): ConnectionView {
+// the connection, perUser if its connector is
+export function connectionView(
+  connection: Connection,
+  perUser: boolean,
+): ConnectionView {
   const s = connection.snapshot;
   return {
     id: s.id,
@@ -112,6 +119,7 @@ export function connectionView(connection: Connection): ConnectionView {
     status: s.status,
     expiresAt: s.expiresAt,
     createdAt: s.createdAt,
+    perUser,
   };
 }
 

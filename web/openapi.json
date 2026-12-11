@@ -1809,7 +1809,7 @@
             "description": "no such connector or kind (code NO_SUCH_CONNECTOR, NO_SUCH_KIND)"
           },
           "409": {
-            "description": "the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED)"
+            "description": "the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED); or the connector makes its connection itself, on first use (your uploads'), and it isn't configured by hand (code PER_USER_CONNECTOR)"
           },
           "422": {
             "description": "the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup"
@@ -1911,7 +1911,7 @@
             "description": "no connection of yours of that id"
           },
           "409": {
-            "description": "the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED)"
+            "description": "the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED); or the connector makes its connection itself, on first use (your uploads'), and it isn't configured by hand (code PER_USER_CONNECTOR)"
           },
           "422": {
             "description": "the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup"
@@ -1987,6 +1987,9 @@
           },
           "404": {
             "description": "no connection of yours of that id"
+          },
+          "409": {
+            "description": "the connector makes its connection itself (your uploads'), and its runs are its writes: it isn't read now (code PER_USER_CONNECTOR)"
           }
         },
         "security": [
@@ -4057,6 +4060,10 @@
           "createdAt": {
             "format": "date-time",
             "type": "string"
+          },
+          "perUser": {
+            "type": "boolean",
+            "description": "a perUser connector's (your uploads): the hub makes it on first use and writes to it, so it isn't configured again or read now"
           }
         },
         "required": [
@@ -4068,7 +4075,8 @@
           "settings",
           "status",
           "expiresAt",
-          "createdAt"
+          "createdAt",
+          "perUser"
         ]
       },
       "FormResponse": {

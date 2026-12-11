@@ -6,7 +6,13 @@ import {
 } from '../domain/errors.js';
 import { ConnectorAnnouncedEvent } from '../domain/events.js';
 import { hashOfKey } from '../domain/keys.js';
-import { builtin, manifest, personal, setup } from './connections.fakes.js';
+import {
+  builtin,
+  manifest,
+  perUser,
+  personal,
+  setup,
+} from './connections.fakes.js';
 
 describe('Connectors', () => {
   it('keeps the built-in ones found, checked, under their own names', async () => {
@@ -51,11 +57,12 @@ describe('Connectors', () => {
     );
   });
 
-  it("offers a user what they may connect, someone's personal one to them alone", async () => {
+  it("offers a user what they may connect, someone's personal one to them alone, a perUser one never", async () => {
     const t = setup([
       builtin('canvas'),
       personal('mine', 'ana'),
       { ...builtin('quiet'), manifest: null },
+      perUser('drop'),
     ]);
     const offered = async (user: string, type: 'user' | 'group') =>
       (await t.registry.offered(user, type)).map(({ connector, kinds }) => [

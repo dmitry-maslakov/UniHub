@@ -27,6 +27,7 @@ const connection = {
   status: 'active',
   expiresAt: null,
   createdAt: '2026-12-01T10:00:00.000Z',
+  perUser: false,
 };
 const run = (status: string, over = {}) => ({
   id: 'r1',
@@ -344,6 +345,26 @@ describe('My courses', () => {
       'href',
       '/sources',
     );
+  });
+
+  it("shows no status for the user's uploads' connection, whose runs are their writes", async () => {
+    signedIn();
+    server.use(
+      http.get(api('/courses'), () => HttpResponse.json([os])),
+      http.get(api('/connectors'), () => HttpResponse.json(connectors)),
+      http.get(api('/me/connections'), () =>
+        HttpResponse.json([
+          { ...connection, connector: 'uploads', kind: 'files', perUser: true },
+        ]),
+      ),
+      http.get(api('/me/connections/:id/runs'), () =>
+        HttpResponse.json([run('failed', { failCode: 'auth' })]),
+      ),
+    );
+    renderApp('/');
+
+    await screen.findByRole('list', { name: 'Your courses' });
+    expect(screen.queryByRole('heading', { name: 'Your sources' })).toBeNull();
   });
 
   it('shows no status for sources that are up to date', async () => {

@@ -85,11 +85,13 @@ export class Connectors implements OnApplicationBootstrap {
     return connector;
   }
 
-  // what a user may connect as themselves, or (an admin) for a group
+  // What a user may connect as themselves, or (an admin) for a group: a
+  // perUser connector's connection is the hub's to make, so it's never
+  // offered
   async offered(userId: string, ownerType: OwnerType) {
     const offered: OfferedConnector[] = [];
     for (const connector of await this.connectors.all()) {
-      if (!usableBy(connector, userId)) continue;
+      if (connector.perUser || !usableBy(connector, userId)) continue;
       const kinds = kindsFor(connector, ownerType);
       if (kinds.length) offered.push({ connector, kinds });
     }

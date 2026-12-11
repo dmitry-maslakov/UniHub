@@ -28,7 +28,6 @@ import { CurrentUserId, FreshSession } from '../../../identity/contracts.js';
 import { Configure } from '../../application/configure.js';
 import { Connections } from '../../application/connections.js';
 import { Connectors } from '../../application/connectors.js';
-import { connectionView } from '../../application/views.js';
 import {
   configureAgainRequest,
   configureRequest,
@@ -42,8 +41,13 @@ import {
   connectorResponse,
 } from './responses.js';
 
-// what a configure route may answer, besides its form or connection
-export const ConfigureAnswers = () =>
+// a perUser connector's connection, refused to its user's own routes
+const PER_USER =
+  "the connector makes its connection itself, on first use (your uploads'), and it isn't configured by hand (code PER_USER_CONNECTOR)";
+
+// what a configure route may answer, besides its form or connection; a
+// user's own may also be refused a perUser connector
+export const ConfigureAnswers = (own = false) =>
   applyDecorators(
     ApiBadRequestResponse({
       description:
@@ -54,7 +58,8 @@ export const ConfigureAnswers = () =>
     }),
     ApiConflictResponse({
       description:
-        'the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED)',
+        'the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED)' +
+        (own ? `; or ${PER_USER}` : ''),
     }),
     ApiUnprocessableEntityResponse({
       description:
@@ -105,14 +110,14 @@ export class ConnectionsController {
   @Limited('api')
   @ApiOkResponse({ type: [ConnectionResponse] })
   async list(@CurrentUserId() userId: string): Promise<ConnectionResponse[]> {
-    return (await this.connections.ofUser(userId)).map(connectionView);
+    return this.connections.viewsOf(userId);
   }
 
   @Post('configure')
   @HttpCode(HttpStatus.OK)
   @FreshSession()
   @Limited('link')
-  @ConfigureAnswers()
+  @ConfigureAnswers(true)
   @ApiOkResponse({
     type: ConfigureResponse,
     description:
@@ -136,7 +141,7 @@ export class ConnectionsController {
   @HttpCode(HttpStatus.OK)
   @FreshSession()
   @Limited('link')
-  @ConfigureAnswers()
+  @ConfigureAnswers(true)
   @ApiOkResponse({
     type: ConfigureResponse,
     description:
@@ -171,6 +176,10 @@ export class ConnectionsController {
   @Limited('link')
   @ApiAcceptedResponse({ description: 'a run of it is asked for' })
   @ApiNotFoundResponse({ description: 'no connection of yours of that id' })
+  @ApiConflictResponse({
+    description:
+      "the connector makes its connection itself (your uploads'), and its runs are its writes: it isn't read now (code PER_USER_CONNECTOR)",
+  })
   async sync(
     @CurrentUserId() userId: string,
     @Param('id', idParam) id: string,

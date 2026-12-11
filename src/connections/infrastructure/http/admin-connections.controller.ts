@@ -62,7 +62,10 @@ export class AdminConnectionsController {
   @Get()
   @ApiOkResponse({ type: [ConnectionResponse] })
   async list(): Promise<ConnectionResponse[]> {
-    return (await this.connections.ofGroups()).map(connectionView);
+    // a group's is never a perUser connector's (checkOwner)
+    return (await this.connections.ofGroups()).map((c) =>
+      connectionView(c, false),
+    );
   }
 
   @Post('configure')

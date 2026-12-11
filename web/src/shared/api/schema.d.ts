@@ -1191,6 +1191,8 @@ export interface components {
             expiresAt: string | null;
             /** Format: date-time */
             createdAt: string;
+            /** @description a perUser connector's (your uploads): the hub makes it on first use and writes to it, so it isn't configured again or read now */
+            perUser: boolean;
         };
         FormResponse: {
             /** @description the step to name when answering it */
@@ -2517,7 +2519,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED) */
+            /** @description the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED); or the connector makes its connection itself, on first use (your uploads'), and it isn't configured by hand (code PER_USER_CONNECTOR) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2602,7 +2604,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED) */
+            /** @description the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED); or the connector makes its connection itself, on first use (your uploads'), and it isn't configured by hand (code PER_USER_CONNECTOR) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2679,6 +2681,13 @@ export interface operations {
             };
             /** @description no connection of yours of that id */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the connector makes its connection itself (your uploads'), and its runs are its writes: it isn't read now (code PER_USER_CONNECTOR) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -340,6 +340,38 @@ describe('uploads', { timeout: 60_000 }, () => {
       .expect(204);
   });
 
+  it("keeps the uploads' connection the hub's: not offered, configured or read now by hand", async () => {
+    const dee = await signUp('dee@uploads.test');
+    await folder(dee, 'A');
+    const connectors = await http()
+      .get('/api/connectors')
+      .set('cookie', dee)
+      .expect(200);
+    expect(connectors.body).not.toContainEqual(
+      expect.objectContaining({ id: 'uploads' }),
+    );
+    const [own] = (
+      await http().get('/api/me/connections').set('cookie', dee).expect(200)
+    ).body as { id: string; connector: string; perUser: boolean }[];
+    expect(own).toMatchObject({ connector: 'uploads', perUser: true });
+    const refused = [
+      () =>
+        http()
+          .post('/api/me/connections/configure')
+          .send({ connector: 'uploads', kind: 'files', answers: {} }),
+      () =>
+        http()
+          .post(`/api/me/connections/${own.id}/configure`)
+          .send({ answers: {} }),
+      () => http().post(`/api/me/connections/${own.id}/sync`),
+    ];
+    for (const request of refused) {
+      const answer = await request().set('cookie', dee);
+      expect(answer.status).toBe(409);
+      expect(answer.body).toMatchObject({ code: 'PER_USER_CONNECTOR' });
+    }
+  });
+
   it("makes one connection of a user's first writes at once", async () => {
     const cy = await signUp('cy@uploads.test');
     await Promise.all([folder(cy, 'A'), folder(cy, 'B'), folder(cy, 'C')]);
