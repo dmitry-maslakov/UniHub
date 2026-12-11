@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { hintGroups, readDismissed, writeDismissed } from './school-email-hint';
+import {
+  hintDomains,
+  hintGroups,
+  readDismissed,
+  writeDismissed,
+} from './school-email-hint';
 
 const ftn = {
   id: 'ftn',
@@ -24,12 +29,28 @@ describe('hintGroups', () => {
   });
 });
 
+describe('hintDomains', () => {
+  it('names each domain once', () => {
+    const pmf = {
+      ...ftn,
+      id: 'pmf',
+      emailDomains: ['uns.ac.rs', 'pmf.uns.ac.rs'],
+    };
+    expect(hintDomains([ftn, pmf])).toEqual([
+      '@uns.ac.rs',
+      '@ftn.uns.ac.rs',
+      '@pmf.uns.ac.rs',
+    ]);
+  });
+});
+
 describe('the dismissal', () => {
   beforeEach(() => localStorage.clear());
 
-  it('is remembered on this browser', () => {
-    expect(readDismissed()).toBe(false);
-    writeDismissed();
-    expect(readDismissed()).toBe(true);
+  it('is remembered on this browser, for the user who dismissed it', () => {
+    expect(readDismissed('bo')).toBe(false);
+    writeDismissed('bo');
+    expect(readDismissed('bo')).toBe(true);
+    expect(readDismissed('ana')).toBe(false);
   });
 });

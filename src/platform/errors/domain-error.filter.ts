@@ -27,7 +27,7 @@ const HTTP: Record<
 // One answer per kind of domain error, whichever module threw it: Nest's own
 // exception for its status, so the body looks like any other error's, with
 // the error's reason as `code` for a client's code to tell apart where the
-// status doesn't (PORTAL_UNREACHABLE). Global, for HTTP; MCP (access) and
+// status doesn't (PORTAL_UNREACHABLE), and its details beside it. Global, for HTTP; MCP (access) and
 // gRPC (ingest) have filters of their own.
 @Catch(DomainError)
 export class DomainErrorFilter extends BaseExceptionFilter {
@@ -40,7 +40,11 @@ export class DomainErrorFilter extends BaseExceptionFilter {
     const answer = new HTTP[error.kind](error.message, { cause: error });
     super.catch(
       new HttpException(
-        { ...(answer.getResponse() as object), code: error.reason },
+        {
+          ...(answer.getResponse() as object),
+          ...error.details,
+          code: error.reason,
+        },
         answer.getStatus(),
         { cause: error },
       ),

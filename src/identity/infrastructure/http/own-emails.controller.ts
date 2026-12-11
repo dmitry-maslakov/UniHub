@@ -109,7 +109,7 @@ export class OwnEmailsController {
   })
   @ApiConflictResponse({
     description:
-      "EMAIL_TAKEN (another account's), EMAIL_IS_PRIMARY, EMAIL_ALREADY_ADDED, TOO_MANY_EMAILS (5), CODE_SENT_RECENTLY (one a minute)",
+      'EMAIL_IS_PRIMARY (yours), EMAIL_ALREADY_ADDED, TOO_MANY_EMAILS (5), CODE_SENT_RECENTLY (one a minute to an address, whoever asks), TOO_MANY_CODES (5 a day to an address). Whose an address is, is told only when its code is entered',
   })
   @ApiTooManyRequestsResponse({ description: '10 a minute, with verify' })
   add(
@@ -128,11 +128,12 @@ export class OwnEmailsController {
   })
   @ApiBadRequestResponse({
     description:
-      'CODE_WRONG (a try spent), CODE_EXPIRED (expired or 5 tries spent: add it again)',
+      'CODE_WRONG (a try spent; `attemptsLeft` in the body), CODE_EXPIRED (expired, 5 tries spent, or 10 wrong tries of the address today: add it again)',
   })
   @ApiNotFoundResponse({ description: 'no such email of yours' })
   @ApiConflictResponse({
-    description: 'EMAIL_TAKEN, EMAIL_ALREADY_ADDED',
+    description:
+      "EMAIL_TAKEN (another account's verified email), EMAIL_IS_PRIMARY, EMAIL_ALREADY_ADDED",
   })
   @ApiTooManyRequestsResponse({ description: '10 a minute, with add' })
   verify(
@@ -159,9 +160,9 @@ export class OwnEmailsController {
   }
 }
 
-// The groups that concern the user: the ones they're in, and the ones that
-// take members by email, for the web app to say which school email would
-// put them in one
+// The groups that concern the user: the ones they're in, or for someone in
+// none the ones that take members by email, for the web app to say which
+// school email would put them in one
 @ApiTags('account')
 @ApiBearerAuth()
 @Controller('me/groups')
@@ -173,7 +174,7 @@ export class OwnGroupsController {
   @ApiOkResponse({
     type: [OwnGroupResponse],
     description:
-      'by name: the groups you are in and those that take members by email; `all` is none of them',
+      'by name: the groups you are in; when you are in none, those that take members by email; `all` is none of them',
   })
   list(@CurrentUserId() userId: string): Promise<OwnGroupResponse[]> {
     return this.queries.execute(new OwnGroupsQuery(userId));

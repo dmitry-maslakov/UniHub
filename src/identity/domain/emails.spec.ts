@@ -1,88 +1,77 @@
 import {
   checkFree,
+  checkSending,
   CODE_ATTEMPTS,
   CODE_TTL_MS,
+  CODES_PER_ADDRESS,
   CodeSentRecentlyError,
   EmailAlreadyAddedError,
   EmailIsPrimaryError,
   EmailTakenError,
-  hashCode,
+  FAILED_TRIES_PER_ADDRESS,
   newCode,
   normalizeEmail,
-  RESEND_AFTER_MS,
+  pendingCode,
+  TooManyCodesError,
+  triesSpent,
   UserEmail,
 } from './emails.js';
 
 const now = new Date('2026-12-11T10:00:00Z');
 const later = (ms: number) => new Date(now.getTime() + ms);
 
-const issued = (code = '123456') => {
-  const email = new UserEmail('bo', 'bo@ftn.uns.ac.rs');
-  email.issue(code, now);
-  return email;
-};
-
-describe('a school email', () => {
-  it('is verified by its code, which goes with it', () => {
-    const email = issued();
-
-    expect(email.verify('123456', later(1000))).toBe('verified');
-    expect(email.verifiedAt).toEqual(later(1000));
-    expect(email.code).toBeNull();
+const waiting = (attempts = 0) =>
+  new UserEmail('bo', 'bo@ftn.uns.ac.rs', null, {
+    ...pendingCode('right', now),
+    attempts,
   });
 
-  it('keeps its code hashed, never as it was sent', () => {
-    const email = issued();
-    expect(email.code?.hash).not.toContain('123456');
-    expect(email.code?.hash).toBe(hashCode('bo@ftn.uns.ac.rs', '123456'));
+describe('a code entered', () => {
+  it('matches the one waiting by its hash, or is wrong', () => {
+    expect(waiting().check('right', later(1000))).toBe('match');
+    expect(waiting().check('other', later(1000))).toBe('wrong');
   });
 
-  it('spends a try on a wrong code, and the last one kills it', () => {
-    const email = issued();
-
-    for (let i = 1; i < CODE_ATTEMPTS; i++) {
-      expect(email.verify('000000', now)).toBe('wrong');
-      expect(email.attemptsLeft(now)).toBe(CODE_ATTEMPTS - i);
-    }
-    expect(email.verify('000000', now)).toBe('wrong');
-    expect(email.attemptsLeft(now)).toBe(0);
-    // the right one is no use now
-    expect(email.verify('123456', now)).toBe('dead');
-    expect(email.verifiedAt).toBeNull();
-  });
-
-  it('takes no code past its ten minutes, nor one never sent', () => {
-    expect(issued().verify('123456', later(CODE_TTL_MS))).toBe('dead');
-    expect(new UserEmail('bo', 'bo@ftn.uns.ac.rs').verify('123456', now)).toBe(
+  it('is too late past ten minutes, its tries spent, or with none sent', () => {
+    expect(waiting().check('right', later(CODE_TTL_MS))).toBe('dead');
+    expect(waiting(CODE_ATTEMPTS).check('right', now)).toBe('dead');
+    expect(new UserEmail('bo', 'bo@ftn.uns.ac.rs').check('right', now)).toBe(
       'dead',
     );
   });
 
-  it('gets a new code once a minute at most, which replaces the last', () => {
-    const email = issued();
-
-    expect(() => email.issue('654321', later(RESEND_AFTER_MS - 1))).toThrow(
-      CodeSentRecentlyError,
+  it('counts the tries left, none for a verified address', () => {
+    expect(waiting().attemptsLeft(now)).toBe(CODE_ATTEMPTS);
+    expect(waiting(CODE_ATTEMPTS - 1).attemptsLeft(now)).toBe(1);
+    expect(new UserEmail('bo', 'bo@ftn.uns.ac.rs', now).attemptsLeft(now)).toBe(
+      0,
     );
-    email.verify('000000', now);
-    email.issue('654321', later(RESEND_AFTER_MS));
-    expect(email.attemptsLeft(later(RESEND_AFTER_MS))).toBe(CODE_ATTEMPTS);
-    expect(email.verify('123456', later(RESEND_AFTER_MS))).toBe('wrong');
-    expect(email.verify('654321', later(RESEND_AFTER_MS))).toBe('verified');
-  });
-
-  it('once verified, takes no code and no new one', () => {
-    const email = issued();
-    email.verify('123456', now);
-
-    expect(() => email.issue('654321', later(RESEND_AFTER_MS))).toThrow(
-      EmailAlreadyAddedError,
-    );
-    expect(() => email.verify('123456', now)).toThrow(EmailAlreadyAddedError);
   });
 });
 
-describe('who may add an address', () => {
+describe('what an address takes, whoever adds it', () => {
+  it('a code once a minute', () => {
+    expect(() => checkSending({ recent: true, sent: 1 })).toThrow(
+      CodeSentRecentlyError,
+    );
+  });
+
+  it(`${CODES_PER_ADDRESS} codes a day`, () => {
+    expect(() =>
+      checkSending({ recent: false, sent: CODES_PER_ADDRESS }),
+    ).not.toThrow();
+    expect(() =>
+      checkSending({ recent: false, sent: CODES_PER_ADDRESS + 1 }),
+    ).toThrow(TooManyCodesError);
+  });
+
+  it(`${FAILED_TRIES_PER_ADDRESS} wrong tries a day`, () => {
+    expect(triesSpent(FAILED_TRIES_PER_ADDRESS - 1)).toBe(false);
+    expect(triesSpent(FAILED_TRIES_PER_ADDRESS)).toBe(true);
+  });
+});
+
+describe('who may verify an address', () => {
   it('anyone, when nobody has it (a code waiting is no hold)', () => {
     expect(() => checkFree('bo', 'x@ftn.uns.ac.rs', null)).not.toThrow();
   });

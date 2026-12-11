@@ -25,7 +25,7 @@ import {
   downloadRequestSchema,
   type DownloadItems,
 } from '../../application/downloads.js';
-import { Limited } from '../throttle.js';
+import { Limited } from '../../../platform/throttle/throttle.module.js';
 import { DownloadTooLargeFilter } from './download-too-large.filter.js';
 import { DownloadResponse } from './responses.js';
 import { zipOf } from './zip-of.js';

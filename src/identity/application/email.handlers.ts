@@ -5,15 +5,26 @@ import {
   type IQueryHandler,
 } from '@nestjs/cqrs';
 import {
-  checkFree,
+  AddressLimits,
+  ADDRESS_WINDOW_MS,
+  CODE_ATTEMPTS,
   CODE_TTL_MS,
   CodeDeadError,
+  CodeHasher,
+  CodeSentRecentlyError,
   CodeWrongError,
+  checkFree,
+  checkSending,
+  EmailAlreadyAddedError,
+  EmailIsPrimaryError,
   EmailNotFoundError,
   MAX_EMAILS,
   newCode,
   normalizeEmail,
+  pendingCode,
+  RESEND_AFTER_MS,
   TooManyEmailsError,
+  triesSpent,
   UserEmail,
   UserEmailRepository,
 } from '../domain/emails.js';
@@ -31,31 +42,47 @@ import { ListEmailsQuery } from './queries.js';
 const dto = (email: UserEmail, now = new Date()): EmailDto => ({
   email: email.email,
   verifiedAt: email.verifiedAt,
-  codeExpiresAt:
-    email.code && email.attemptsLeft(now) > 0 ? email.code.expiresAt : null,
+  codeExpiresAt: email.attemptsLeft(now) > 0 ? email.code!.expiresAt : null,
 });
 
 // A code to the address: new, or added again for a new code. Nothing of
-// the user's groups changes until it's verified.
+// the user's groups changes until it's verified, and nothing is told of
+// whose the address may be (that's for when a code is entered).
 @CommandHandler(AddEmailCommand)
 export class AddEmailHandler implements ICommandHandler<AddEmailCommand> {
   constructor(
     private readonly emails: UserEmailRepository,
+    private readonly limits: AddressLimits,
+    private readonly hasher: CodeHasher,
     private readonly mailer: Mailer,
   ) {}
 
   async execute({ userId, email: raw }: AddEmailCommand) {
     const address = normalizeEmail(raw);
-    checkFree(userId, address, await this.emails.holderOf(address));
-    let email = await this.emails.find(userId, address);
-    if (!email) {
-      if ((await this.emails.listOf(userId)).length >= MAX_EMAILS)
-        throw new TooManyEmailsError();
-      email = new UserEmail(userId, address);
-    }
+    if ((await this.emails.primaryOf(userId)) === address)
+      throw new EmailIsPrimaryError(address);
+    const had = await this.emails.find(userId, address);
+    if (had?.verifiedAt) throw new EmailAlreadyAddedError(address);
+    if (!had && (await this.emails.listOf(userId)).length >= MAX_EMAILS)
+      throw new TooManyEmailsError();
+    // by the address, whoever asks: a removed row forgets nothing here,
+    // and of two adds at once only one gets past the minute
+    checkSending(
+      await this.limits.sending(address, {
+        cooldownMs: RESEND_AFTER_MS,
+        windowMs: ADDRESS_WINDOW_MS,
+      }),
+    );
     const code = newCode();
-    email.issue(code);
-    await this.emails.save(email);
+    const pending = pendingCode(this.hasher.hash(address, code));
+    const email = new UserEmail(userId, address, null, pending);
+    const saved = had
+      ? await this.emails.reissue(userId, address, pending)
+      : await this.emails.addPending(email);
+    if (!saved)
+      throw had
+        ? new EmailAlreadyAddedError(address)
+        : new CodeSentRecentlyError();
     await this.mailer.send({
       to: address,
       subject: `${code} is your UniHub code`,
@@ -69,12 +96,14 @@ export class AddEmailHandler implements ICommandHandler<AddEmailCommand> {
 }
 
 // The code entered: right, the address counts for the user's groups from
-// the next request on; wrong, a try is spent, and the error says how many
-// are left.
+// the next request on; wrong, a try is spent, of the code and of the
+// address's day, and the error says how many are left.
 @CommandHandler(VerifyEmailCommand)
 export class VerifyEmailHandler implements ICommandHandler<VerifyEmailCommand> {
   constructor(
     private readonly emails: UserEmailRepository,
+    private readonly limits: AddressLimits,
+    private readonly hasher: CodeHasher,
     private readonly changes: MembershipChanges,
   ) {}
 
@@ -82,15 +111,29 @@ export class VerifyEmailHandler implements ICommandHandler<VerifyEmailCommand> {
     const address = normalizeEmail(raw);
     const email = await this.emails.find(userId, address);
     if (!email) throw new EmailNotFoundError(address);
-    const outcome = email.verify(code);
-    if (outcome === 'dead') throw new CodeDeadError();
+    if (email.verifiedAt) throw new EmailAlreadyAddedError(address);
+    if (triesSpent(await this.limits.failures(address)))
+      throw new CodeDeadError();
+    const now = new Date();
+    const hash = this.hasher.hash(address, code);
+    const check = email.check(hash, now);
+    if (check === 'dead') throw new CodeDeadError();
+    if (check === 'wrong') {
+      const [spent, failures] = await Promise.all([
+        this.emails.spendTry(userId, address, now),
+        this.limits.failed(address, ADDRESS_WINDOW_MS),
+      ]);
+      if (spent === null) throw new CodeDeadError();
+      throw new CodeWrongError(
+        triesSpent(failures) ? 0 : CODE_ATTEMPTS - spent,
+      );
+    }
     // someone else may have proven it theirs since the code was sent
-    if (outcome === 'verified')
-      checkFree(userId, address, await this.emails.holderOf(address));
-    await this.emails.save(email);
-    if (outcome === 'wrong') throw new CodeWrongError(email.attemptsLeft());
+    checkFree(userId, address, await this.emails.holderOf(address));
+    if (!(await this.emails.markVerified(userId, address, hash, now)))
+      throw new CodeDeadError();
     await this.changes.changed(ALL_GROUP, userId);
-    return dto(email);
+    return dto(new UserEmail(userId, address, now), now);
   }
 }
 

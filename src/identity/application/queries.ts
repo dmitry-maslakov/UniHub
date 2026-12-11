@@ -99,10 +99,10 @@ export interface OwnGroupDto {
   member: boolean;
 }
 
-// The groups that concern a user, by name: the ones they are in, and the
-// ones that take members by email whether they are or not, so the web app
-// can tell someone in none which school email would put them in one. `all`
-// isn't one of them.
+// The groups that concern a user, by name: the ones they are in; for
+// someone in none, the ones that take members by email instead, so the web
+// app can tell them which school email would put them in one. `all` isn't
+// one of them.
 export class OwnGroupsQuery extends Query<OwnGroupDto[]> {
   constructor(public readonly userId: string) {
     super();

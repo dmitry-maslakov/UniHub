@@ -8,8 +8,9 @@ import { accounts, ORIGIN } from './accounts.js';
 // A school email added, verified by the code mailed to it and removed,
 // through the routes, postgres and the epoch: the user is in the group of
 // its domain from the next call on, and out again. The rules (codes, tries,
-// who may add what) are checked on fakes (emails.spec, email.handlers.spec);
-// here the repository's own version of the rule (members) must agree.
+// who may add what, an address's limits) are checked on fakes (emails.spec,
+// email.handlers.spec); here the repository's own version of the rule
+// (members) must agree, and Redis keep an address's minute.
 
 describe('school emails', { timeout: 30_000 }, () => {
   let app: INestApplication;
@@ -44,7 +45,6 @@ describe('school emails', { timeout: 30_000 }, () => {
     await makeAdmin('admin@emails.test');
     bo = as(await signUp('bo@gmail.emails.test'));
     boId = await userId('bo@gmail.emails.test');
-    await signUp('ana@school.emails.test');
     groupId = (
       (
         await admin
@@ -86,11 +86,23 @@ describe('school emails', { timeout: 30_000 }, () => {
     // waiting for its code, it counts for nothing
     expect(await groupsOf(boId)).toEqual([ALL_GROUP]);
 
+    // the address's minute is in Redis, and a wrong try's details in the body
+    await bo
+      .post('/api/me/emails', { email: 'bo@school.emails.test' })
+      .expect(409)
+      .expect(({ body }) => expect(body.code).toBe('CODE_SENT_RECENTLY'));
+    const code = await codeTo('bo@school.emails.test');
     await bo
       .post('/api/me/emails/verify', {
         email: 'bo@school.emails.test',
-        code: await codeTo('bo@school.emails.test'),
+        code: code === '000000' ? '111111' : '000000',
       })
+      .expect(400)
+      .expect(({ body }) =>
+        expect(body).toMatchObject({ code: 'CODE_WRONG', attemptsLeft: 4 }),
+      );
+    await bo
+      .post('/api/me/emails/verify', { email: 'bo@school.emails.test', code })
       .expect(200);
     expect(await groupsOf(boId)).toEqual([ALL_GROUP, groupId]);
     await admin
@@ -119,22 +131,8 @@ describe('school emails', { timeout: 30_000 }, () => {
     await bo.get('/api/me/emails').expect(200).expect([]);
   });
 
-  it("refuses another's address, and a code that isn't one", async () => {
-    await bo
-      .post('/api/me/emails', { email: 'ana@school.emails.test' })
-      .expect(409)
-      .expect(({ body }) => expect(body.code).toBe('EMAIL_TAKEN'));
-    await bo
-      .post('/api/me/emails', { email: 'bo@gmail.emails.test' })
-      .expect(409)
-      .expect(({ body }) => expect(body.code).toBe('EMAIL_IS_PRIMARY'));
+  it('takes only a signed-in user and an address', async () => {
     await bo.post('/api/me/emails', { email: 'not an email' }).expect(400);
-    await bo
-      .post('/api/me/emails/verify', {
-        email: 'nobody@school.emails.test',
-        code: '123456',
-      })
-      .expect(404);
     await http().get('/api/me/emails').expect(401);
   });
 });

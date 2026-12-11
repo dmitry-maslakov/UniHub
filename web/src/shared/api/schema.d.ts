@@ -1863,7 +1863,7 @@ export interface operations {
                     "application/json": components["schemas"]["EmailResponse"];
                 };
             };
-            /** @description EMAIL_TAKEN (another account's), EMAIL_IS_PRIMARY, EMAIL_ALREADY_ADDED, TOO_MANY_EMAILS (5), CODE_SENT_RECENTLY (one a minute) */
+            /** @description EMAIL_IS_PRIMARY (yours), EMAIL_ALREADY_ADDED, TOO_MANY_EMAILS (5), CODE_SENT_RECENTLY (one a minute to an address, whoever asks), TOO_MANY_CODES (5 a day to an address). Whose an address is, is told only when its code is entered */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1904,7 +1904,7 @@ export interface operations {
                     "application/json": components["schemas"]["EmailResponse"];
                 };
             };
-            /** @description CODE_WRONG (a try spent), CODE_EXPIRED (expired or 5 tries spent: add it again) */
+            /** @description CODE_WRONG (a try spent; `attemptsLeft` in the body), CODE_EXPIRED (expired, 5 tries spent, or 10 wrong tries of the address today: add it again) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -1918,7 +1918,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description EMAIL_TAKEN, EMAIL_ALREADY_ADDED */
+            /** @description EMAIL_TAKEN (another account's verified email), EMAIL_IS_PRIMARY, EMAIL_ALREADY_ADDED */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1970,7 +1970,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description by name: the groups you are in and those that take members by email; `all` is none of them */
+            /** @description by name: the groups you are in; when you are in none, those that take members by email; `all` is none of them */
             200: {
                 headers: {
                     [name: string]: unknown;

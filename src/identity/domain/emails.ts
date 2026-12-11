@@ -1,4 +1,4 @@
-import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
+import { randomInt, timingSafeEqual } from 'node:crypto';
 import { ConflictError, InvalidError, NotFoundError } from '@app/kernel';
 
 // A school email: an address a user proves theirs besides the one they
@@ -6,14 +6,21 @@ import { ConflictError, InvalidError, NotFoundError } from '@app/kernel';
 // that take members by email (groups.ts) as their primary's does. It never
 // becomes the address they sign in with, which Better Auth keeps.
 
-// how long a code holds, how many tries it takes, and how soon another
-// may be sent to the same address
+// a code: how long it holds and how many tries it takes
 export const CODE_TTL_MS = 10 * 60 * 1000;
 export const CODE_ATTEMPTS = 5;
-export const RESEND_AFTER_MS = 60 * 1000;
 // addresses per user, waiting for their code or verified: each one waiting
 // is mail the hub sends to someone
 export const MAX_EMAILS = 5;
+
+// What an address takes, whoever adds it and however often it's removed
+// and added again (AddressLimits keeps them apart from the rows): a code
+// once a minute, five a day, and ten wrong tries a day, past which no code
+// of it is taken till the day is out.
+export const RESEND_AFTER_MS = 60 * 1000;
+export const ADDRESS_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const CODES_PER_ADDRESS = 5;
+export const FAILED_TRIES_PER_ADDRESS = 10;
 
 // Better Auth keeps emails in lower case: so are these, to compare with them
 export const normalizeEmail = (raw: string) => raw.trim().toLowerCase();
@@ -21,11 +28,11 @@ export const normalizeEmail = (raw: string) => raw.trim().toLowerCase();
 // six digits, from a secure source
 export const newCode = () => String(randomInt(0, 1_000_000)).padStart(6, '0');
 
-// Kept hashed with its address, so the table read gives no code away. Six
-// digits are few to try offline; what keeps them is five tries and ten
-// minutes.
-export const hashCode = (email: string, code: string) =>
-  createHash('sha256').update(`${email}\n${code.trim()}`).digest('hex');
+// A code as it's kept: hashed with its address under a key of the hub's
+// (an HMAC), so the table read gives none away and can't be tried offline.
+export abstract class CodeHasher {
+  abstract hash(email: string, code: string): string;
+}
 
 const sameHash = (a: string, b: string) =>
   a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -38,83 +45,54 @@ export interface PendingCode {
   attempts: number;
 }
 
-export type VerifyOutcome = 'verified' | 'wrong' | 'dead';
+export const pendingCode = (hash: string, now = new Date()): PendingCode => ({
+  hash,
+  sentAt: now,
+  expiresAt: new Date(now.getTime() + CODE_TTL_MS),
+  attempts: 0,
+});
+
+// what a code entered is to the one waiting: it, another, or too late (it
+// expired, its tries are spent, or none was sent)
+export type CodeCheck = 'match' | 'wrong' | 'dead';
 
 export class UserEmail {
   constructor(
     readonly userId: string,
     readonly email: string,
-    private _verifiedAt: Date | null = null,
-    private _code: PendingCode | null = null,
+    readonly verifiedAt: Date | null = null,
+    readonly code: PendingCode | null = null,
   ) {}
 
-  get verifiedAt() {
-    return this._verifiedAt;
+  // The code entered, by its hash, against the one waiting. What it leads
+  // to is the repository's to make so, on the condition it was decided on
+  // (markVerified, spendTry): two tries at once can't both spend the same
+  // one, nor a wrong one undo a right one.
+  check(hash: string, now = new Date()): CodeCheck {
+    if (this.attemptsLeft(now) === 0) return 'dead';
+    return sameHash(this.code!.hash, hash) ? 'match' : 'wrong';
   }
 
-  get code() {
-    return this._code;
-  }
-
-  // A new code, for the address added or added again: a new one replaces
-  // the last, once a minute at most. An address verified takes none.
-  issue(code: string, now = new Date()) {
-    if (this._verifiedAt) throw new EmailAlreadyAddedError(this.email);
-    if (
-      this._code &&
-      now.getTime() - this._code.sentAt.getTime() < RESEND_AFTER_MS
-    )
-      throw new CodeSentRecentlyError(
-        new Date(this._code.sentAt.getTime() + RESEND_AFTER_MS),
-      );
-    this._code = {
-      hash: hashCode(this.email, code),
-      sentAt: now,
-      expiresAt: new Date(now.getTime() + CODE_TTL_MS),
-      attempts: 0,
-    };
-  }
-
-  // A try of the code: right, the address is verified and the code goes;
-  // wrong, a try is spent, and the last one kills the code. One expired,
-  // spent or never sent is dead: only a new one verifies it. What it
-  // changed is for the caller to save, whatever the outcome.
-  verify(code: string, now = new Date()): VerifyOutcome {
-    if (this._verifiedAt) throw new EmailAlreadyAddedError(this.email);
-    const pending = this._code;
-    if (
-      !pending ||
-      pending.expiresAt <= now ||
-      pending.attempts >= CODE_ATTEMPTS
-    )
-      return 'dead';
-    if (sameHash(pending.hash, hashCode(this.email, code))) {
-      this._verifiedAt = now;
-      this._code = null;
-      return 'verified';
-    }
-    this._code = { ...pending, attempts: pending.attempts + 1 };
-    return 'wrong';
-  }
-
-  // tries left of the code now, 0 when it's dead
+  // tries left of the code now, 0 when it's dead or there's none
   attemptsLeft(now = new Date()) {
-    const pending = this._code;
-    if (!pending || pending.expiresAt <= now) return 0;
+    const pending = this.code;
+    if (this.verifiedAt || !pending || pending.expiresAt <= now) return 0;
     return Math.max(0, CODE_ATTEMPTS - pending.attempts);
   }
 }
 
-// who has an address already: as the one they sign in with, or as a
-// school email they verified
+// who has an address already: as the verified one they sign in with, or as
+// a school email they verified
 export interface EmailHolder {
   userId: string;
   primary: boolean;
 }
 
-// An address is the one user's who proved it: not someone else's primary
-// or verified school email, nor the user's own primary, which counts
-// already. Waiting for a code is no hold: whoever enters theirs first has it.
+// An address is the one user's who proved it: not someone else's verified
+// primary or school email, nor the user's own primary, which counts
+// already. Asked when a code is entered, never when one is asked for: an
+// add tells nobody whose an address is. Waiting for a code is no hold:
+// whoever enters theirs first has it.
 export function checkFree(
   userId: string,
   email: string,
@@ -126,12 +104,66 @@ export function checkFree(
   throw new EmailAlreadyAddedError(email);
 }
 
+// what an address has had of codes sent, with the one being sent counted
+// unless one went within the minute
+export interface Sending {
+  recent: boolean;
+  sent: number;
+}
+
+export function checkSending({ recent, sent }: Sending) {
+  if (recent) throw new CodeSentRecentlyError();
+  if (sent > CODES_PER_ADDRESS) throw new TooManyCodesError();
+}
+
+// past the day's wrong tries, an address takes no code
+export const triesSpent = (failures: number) =>
+  failures >= FAILED_TRIES_PER_ADDRESS;
+
+// An address's counts, across users and rows (Redis): what a removed row
+// would otherwise forget
+export abstract class AddressLimits {
+  // a code to send: none counted when one went within `cooldownMs`
+  abstract sending(
+    address: string,
+    limits: { cooldownMs: number; windowMs: number },
+  ): Promise<Sending>;
+  // a wrong try, counted; the day's so far
+  abstract failed(address: string, windowMs: number): Promise<number>;
+  abstract failures(address: string): Promise<number>;
+}
+
 export abstract class UserEmailRepository {
   // the user's, waiting and verified, oldest first
   abstract listOf(userId: string): Promise<UserEmail[]>;
   abstract find(userId: string, email: string): Promise<UserEmail | null>;
-  // EmailTakenError when another user verified the address meanwhile
-  abstract save(email: UserEmail): Promise<void>;
+  // the address the user signs in with
+  abstract primaryOf(userId: string): Promise<string | null>;
+  // a new one waiting for its code; false when the user has it already
+  abstract addPending(email: UserEmail): Promise<boolean>;
+  // a new code for one still waiting; false when it's verified or gone
+  abstract reissue(
+    userId: string,
+    email: string,
+    code: PendingCode,
+  ): Promise<boolean>;
+  // A wrong try, spent only off a code still alive, as one step in the
+  // database: the tries spent now, null when it was dead (expired, spent,
+  // replaced or verified meanwhile).
+  abstract spendTry(
+    userId: string,
+    email: string,
+    now: Date,
+  ): Promise<number | null>;
+  // Verified, only if the code waiting is still this one and alive, as one
+  // step in the database; false otherwise. EmailTakenError when another
+  // user verified the address meanwhile.
+  abstract markVerified(
+    userId: string,
+    email: string,
+    hash: string,
+    now: Date,
+  ): Promise<boolean>;
   // the one removed, null when the user had none such
   abstract remove(userId: string, email: string): Promise<UserEmail | null>;
   abstract holderOf(email: string): Promise<EmailHolder | null>;
@@ -172,8 +204,16 @@ export class TooManyEmailsError extends ConflictError {
 export class CodeSentRecentlyError extends ConflictError {
   readonly reason = 'CODE_SENT_RECENTLY';
 
-  constructor(readonly retryAt: Date) {
-    super('a code was sent less than a minute ago: wait for it');
+  constructor() {
+    super('a code was sent to this address less than a minute ago');
+  }
+}
+
+export class TooManyCodesError extends ConflictError {
+  readonly reason = 'TOO_MANY_CODES';
+
+  constructor() {
+    super(`at most ${CODES_PER_ADDRESS} codes a day to one address`);
   }
 }
 
@@ -186,6 +226,10 @@ export class CodeWrongError extends InvalidError {
         ? `wrong code: ${attemptsLeft} tries left`
         : 'wrong code: ask for a new one',
     );
+  }
+
+  get details() {
+    return { attemptsLeft: this.attemptsLeft };
   }
 }
 

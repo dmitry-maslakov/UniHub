@@ -4,9 +4,11 @@ import { Prisma } from '../../generated/prisma/client.js';
 import type { UserEmail as Row } from '../../generated/prisma/client.js';
 import type { PrismaTxHost } from '../../platform/database/prisma.service.js';
 import {
+  CODE_ATTEMPTS,
   EmailTakenError,
   UserEmail,
   UserEmailRepository,
+  type PendingCode,
 } from '../domain/emails.js';
 
 const toEmail = (row: Row) =>
@@ -24,6 +26,13 @@ const toEmail = (row: Row) =>
       : null,
   );
 
+const codeColumns = (code: PendingCode | null) => ({
+  codeHash: code?.hash ?? null,
+  codeSentAt: code?.sentAt ?? null,
+  codeExpiresAt: code?.expiresAt ?? null,
+  codeAttempts: code?.attempts ?? 0,
+});
+
 const isUnique = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError &&
   error.code === 'P2002';
@@ -31,6 +40,14 @@ const isUnique = (error: unknown) =>
 const isMissing = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError &&
   error.code === 'P2025';
+
+// A code still alive, as the conditions of one statement: whatever two
+// requests at once decided, only what holds when it runs is written
+const alive = (now: Date) => ({
+  verifiedAt: null,
+  codeAttempts: { lt: CODE_ATTEMPTS },
+  codeExpiresAt: { gt: now },
+});
 
 @Injectable()
 export class PrismaUserEmailRepository extends UserEmailRepository {
@@ -53,32 +70,54 @@ export class PrismaUserEmailRepository extends UserEmailRepository {
     return row && toEmail(row);
   }
 
-  async save(email: UserEmail) {
-    const data = {
-      verifiedAt: email.verifiedAt,
-      codeHash: email.code?.hash ?? null,
-      codeSentAt: email.code?.sentAt ?? null,
-      codeExpiresAt: email.code?.expiresAt ?? null,
-      codeAttempts: email.code?.attempts ?? 0,
-    };
-    // no upsert: with the partial unique on the table, Prisma's ON
-    // CONFLICT names no constraint postgres takes. A new address is never
-    // verified, so its insert clashes with nothing but itself, added twice
-    // at once
+  async primaryOf(userId: string) {
+    const user = await this.txHost.tx.user.findUnique({
+      where: { id: userId },
+      select: { email: true },
+    });
+    return user?.email ?? null;
+  }
+
+  // ON CONFLICT DO NOTHING: of two adds at once, one row
+  async addPending(email: UserEmail) {
+    const { count } = await this.txHost.tx.userEmail.createMany({
+      data: {
+        userId: email.userId,
+        email: email.email,
+        ...codeColumns(email.code),
+      },
+      skipDuplicates: true,
+    });
+    return count > 0;
+  }
+
+  async reissue(userId: string, email: string, code: PendingCode) {
+    const { count } = await this.txHost.tx.userEmail.updateMany({
+      where: { userId, email, verifiedAt: null },
+      data: codeColumns(code),
+    });
+    return count > 0;
+  }
+
+  async spendTry(userId: string, email: string, now: Date) {
+    const [row] = await this.txHost.tx.userEmail.updateManyAndReturn({
+      where: { userId, email, ...alive(now) },
+      data: { codeAttempts: { increment: 1 } },
+      select: { codeAttempts: true },
+    });
+    return row ? row.codeAttempts : null;
+  }
+
+  async markVerified(userId: string, email: string, hash: string, now: Date) {
     try {
-      const where = { userId: email.userId, email: email.email };
       const { count } = await this.txHost.tx.userEmail.updateMany({
-        where,
-        data,
+        where: { userId, email, codeHash: hash, ...alive(now) },
+        data: { verifiedAt: now, ...codeColumns(null) },
       });
-      if (count === 0)
-        await this.txHost.tx.userEmail.createMany({
-          data: { ...where, ...data },
-          skipDuplicates: true,
-        });
+      return count > 0;
     } catch (error) {
       // another user verified it first (the partial unique)
-      if (isUnique(error)) throw new EmailTakenError(email.email);
+      if (isUnique(error)) throw new EmailTakenError(email);
       throw error;
     }
   }
@@ -96,10 +135,11 @@ export class PrismaUserEmailRepository extends UserEmailRepository {
     }
   }
 
-  // Better Auth keeps the users' emails in lower case, as these are
+  // Better Auth keeps the users' emails in lower case, as these are. An
+  // address someone signed up with but never confirmed holds nothing
   async holderOf(email: string) {
-    const user = await this.txHost.tx.user.findUnique({
-      where: { email },
+    const user = await this.txHost.tx.user.findFirst({
+      where: { email, emailVerified: true },
       select: { id: true },
     });
     if (user) return { userId: user.id, primary: true };

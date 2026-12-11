@@ -6,6 +6,7 @@ const KNOWN = [
   'EMAIL_IS_PRIMARY',
   'EMAIL_ALREADY_ADDED',
   'TOO_MANY_EMAILS',
+  'TOO_MANY_CODES',
   'CODE_SENT_RECENTLY',
   'CODE_WRONG',
   'CODE_EXPIRED',
@@ -21,4 +22,24 @@ export function schoolEmailError(error: unknown): SchoolEmailError {
   return code && (KNOWN as readonly string[]).includes(code)
     ? (code as SchoolEmailError)
     : 'FAILED';
+}
+
+// the tries left of a code, as a wrong one's refusal says
+export function attemptsLeftOf(error: unknown): number | undefined {
+  if (!(error instanceof ApiError)) return undefined;
+  const left = (error.error as { attemptsLeft?: unknown } | null | undefined)
+    ?.attemptsLeft;
+  return typeof left === 'number' ? left : undefined;
+}
+
+// the message's key and its count: a wrong code says how many tries are
+// left, the last one that a new code is needed
+export function schoolEmailMessage(error: unknown) {
+  const reason = schoolEmailError(error);
+  const left = attemptsLeftOf(error);
+  if (reason === 'CODE_WRONG' && left !== undefined)
+    return left > 0
+      ? { key: 'CODE_WRONG_LEFT' as const, count: left }
+      : { key: 'CODE_WRONG_LAST' as const };
+  return { key: reason };
 }

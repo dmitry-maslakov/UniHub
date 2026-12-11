@@ -75,6 +75,11 @@ export default {
     remove: 'Remove',
     removeAria: 'Remove {{email}}',
     removeFailed: "Couldn't remove that email. Try again.",
+    confirm: {
+      title: 'Remove {{email}}?',
+      body: "You leave the groups it put you in. To add it again, you'll need a new code.",
+      action: 'Remove email',
+    },
     add: {
       label: 'School email',
       help: "We'll send it a 6-digit code.",
@@ -86,6 +91,8 @@ export default {
         'Enter the 6-digit code we sent to {{email}}. It holds for 10 minutes.',
       resend: 'Send a new code',
       cancel: 'Cancel',
+      sentRecently:
+        'We sent a code to this address less than a minute ago. Enter that one.',
     },
     notify: {
       sent: 'A new code is on its way to {{email}}.',
@@ -93,7 +100,7 @@ export default {
       removed: '{{email}} is removed.',
     },
     error: {
-      EMAIL_TAKEN: 'Another account has this email.',
+      EMAIL_TAKEN: 'Another account has verified this email.',
       EMAIL_IS_PRIMARY:
         'This is the email you sign in with: it counts already.',
       EMAIL_ALREADY_ADDED: 'This email is verified already.',
@@ -101,6 +108,12 @@ export default {
       CODE_SENT_RECENTLY:
         'We sent a code less than a minute ago. Check your inbox, or try again in a minute.',
       CODE_WRONG: "That code isn't right. Check it and try again.",
+      CODE_WRONG_LEFT_one: "That code isn't right. {{count}} try left.",
+      CODE_WRONG_LEFT_few: "That code isn't right. {{count}} tries left.",
+      CODE_WRONG_LEFT_other: "That code isn't right. {{count}} tries left.",
+      CODE_WRONG_LAST:
+        "That code isn't right, and it was the last try. Send a new code.",
+      TOO_MANY_CODES: 'This address got 5 codes today. Try again tomorrow.',
       CODE_EXPIRED:
         'This code expired or was tried too many times. Send a new one.',
       TOO_MANY: 'Too many tries. Wait a minute and try again.',

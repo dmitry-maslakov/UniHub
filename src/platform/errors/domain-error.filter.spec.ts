@@ -21,6 +21,12 @@ class NotThatError extends UnprocessableError {
 class AwayError extends UnavailableError {
   readonly reason = 'AWAY';
 }
+class TriesError extends ConflictError {
+  readonly reason = 'TRIES';
+  get details() {
+    return { attemptsLeft: 2 };
+  }
+}
 
 function http(error: DomainError) {
   const replies: { body: unknown; status: number }[] = [];
@@ -61,6 +67,13 @@ describe('DomainErrorFilter', () => {
     expect(http(new AwayError('try again later'))).toMatchObject({
       status: 503,
       body: { code: 'AWAY' },
+    });
+  });
+
+  it('answers its details beside the code', () => {
+    expect(http(new TriesError('wrong'))).toMatchObject({
+      status: 409,
+      body: { code: 'TRIES', attemptsLeft: 2 },
     });
   });
 

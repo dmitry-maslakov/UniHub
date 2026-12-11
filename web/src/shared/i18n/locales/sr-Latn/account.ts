@@ -78,6 +78,11 @@ export default {
     remove: 'Ukloni',
     removeAria: 'Ukloni {{email}}',
     removeFailed: 'Uklanjanje imejla nije uspelo. Pokušaj ponovo.',
+    confirm: {
+      title: 'Ukloniti {{email}}?',
+      body: 'Izlaziš iz grupa u koje te je uveo. Da ga dodaš ponovo, trebaće ti novi kod.',
+      action: 'Ukloni imejl',
+    },
     add: {
       label: 'Fakultetski imejl',
       help: 'Poslaćemo mu šestocifreni kod.',
@@ -89,6 +94,8 @@ export default {
         'Unesi šestocifreni kod koji smo poslali na {{email}}. Važi 10 minuta.',
       resend: 'Pošalji novi kod',
       cancel: 'Otkaži',
+      sentRecently:
+        'Na ovu adresu smo poslali kod pre manje od minut. Unesi taj kod.',
     },
     notify: {
       sent: 'Novi kod stiže na {{email}}.',
@@ -96,13 +103,20 @@ export default {
       removed: '{{email}} je uklonjen.',
     },
     error: {
-      EMAIL_TAKEN: 'Ovaj imejl ima drugi nalog.',
+      EMAIL_TAKEN: 'Ovaj imejl je potvrdio drugi nalog.',
       EMAIL_IS_PRIMARY: 'Ovo je imejl kojim se prijavljuješ: on se već računa.',
       EMAIL_ALREADY_ADDED: 'Ovaj imejl je već potvrđen.',
       TOO_MANY_EMAILS: 'Možeš dodati najviše 5 imejlova. Prvo ukloni jedan.',
       CODE_SENT_RECENTLY:
         'Kod smo poslali pre manje od minut. Proveri sanduče ili pokušaj ponovo za minut.',
       CODE_WRONG: 'Kod nije dobar. Proveri ga i pokušaj ponovo.',
+      CODE_WRONG_LEFT_one: 'Kod nije dobar. Ostao je još {{count}} pokušaj.',
+      CODE_WRONG_LEFT_few: 'Kod nije dobar. Ostala su još {{count}} pokušaja.',
+      CODE_WRONG_LEFT_other:
+        'Kod nije dobar. Ostalo je još {{count}} pokušaja.',
+      CODE_WRONG_LAST:
+        'Kod nije dobar, a to je bio poslednji pokušaj. Pošalji novi kod.',
+      TOO_MANY_CODES: 'Ova adresa je danas dobila 5 kodova. Pokušaj sutra.',
       CODE_EXPIRED:
         'Kod je istekao ili je isproban previše puta. Pošalji novi.',
       TOO_MANY: 'Previše pokušaja. Sačekaj minut pa pokušaj ponovo.',

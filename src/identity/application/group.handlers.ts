@@ -187,14 +187,16 @@ export class OwnGroupsHandler implements IQueryHandler<OwnGroupsQuery> {
     ]);
     if (!person) throw new UnknownUserError(userId);
     const member = new Set(groupIdsOf(person, groups, manual));
-    return groups
-      .filter((group) => member.has(group.id) || group.byEmail)
-      .map((group) => ({
-        id: group.id,
-        name: group.name,
-        emailDomains: [...group.emailDomains],
-        member: member.has(group.id),
-      }));
+    const own = groups.filter((group) => member.has(group.id));
+    // the ones by email only for someone in none, all a hint needs: a
+    // member of any is told of no other
+    const shown = own.length > 0 ? own : groups.filter((g) => g.byEmail);
+    return shown.map((group) => ({
+      id: group.id,
+      name: group.name,
+      emailDomains: [...group.emailDomains],
+      member: member.has(group.id),
+    }));
   }
 }
 

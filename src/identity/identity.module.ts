@@ -36,7 +36,11 @@ import { AccessTokens } from './domain/access-tokens.js';
 import { ApiKeys } from './domain/api-keys.js';
 import { CourseAccessRepository } from './domain/course-access.js';
 import { UserDeletedEvent } from './domain/events.js';
-import { UserEmailRepository } from './domain/emails.js';
+import {
+  AddressLimits,
+  CodeHasher,
+  UserEmailRepository,
+} from './domain/emails.js';
 import { GroupEpoch, GroupRepository } from './domain/groups.js';
 import { Mailer } from './domain/mailer.js';
 import { ReaderRepository } from './domain/reader.js';
@@ -65,6 +69,8 @@ import { PrismaGroupRepository } from './infrastructure/prisma-group.repository.
 import { RedisGroupEpoch } from './infrastructure/redis-group-epoch.js';
 import { GroupsController } from './infrastructure/http/groups.controller.js';
 import { PrismaReaderRepository } from './infrastructure/prisma-reader.repository.js';
+import { HmacCodeHasher } from './infrastructure/hmac-code-hasher.js';
+import { RedisAddressLimits } from './infrastructure/redis-address-limits.js';
 import { PrismaUserEmailRepository } from './infrastructure/prisma-user-email.repository.js';
 import {
   OwnEmailsController,
@@ -164,6 +170,8 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
     { provide: GroupRepository, useClass: PrismaGroupRepository },
     { provide: GroupEpoch, useClass: RedisGroupEpoch },
     { provide: UserEmailRepository, useClass: PrismaUserEmailRepository },
+    { provide: AddressLimits, useClass: RedisAddressLimits },
+    { provide: CodeHasher, useClass: HmacCodeHasher },
     { provide: CourseAccessRepository, useClass: PrismaCourseAccessRepository },
   ],
   // for AgentGuard and AgentChallengeFilter, wherever a route says

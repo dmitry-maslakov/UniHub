@@ -3,10 +3,11 @@ import { IconSchool } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useIsAdmin } from '@/entities/session';
+import { useIsAdmin, useSession } from '@/entities/session';
 import { api } from '@/shared/api';
 import { AnchorLink } from '@/shared/ui';
 import {
+  hintDomains,
   hintGroups,
   readDismissed,
   writeDismissed,
@@ -18,7 +19,8 @@ import {
 export function SchoolEmailHint() {
   const { t, i18n } = useTranslation('courses');
   const admin = useIsAdmin();
-  const [dismissed, setDismissed] = useState(readDismissed);
+  const { user } = useSession();
+  const [dismissed, setDismissed] = useState(() => readDismissed(user.id));
   const groups = useQuery({
     ...api.queryOptions('get', '/api/me/groups'),
     enabled: !admin && !dismissed,
@@ -36,15 +38,13 @@ export function SchoolEmailHint() {
       withCloseButton
       closeButtonLabel={t('schoolEmailHint.dismiss')}
       onClose={() => {
-        writeDismissed();
+        writeDismissed(user.id);
         setDismissed(true);
       }}
     >
       <Text size="sm">
         {t('schoolEmailHint.body', {
-          domains: list.format(
-            named.flatMap((group) => group.emailDomains.map((d) => `@${d}`)),
-          ),
+          domains: list.format(hintDomains(named)),
         })}{' '}
         <AnchorLink to="/account" hash="school-email">
           {t('schoolEmailHint.action')}

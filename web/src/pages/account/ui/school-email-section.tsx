@@ -8,6 +8,7 @@ import {
   Text,
   TextInput,
 } from '@mantine/core';
+import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -29,7 +30,10 @@ import {
   schoolEmailsQuery,
   verifySchoolEmail,
 } from '../api/school-emails';
-import { schoolEmailError } from '../lib/school-email-error';
+import {
+  schoolEmailError,
+  schoolEmailMessage,
+} from '../lib/school-email-error';
 
 type SchoolEmail = Schemas['EmailResponse'];
 
@@ -40,7 +44,16 @@ const waiting = (email: SchoolEmail) =>
 
 // The code mailed to the address, entered: six digits, sent as the last is
 // typed. A new code once a minute; the address stays where it is.
-function CodeStep({ email, onDone }: { email: string; onDone: () => void }) {
+function CodeStep({
+  email,
+  sentRecently = false,
+  onDone,
+}: {
+  email: string;
+  // asked for again within the minute: the code sent before is the one
+  sentRecently?: boolean;
+  onDone: () => void;
+}) {
   const { t } = useTranslation('account');
   const queryClient = useQueryClient();
   const [code, setCode] = useState('');
@@ -74,6 +87,7 @@ function CodeStep({ email, onDone }: { email: string; onDone: () => void }) {
     },
   });
   const failure = verify.error ?? resend.error;
+  const message = failure && schoolEmailMessage(failure);
 
   return (
     <Stack gap="sm" align="flex-start">
@@ -88,16 +102,26 @@ function CodeStep({ email, onDone }: { email: string; onDone: () => void }) {
         // oxlint-disable-next-line jsx-a11y/no-autofocus
         autoFocus
         value={code}
-        onChange={setCode}
-        onComplete={(value) => verify.mutate(value)}
+        // sent as the last digit comes, each time (Mantine's onComplete
+        // fires once, not again after a wrong code is cleared)
+        onChange={(value) => {
+          setCode(value);
+          if (/^\d{6}$/.test(value)) verify.mutate(value);
+        }}
         disabled={verify.isPending}
         error={verify.isError}
         aria-labelledby="school-email-code"
       />
-      {failure && (
+      {message ? (
         <Alert color="red" role="alert">
-          {t(`schoolEmail.error.${schoolEmailError(failure)}`)}
+          {t(`schoolEmail.error.${message.key}`, { count: message.count })}
         </Alert>
+      ) : (
+        sentRecently && (
+          <Text size="sm" c="dimmed" component="output">
+            {t('schoolEmail.code.sentRecently')}
+          </Text>
+        )
       )}
       <Group gap="sm">
         <Button
@@ -124,8 +148,14 @@ export function SchoolEmailSection() {
   const { t: common } = useTranslation('common');
   const queryClient = useQueryClient();
   const emails = useQuery(schoolEmailsQuery());
-  // the address whose code is being entered
+  // the address whose code is being entered, and whether it was asked for
+  // again within the minute (the code sent before is the one)
   const [entering, setEntering] = useState<string | null>(null);
+  const [sentRecently, setSentRecently] = useState(false);
+  const enter = (email: string | null, recently = false) => {
+    setEntering(email);
+    setSentRecently(recently);
+  };
   const [address, setAddress] = useState('');
   const changed = () =>
     Promise.all(
@@ -141,8 +171,19 @@ export function SchoolEmailSection() {
     },
     onSuccess: async (added) => {
       setAddress('');
-      setEntering(added.email);
+      enter(added.email);
       await changed();
+    },
+    // a code went to one of theirs within the minute: it's the one to enter
+    onError: (error, email) => {
+      const normalized = email.trim().toLowerCase();
+      if (
+        schoolEmailError(error) === 'CODE_SENT_RECENTLY' &&
+        emails.data?.some((e) => e.email === normalized && !e.verifiedAt)
+      ) {
+        setAddress('');
+        enter(normalized, true);
+      }
     },
   });
   const remove = useMutation({
@@ -150,7 +191,7 @@ export function SchoolEmailSection() {
       await removeSchoolEmail(email);
     },
     onSuccess: async (_, email) => {
-      if (entering === email) setEntering(null);
+      if (entering === email) enter(null);
       notifications.show({
         message: t('schoolEmail.notify.removed', { email }),
       });
@@ -162,6 +203,20 @@ export function SchoolEmailSection() {
         message: t('schoolEmail.removeFailed'),
       }),
   });
+
+  // a verified one takes the user out of its groups, and back only by a new
+  // code: asked first
+  const confirmRemove = (email: string) =>
+    modals.openConfirmModal({
+      title: t('schoolEmail.confirm.title', { email }),
+      children: <Text size="sm">{t('schoolEmail.confirm.body')}</Text>,
+      labels: {
+        confirm: t('schoolEmail.confirm.action'),
+        cancel: common('action.keep'),
+      },
+      confirmProps: { color: 'red' },
+      onConfirm: () => remove.mutate(email),
+    });
 
   return (
     <Section
@@ -200,7 +255,7 @@ export function SchoolEmailSection() {
                           size="compact-sm"
                           onClick={() =>
                             waiting(email)
-                              ? setEntering(email.email)
+                              ? enter(email.email)
                               : add.mutate(email.email)
                           }
                         >
@@ -218,7 +273,11 @@ export function SchoolEmailSection() {
                         loading={
                           remove.isPending && remove.variables === email.email
                         }
-                        onClick={() => remove.mutate(email.email)}
+                        onClick={() =>
+                          email.verifiedAt
+                            ? confirmRemove(email.email)
+                            : remove.mutate(email.email)
+                        }
                         aria-label={t('schoolEmail.removeAria', {
                           email: email.email,
                         })}
@@ -237,7 +296,8 @@ export function SchoolEmailSection() {
         <CodeStep
           key={entering}
           email={entering}
-          onDone={() => setEntering(null)}
+          sentRecently={sentRecently}
+          onDone={() => enter(null)}
         />
       ) : (
         <form
@@ -265,7 +325,7 @@ export function SchoolEmailSection() {
             </Group>
             {add.isError && (
               <Alert color="red" role="alert">
-                {t(`schoolEmail.error.${schoolEmailError(add.error)}`)}
+                {t(`schoolEmail.error.${schoolEmailMessage(add.error).key}`)}
               </Alert>
             )}
           </Stack>

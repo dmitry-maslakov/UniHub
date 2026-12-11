@@ -9,6 +9,12 @@
   scrollbar-color: var(--mantine-color-default-border) transparent;
 }
 
+/* a link to a part of a page (#school-email) lands below the fixed header
+   (AppLayout's 64px), with room to breathe */
+html {
+  scroll-padding-top: 80px;
+}
+
 h1,
 h2,
 h3 {

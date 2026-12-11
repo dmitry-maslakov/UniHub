@@ -31,7 +31,7 @@ import {
   type ViewAt,
 } from '../../application/page.js';
 import { opensInline } from '../../application/inline.js';
-import { Limited } from '../throttle.js';
+import { Limited } from '../../../platform/throttle/throttle.module.js';
 import {
   FileDetailsResponse,
   MemberResponse,

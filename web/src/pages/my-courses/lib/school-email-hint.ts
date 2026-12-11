@@ -10,20 +10,27 @@ export function hintGroups(groups: readonly OwnGroup[]) {
   return groups.filter((group) => group.emailDomains.length > 0);
 }
 
-const KEY = 'unihub.schoolEmailHint.dismissed';
+// the domains the hint names, each once, as `@domain`
+export const hintDomains = (groups: readonly OwnGroup[]) =>
+  [...new Set(groups.flatMap((group) => group.emailDomains))].map(
+    (domain) => `@${domain}`,
+  );
+
+// per user: another signed in on this browser still gets the hint
+const keyOf = (userId: string) => `unihub.schoolEmailHint.${userId}.dismissed`;
 
 // whether the user closed the hint on this browser
-export function readDismissed() {
+export function readDismissed(userId: string) {
   try {
-    return localStorage.getItem(KEY) === '1';
+    return localStorage.getItem(keyOf(userId)) === '1';
   } catch {
     return false;
   }
 }
 
-export function writeDismissed() {
+export function writeDismissed(userId: string) {
   try {
-    localStorage.setItem(KEY, '1');
+    localStorage.setItem(keyOf(userId), '1');
   } catch {
     // the hint comes back next time, no more
   }

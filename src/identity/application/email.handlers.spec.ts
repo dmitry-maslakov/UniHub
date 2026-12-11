@@ -1,6 +1,7 @@
 import { EventBus } from '@nestjs/cqrs';
 import {
   CODE_ATTEMPTS,
+  CODES_PER_ADDRESS,
   CodeDeadError,
   CodeSentRecentlyError,
   CodeWrongError,
@@ -8,8 +9,10 @@ import {
   EmailIsPrimaryError,
   EmailNotFoundError,
   EmailTakenError,
+  FAILED_TRIES_PER_ADDRESS,
   MAX_EMAILS,
   RESEND_AFTER_MS,
+  TooManyCodesError,
   TooManyEmailsError,
 } from '../domain/emails.js';
 import { GroupMembershipChangedEvent } from '../domain/events.js';
@@ -32,9 +35,11 @@ import {
 } from './group.handlers.js';
 import {
   FakeMailer,
+  InMemoryAddressLimits,
   InMemoryGroupEpoch,
   InMemoryGroups,
   InMemoryUserEmails,
+  PlainCodeHasher,
 } from './identity.fakes.js';
 import {
   GroupsOfUserQuery,
@@ -54,7 +59,10 @@ function hub() {
     new Map([
       ['bo', 'bo@gmail.com'],
       ['ana', 'ana@ftn.uns.ac.rs'],
+      ['di', 'di@ftn.uns.ac.rs'],
     ]),
+    // di signed up and never confirmed
+    new Set(['di']),
   );
   const groups = new InMemoryGroups(
     new Map([
@@ -69,6 +77,8 @@ function hub() {
   groups.byId.set(ftn.id, ftn);
   groups.byId.set(lab.id, lab);
   const mailer = new FakeMailer();
+  const limits = new InMemoryAddressLimits();
+  const hasher = new PlainCodeHasher();
   const epoch = new InMemoryGroupEpoch();
   const published: unknown[] = [];
   const changes = new MembershipChanges(epoch, {
@@ -81,11 +91,11 @@ function hub() {
     epoch,
     published,
     add: (userId: string, email: string) =>
-      new AddEmailHandler(emails, mailer).execute(
+      new AddEmailHandler(emails, limits, hasher, mailer).execute(
         new AddEmailCommand(userId, email),
       ),
     verify: (userId: string, email: string, code: string) =>
-      new VerifyEmailHandler(emails, changes).execute(
+      new VerifyEmailHandler(emails, limits, hasher, changes).execute(
         new VerifyEmailCommand(userId, email, code),
       ),
     remove: (userId: string, email: string) =>
@@ -101,10 +111,12 @@ function hub() {
   };
 }
 
-beforeEach(() =>
-  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-11T10:00Z') }),
-);
+const start = new Date('2026-12-11T10:00Z');
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: start }));
 afterEach(() => vi.useRealTimers());
+const after = (ms: number) => vi.setSystemTime(Date.now() + ms);
+
+const wrongFor = (code: string) => (code === '000000' ? '111111' : '000000');
 
 describe('adding a school email', () => {
   it('mails a code to it, and lists it as waiting', async () => {
@@ -129,12 +141,9 @@ describe('adding a school email', () => {
     expect(epoch.n).toBe(0);
   });
 
-  it("refuses another's address, the user's own primary, and one verified already", async () => {
+  it("refuses the user's own primary and one they verified, and tells nothing of others'", async () => {
     const { add, verify, mailer } = hub();
 
-    await expect(add('bo', 'ana@ftn.uns.ac.rs')).rejects.toBeInstanceOf(
-      EmailTakenError,
-    );
     await expect(add('bo', 'bo@gmail.com')).rejects.toBeInstanceOf(
       EmailIsPrimaryError,
     );
@@ -143,21 +152,44 @@ describe('adding a school email', () => {
     await expect(add('bo', 'bo@ftn.uns.ac.rs')).rejects.toBeInstanceOf(
       EmailAlreadyAddedError,
     );
-    await expect(add('cy', 'bo@ftn.uns.ac.rs')).rejects.toBeInstanceOf(
-      EmailTakenError,
-    );
+    // another's primary, or another's verified: a code goes, as for any
+    await expect(add('cy', 'ana@ftn.uns.ac.rs')).resolves.toBeDefined();
+    after(RESEND_AFTER_MS);
+    await expect(add('cy', 'bo@ftn.uns.ac.rs')).resolves.toBeDefined();
   });
 
-  it('sends a new code once a minute at most', async () => {
-    const { add, mailer } = hub();
+  it('sends a code to an address once a minute, whoever asks, a removal forgetting nothing', async () => {
+    const { add, remove, mailer } = hub();
     await add('bo', 'bo@ftn.uns.ac.rs');
 
     await expect(add('bo', 'bo@ftn.uns.ac.rs')).rejects.toBeInstanceOf(
       CodeSentRecentlyError,
     );
-    vi.advanceTimersByTime(RESEND_AFTER_MS);
+    await remove('bo', 'bo@ftn.uns.ac.rs');
+    await expect(add('bo', 'bo@ftn.uns.ac.rs')).rejects.toBeInstanceOf(
+      CodeSentRecentlyError,
+    );
+    await expect(add('cy', 'bo@ftn.uns.ac.rs')).rejects.toBeInstanceOf(
+      CodeSentRecentlyError,
+    );
+    after(RESEND_AFTER_MS);
     await add('bo', 'bo@ftn.uns.ac.rs');
     expect(mailer.sent).toHaveLength(2);
+  });
+
+  it(`sends an address ${CODES_PER_ADDRESS} codes a day`, async () => {
+    const { add, remove } = hub();
+    for (let i = 0; i < CODES_PER_ADDRESS; i++) {
+      await add('bo', 'bo@ftn.uns.ac.rs');
+      await remove('bo', 'bo@ftn.uns.ac.rs');
+      after(RESEND_AFTER_MS);
+    }
+
+    await expect(add('bo', 'bo@ftn.uns.ac.rs')).rejects.toBeInstanceOf(
+      TooManyCodesError,
+    );
+    after(24 * 60 * 60 * 1000);
+    await expect(add('bo', 'bo@ftn.uns.ac.rs')).resolves.toBeDefined();
   });
 
   it(`takes ${MAX_EMAILS} addresses per user`, async () => {
@@ -181,8 +213,11 @@ describe('verifying it', () => {
       mailer.codeTo('bo@ftn.uns.ac.rs')!,
     );
 
-    expect(verified.verifiedAt).toEqual(new Date('2026-12-11T10:00Z'));
-    expect(verified.codeExpiresAt).toBeNull();
+    expect(verified).toEqual({
+      email: 'bo@ftn.uns.ac.rs',
+      verifiedAt: start,
+      codeExpiresAt: null,
+    });
     expect(await groupsOf('bo')).toEqual([ALL_GROUP, 'ftn']);
     expect(epoch.n).toBe(1);
     expect(published).toEqual([
@@ -190,19 +225,15 @@ describe('verifying it', () => {
     ]);
   });
 
-  it('spends a try on a wrong code, saved, and refuses the right one after the last', async () => {
+  it('spends a try on a wrong code, says how many are left, and takes no right one after the last', async () => {
     const { add, verify, list, mailer, groupsOf } = hub();
     await add('bo', 'bo@ftn.uns.ac.rs');
     const code = mailer.codeTo('bo@ftn.uns.ac.rs')!;
-    const wrong = code === '000000' ? '111111' : '000000';
 
-    await expect(verify('bo', 'bo@ftn.uns.ac.rs', wrong)).rejects.toEqual(
-      new CodeWrongError(CODE_ATTEMPTS - 1),
-    );
-    for (let i = 1; i < CODE_ATTEMPTS; i++)
+    for (let left = CODE_ATTEMPTS - 1; left >= 0; left--)
       await expect(
-        verify('bo', 'bo@ftn.uns.ac.rs', wrong),
-      ).rejects.toBeInstanceOf(CodeWrongError);
+        verify('bo', 'bo@ftn.uns.ac.rs', wrongFor(code)),
+      ).rejects.toEqual(new CodeWrongError(left));
     await expect(verify('bo', 'bo@ftn.uns.ac.rs', code)).rejects.toBeInstanceOf(
       CodeDeadError,
     );
@@ -210,16 +241,75 @@ describe('verifying it', () => {
     expect(await groupsOf('bo')).toEqual([ALL_GROUP]);
   });
 
-  it('refuses one another user verified since the code was sent', async () => {
+  it('takes no code past ten minutes', async () => {
+    const { add, verify, mailer } = hub();
+    await add('bo', 'bo@ftn.uns.ac.rs');
+    after(10 * 60 * 1000);
+
+    await expect(
+      verify('bo', 'bo@ftn.uns.ac.rs', mailer.codeTo('bo@ftn.uns.ac.rs')!),
+    ).rejects.toBeInstanceOf(CodeDeadError);
+  });
+
+  it(`takes no code of an address past ${FAILED_TRIES_PER_ADDRESS} wrong tries a day, removed and added again or not`, async () => {
+    const { add, remove, verify, mailer } = hub();
+    let failed = 0;
+    while (failed < FAILED_TRIES_PER_ADDRESS) {
+      await add('bo', 'bo@ftn.uns.ac.rs');
+      const code = mailer.codeTo('bo@ftn.uns.ac.rs')!;
+      for (
+        let i = 0;
+        i < CODE_ATTEMPTS && failed < FAILED_TRIES_PER_ADDRESS;
+        i++
+      ) {
+        await verify('bo', 'bo@ftn.uns.ac.rs', wrongFor(code)).catch(() => {});
+        failed++;
+      }
+      await remove('bo', 'bo@ftn.uns.ac.rs');
+      after(RESEND_AFTER_MS);
+    }
+
+    await add('bo', 'bo@ftn.uns.ac.rs');
+    await expect(
+      verify('bo', 'bo@ftn.uns.ac.rs', mailer.codeTo('bo@ftn.uns.ac.rs')!),
+    ).rejects.toBeInstanceOf(CodeDeadError);
+  });
+
+  it('spends one try each for wrong tries at once, and none undoes a right one', async () => {
+    const { add, verify, list, mailer } = hub();
+    await add('bo', 'bo@ftn.uns.ac.rs');
+    const code = mailer.codeTo('bo@ftn.uns.ac.rs')!;
+
+    const tries = await Promise.allSettled([
+      verify('bo', 'bo@ftn.uns.ac.rs', wrongFor(code)),
+      verify('bo', 'bo@ftn.uns.ac.rs', code),
+      verify('bo', 'bo@ftn.uns.ac.rs', wrongFor(code)),
+    ]);
+
+    expect(tries.map((t) => t.status)).toEqual([
+      'rejected',
+      'fulfilled',
+      'rejected',
+    ]);
+    expect((await list('bo'))[0].verifiedAt).toEqual(start);
+  });
+
+  it('refuses one another user verified since the code was sent, but not an address someone signed up with and never confirmed', async () => {
     const { add, verify, mailer } = hub();
     await add('bo', 'x@ftn.uns.ac.rs');
     const bos = mailer.codeTo('x@ftn.uns.ac.rs')!;
+    after(RESEND_AFTER_MS);
     await add('cy', 'x@ftn.uns.ac.rs');
     await verify('cy', 'x@ftn.uns.ac.rs', mailer.codeTo('x@ftn.uns.ac.rs')!);
 
     await expect(verify('bo', 'x@ftn.uns.ac.rs', bos)).rejects.toBeInstanceOf(
       EmailTakenError,
     );
+
+    await add('bo', 'di@ftn.uns.ac.rs');
+    await expect(
+      verify('bo', 'di@ftn.uns.ac.rs', mailer.codeTo('di@ftn.uns.ac.rs')!),
+    ).resolves.toBeDefined();
   });
 
   it('is a 404 for an address never added', async () => {
@@ -255,8 +345,8 @@ describe('removing it', () => {
 });
 
 describe('the groups that concern a user', () => {
-  it('are those by email, member or not, and the ones they are in', async () => {
-    const { own, groups } = hub();
+  it('are the ones by email for someone in none', async () => {
+    const { own } = hub();
 
     expect(await own('bo')).toEqual([
       {
@@ -266,12 +356,16 @@ describe('the groups that concern a user', () => {
         member: false,
       },
     ]);
+  });
+
+  it('are only their own for a member of any', async () => {
+    const { own, groups } = hub();
+
     expect((await own('ana')).map((g) => [g.id, g.member])).toEqual([
       ['ftn', true],
     ]);
     await groups.addMember('lab', 'bo');
     expect((await own('bo')).map((g) => [g.id, g.member])).toEqual([
-      ['ftn', false],
       ['lab', true],
     ]);
   });

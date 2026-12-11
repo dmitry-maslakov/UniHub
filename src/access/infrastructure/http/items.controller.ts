@@ -7,7 +7,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUserId } from '../../../identity/contracts.js';
 import { CourseReader } from '../../application/course-reader.js';
-import { Limited } from '../throttle.js';
+import { Limited } from '../../../platform/throttle/throttle.module.js';
 import { ItemResponse, PostTextResponse } from './responses.js';
 
 @ApiTags('items')

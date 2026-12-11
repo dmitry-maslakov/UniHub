@@ -84,8 +84,8 @@ export const throttlerOptions = (
   })),
   // never per address (see CLAUDE.md): a limited route without a user is a
   // 401, not a count by address. The user is the one the auth guard put on
-  // the request (a session's or an API key's), as identity's CurrentUserId
-  // reads it
+  // the request (a session's or an API key's): this mirrors identity's
+  // userIdOf (current-user-id.ts), which the platform can't import
   getTracker: (req: { user?: { id?: string } | null }) => {
     const id = req.user?.id;
     if (!id) throw new UnauthorizedException();
