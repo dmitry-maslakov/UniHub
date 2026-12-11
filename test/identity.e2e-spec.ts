@@ -198,6 +198,10 @@ describe('identity', { timeout: 20_000 }, () => {
       remember: 'false',
     });
     expect(sessionCookieOf(token)).not.toMatch(/Max-Age|Expires/);
+    // what keeps a later refresh from giving it a Max-Age
+    expect(token.headers['set-cookie']).toEqual(
+      expect.arrayContaining([expect.stringContaining('dont_remember=')]),
+    );
     const cookie = (token.headers['set-cookie'] as unknown as string[]).join(
       '; ',
     );

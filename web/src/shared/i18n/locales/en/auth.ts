@@ -43,7 +43,7 @@ export default {
     withEmail: 'Sign in with email instead',
     remember: 'Remember me on this device',
     rememberHint:
-      'Unchecked, you are signed out when the browser closes, or after a day.',
+      'Unchecked, this browser forgets you when it closes, and after a day at most.',
   },
   signUp: {
     title: 'Create your account',

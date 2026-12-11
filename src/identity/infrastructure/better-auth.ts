@@ -52,22 +52,22 @@ export const mcpResource = (baseURL: string) =>
 // 90 days; the plugin reads it in seconds, whatever its docs say
 export const API_KEY_LIFETIME_SECONDS = 90 * 24 * 60 * 60;
 
-// a session not to be remembered lasts a day, as Better Auth makes one for
-// an email sign-in with `rememberMe` false
+// a screen signed in by QR not to be remembered (`?remember=false`) gets
+// what an email sign-in with `rememberMe` false does: a session of a day,
+// as Better Auth makes one (createSession), and a cookie that ends with the
+// browser
 const FORGOTTEN_AFTER_SECONDS = 24 * 60 * 60;
-
-type AuthEndpointContext = Parameters<typeof setSessionCookie>[0];
-type NewSession = Parameters<typeof setSessionCookie>[1];
-
-// a screen's new session from device authorization, cut to a day
-async function forgetAfterADay(
-  context: AuthEndpointContext['context'],
-  { session, user }: NewSession,
-): Promise<NewSession> {
-  const expiresAt = new Date(Date.now() + FORGOTTEN_AFTER_SECONDS * 1000);
-  await context.internalAdapter.updateSession(session.token, { expiresAt });
-  return { session: { ...session, expiresAt }, user };
-}
+const forgetsWebScreen = (
+  ctx?: {
+    path?: string;
+    query?: unknown;
+    body?: unknown;
+  } | null,
+) =>
+  ctx?.path === '/device/token' &&
+  (ctx.query as { remember?: unknown } | undefined)?.remember === 'false' &&
+  (ctx.body as { client_id?: unknown } | undefined)?.client_id ===
+    WEB_DEVICE_CLIENT;
 
 export interface AuthDeps {
   prisma: PrismaClient;
@@ -209,6 +209,21 @@ export function createAuth({
     // transaction), so nothing goes for a user still there. API keys name
     // their user without a relation, so they go here.
     databaseHooks: {
+      session: {
+        create: {
+          before: async (session, ctx) => {
+            if (forgetsWebScreen(ctx))
+              return {
+                data: {
+                  ...session,
+                  expiresAt: new Date(
+                    Date.now() + FORGOTTEN_AFTER_SECONDS * 1000,
+                  ),
+                },
+              };
+          },
+        },
+      },
       user: {
         update: {
           before: async (data, ctx) => {
@@ -291,21 +306,19 @@ export function createAuth({
       after: createAuthMiddleware(async (ctx) => {
         if (isAPIError(ctx.context.returned)) return;
         // device authorization hands out a token and no cookie; the web
-        // app's own screen needs one. A screen not to be remembered
-        // (`?remember=false`) gets what an email sign-in with `rememberMe`
-        // false does: a cookie that ends with the browser, a session of a day
+        // app's own screen needs one, ending with the browser when it's not
+        // to be remembered
         if (
           ctx.path === '/device/token' &&
           ctx.context.newSession &&
           (ctx.body as { client_id?: unknown } | undefined)?.client_id ===
             WEB_DEVICE_CLIENT
-        ) {
-          const forget = ctx.query?.remember === 'false';
-          const session = forget
-            ? await forgetAfterADay(ctx.context, ctx.context.newSession)
-            : ctx.context.newSession;
-          await setSessionCookie(ctx, session, forget);
-        }
+        )
+          await setSessionCookie(
+            ctx,
+            ctx.context.newSession,
+            forgetsWebScreen(ctx),
+          );
         const userId =
           ctx.path === '/change-password'
             ? ctx.context.session?.user.id

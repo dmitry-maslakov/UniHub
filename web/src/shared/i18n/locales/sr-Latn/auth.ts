@@ -46,7 +46,7 @@ export default {
     withEmail: 'Prijavi se imejlom',
     remember: 'Zapamti me na ovom uređaju',
     rememberHint:
-      'Ako nije čekirano, odjava je kad se pregledač zatvori, ili posle jednog dana.',
+      'Ako nije čekirano, pregledač te zaboravlja kad se zatvori, a najkasnije posle jednog dana.',
   },
   signUp: {
     title: 'Napravi nalog',
