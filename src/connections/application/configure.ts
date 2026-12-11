@@ -156,6 +156,45 @@ export class Configure {
     answers: JsonObject,
     label?: string,
   ): Promise<Seeded> {
+    const { connector, kind, owner, configured, existing } =
+      await this.settleSeed(groupId, connectorId, kindId, answers, label);
+    if (existing && sameAs(existing, kind.id, configured))
+      return { connection: existing, outcome: 'unchanged' };
+    const connection = await this.settle(
+      connector,
+      kind,
+      owner,
+      configured,
+      existing,
+    );
+    return {
+      connection,
+      outcome: existing?.id === connection.id ? 'updated' : 'created',
+    };
+  }
+
+  // The group's connection a seed entry names, as seed() finds it, saving
+  // nothing: null for none. For the seed's entries marked removed
+  async seeded(
+    groupId: string,
+    connectorId: string,
+    kindId: string,
+    answers: JsonObject,
+    label?: string,
+  ) {
+    return (await this.settleSeed(groupId, connectorId, kindId, answers, label))
+      .existing;
+  }
+
+  // the connector asked to settle a seed entry, and the connection there is
+  // for it: of the same account of the source, else of the kind and label
+  private async settleSeed(
+    groupId: string,
+    connectorId: string,
+    kindId: string,
+    answers: JsonObject,
+    label?: string,
+  ) {
     const connector = await this.connectors.get(connectorId);
     const owner = groupOwner(groupId);
     const kind = kindOf(connector, kindId);
@@ -184,19 +223,7 @@ export class Configure {
         (c) => c.snapshot.label === configured.label,
       ) ||
       null;
-    if (existing && sameAs(existing, kind.id, configured))
-      return { connection: existing, outcome: 'unchanged' };
-    const connection = await this.settle(
-      connector,
-      kind,
-      owner,
-      configured,
-      existing,
-    );
-    return {
-      connection,
-      outcome: existing?.id === connection.id ? 'updated' : 'created',
-    };
+    return { connector, kind, owner, configured, existing };
   }
 
   private async configure(

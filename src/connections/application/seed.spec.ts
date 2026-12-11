@@ -1,5 +1,5 @@
 import { manifest } from '../domain/connectors.fixtures.js';
-import { RunRequestedEvent } from '../domain/events.js';
+import { ConnectionRemovedEvent, RunRequestedEvent } from '../domain/events.js';
 import { builtin, done, form, setup } from './connections.fakes.js';
 import { seedDocument, type SeedDocument } from './seed.js';
 
@@ -220,6 +220,39 @@ describe('Seed', () => {
       outcome: 'failed',
       detail: 'repository: one of off, content',
     });
+  });
+
+  it('removes a connection marked removed, as an admin would, and nothing on later runs', async () => {
+    const t = run();
+    await t.seed.apply(doc(base));
+    const [news] = [...t.connections.rows.values()];
+    const marked = {
+      ...base,
+      connections: [{ ...base.connections[0], removed: true }],
+    };
+
+    const first = await t.seed.apply(doc(marked));
+    expect(first.at(-1)).toMatchObject({
+      outcome: 'removed',
+      detail: news.state.id,
+    });
+    expect([...t.connections.rows.values()].map((r) => r.state.label)).toEqual([
+      'Programmes',
+    ]);
+    expect(
+      t.events.published.some(
+        (e) =>
+          e instanceof ConnectionRemovedEvent &&
+          e.connectionId === news.state.id,
+      ),
+    ).toBe(true);
+
+    const second = await t.seed.apply(doc(marked));
+    expect(second.at(-1)).toMatchObject({
+      outcome: 'unchanged',
+      detail: 'none there',
+    });
+    expect(t.connections.rows.size).toBe(1);
   });
 
   it('leaves the group of everyone undeclared', async () => {

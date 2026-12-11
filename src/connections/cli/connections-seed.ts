@@ -31,6 +31,7 @@ const SETTLE_MS = 1000;
 //                                #   the one there is (the connector's own
 //                                #   label otherwise)
 //       settings: { ... }        # the answers to the kind's form
+//       removed: true            # optional: take the connection away
 //
 // A connection is configured with its connector as an admin's would be
 // (Configure), so the connector checks its settings; one that only pulls
