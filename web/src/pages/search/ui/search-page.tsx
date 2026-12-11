@@ -15,15 +15,15 @@ import { SearchType } from './search-type';
 
 const route = getRouteApi('/_app/search');
 
-// results a search asks for: fewer back, and a search of the courses kept
-// by default may have left some in the background out
+// results a search asks for
 const LIMIT = 10;
 
 // Words searched across the courses on My courses and in search only
 // (`scope=default`): posts, files and what's inside archives; everything
 // the user reads, the courses in the background too, when asked (`all`).
-// A search by default that finds fewer than it asked for offers to search
-// everywhere, when some course is in the background
+// A search by default offers to search everywhere under its results, when
+// some course is in the background: with search by meaning on, a search
+// fills its limit whether or not the words are there
 export function SearchPage() {
   const { t } = useTranslation('search');
   const { q = '', course, type, all, from } = route.useSearch();
@@ -105,7 +105,6 @@ export function SearchPage() {
           </RowList>
         )}
         {results &&
-          results.length < LIMIT &&
           !all &&
           !course &&
           background !== undefined &&

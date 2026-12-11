@@ -904,7 +904,7 @@ describe('a course', () => {
       await screen.findByRole('heading', { name: 'Računarske mreže' }),
     ).toBeVisible();
     const menu = screen.getByRole('button', {
-      name: 'Where to keep Računarske mreže: now In the background',
+      name: 'In the background: where to keep Računarske mreže',
     });
     expect(menu).toHaveTextContent('In the background');
     await userEvent.click(menu);
@@ -916,7 +916,7 @@ describe('a course', () => {
     );
     expect(
       await screen.findByRole('button', {
-        name: 'Where to keep Računarske mreže: now On My courses',
+        name: 'On My courses: where to keep Računarske mreže',
       }),
     ).toBeVisible();
   });

@@ -4,7 +4,7 @@ import type { Messages } from '../../messages';
 export default {
   title: 'Veze',
   description:
-    'Odakle UniHub čita tvoje predmete. Poveži svoj nalog nekog izvora i UniHub čita ono što tamo vidiš; zajednički izvori koje je škola podesila za tvoje grupe su u pozadini u Mojim predmetima.',
+    'Odakle UniHub čita tvoje predmete. Poveži svoj nalog nekog izvora i UniHub čita ono što tamo vidiš; predmeti zajedničkih izvora koje je škola podesila za tvoje grupe su na početku u pozadini, ispod Mojih predmeta.',
   list: { aria: 'Tvoje veze' },
   loading: 'Učitavaju se tvoje veze',
   empty: {

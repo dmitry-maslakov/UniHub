@@ -22,6 +22,7 @@ import { Route as AppDeviceRouteImport } from './routes/_app/device'
 import { Route as AppFilesRouteImport } from './routes/_app/files'
 import { Route as AppSearchRouteImport } from './routes/_app/search'
 import { Route as AppSourcesRouteImport } from './routes/_app/sources'
+import { Route as AppSubscriptionsRouteImport } from './routes/_app/subscriptions'
 import { Route as AuthCheckEmailRouteImport } from './routes/_auth/check-email'
 import { Route as AuthResetPasswordRouteImport } from './routes/_auth/reset-password'
 import { Route as AuthSignInRouteImport } from './routes/_auth/sign-in'
@@ -102,6 +103,11 @@ const AppSearchRoute = AppSearchRouteImport.update({
 const AppSourcesRoute = AppSourcesRouteImport.update({
   id: '/sources',
   path: '/sources',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSubscriptionsRoute = AppSubscriptionsRouteImport.update({
+  id: '/subscriptions',
+  path: '/subscriptions',
   getParentRoute: () => AppRoute,
 } as any)
 const AuthCheckEmailRoute = AuthCheckEmailRouteImport.update({
@@ -209,6 +215,7 @@ export interface FileRoutesByFullPath {
   '/files': typeof AppFilesRoute
   '/search': typeof AppSearchRoute
   '/sources': typeof AppSourcesRoute
+  '/subscriptions': typeof AppSubscriptionsRoute
   '/check-email': typeof AuthCheckEmailRoute
   '/reset-password': typeof AuthResetPasswordRoute
   '/sign-in': typeof AuthSignInRoute
@@ -239,6 +246,7 @@ export interface FileRoutesByTo {
   '/files': typeof AppFilesRoute
   '/search': typeof AppSearchRoute
   '/sources': typeof AppSourcesRoute
+  '/subscriptions': typeof AppSubscriptionsRoute
   '/check-email': typeof AuthCheckEmailRoute
   '/reset-password': typeof AuthResetPasswordRoute
   '/sign-in': typeof AuthSignInRoute
@@ -272,6 +280,7 @@ export interface FileRoutesById {
   '/_app/files': typeof AppFilesRoute
   '/_app/search': typeof AppSearchRoute
   '/_app/sources': typeof AppSourcesRoute
+  '/_app/subscriptions': typeof AppSubscriptionsRoute
   '/_auth/check-email': typeof AuthCheckEmailRoute
   '/_auth/reset-password': typeof AuthResetPasswordRoute
   '/_auth/sign-in': typeof AuthSignInRoute
@@ -306,6 +315,7 @@ export interface FileRouteTypes {
     | '/files'
     | '/search'
     | '/sources'
+    | '/subscriptions'
     | '/check-email'
     | '/reset-password'
     | '/sign-in'
@@ -336,6 +346,7 @@ export interface FileRouteTypes {
     | '/files'
     | '/search'
     | '/sources'
+    | '/subscriptions'
     | '/check-email'
     | '/reset-password'
     | '/sign-in'
@@ -368,6 +379,7 @@ export interface FileRouteTypes {
     | '/_app/files'
     | '/_app/search'
     | '/_app/sources'
+    | '/_app/subscriptions'
     | '/_auth/check-email'
     | '/_auth/reset-password'
     | '/_auth/sign-in'
@@ -486,6 +498,13 @@ declare module '@tanstack/react-router' {
       path: '/sources'
       fullPath: '/sources'
       preLoaderRoute: typeof AppSourcesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/subscriptions': {
+      id: '/_app/subscriptions'
+      path: '/subscriptions'
+      fullPath: '/subscriptions'
+      preLoaderRoute: typeof AppSubscriptionsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_auth/check-email': {
@@ -651,6 +670,7 @@ interface AppRouteChildren {
   AppFilesRoute: typeof AppFilesRoute
   AppSearchRoute: typeof AppSearchRoute
   AppSourcesRoute: typeof AppSourcesRoute
+  AppSubscriptionsRoute: typeof AppSubscriptionsRoute
   AppIndexRoute: typeof AppIndexRoute
   AppSettingsApiKeysRoute: typeof AppSettingsApiKeysRoute
   AppSettingsPortalsRoute: typeof AppSettingsPortalsRoute
@@ -670,6 +690,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppFilesRoute: AppFilesRoute,
   AppSearchRoute: AppSearchRoute,
   AppSourcesRoute: AppSourcesRoute,
+  AppSubscriptionsRoute: AppSubscriptionsRoute,
   AppIndexRoute: AppIndexRoute,
   AppSettingsApiKeysRoute: AppSettingsApiKeysRoute,
   AppSettingsPortalsRoute: AppSettingsPortalsRoute,

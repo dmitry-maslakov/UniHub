@@ -29,8 +29,8 @@ export function SearchEverything({ all }: { all?: '1' }) {
   );
 }
 
-// Under a search by default that found fewer than it asked for: how many
-// courses in the background it left out, and the same search everywhere
+// Under a search by default: how many courses in the background it left
+// out, and the same search everywhere
 export function SearchEverywhereOffer({ count }: { count: number }) {
   const { t } = useTranslation('search');
   const searchEverywhere = useSearchEverywhere();

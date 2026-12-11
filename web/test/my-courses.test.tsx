@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
@@ -168,7 +168,7 @@ describe('My courses', () => {
     ).toBeNull();
     await userEvent.click(
       within(list).getByRole('button', {
-        name: 'Where to keep Internet mreže: now On My courses',
+        name: 'Move Internet mreže (now: On My courses)',
       }),
     );
     expect(
@@ -187,6 +187,12 @@ describe('My courses', () => {
       within(list).queryByRole('link', { name: /Internet mreže/ }),
     ).toBeNull();
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    // its button went with its row: focus on the next row
+    await waitFor(() =>
+      expect(
+        within(list).getByRole('link', { name: /Operativni sistemi/ }),
+      ).toHaveFocus(),
+    );
     await userEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(router.state.location.search).toEqual({ show: 'background' });
@@ -200,7 +206,7 @@ describe('My courses', () => {
 
     await userEvent.click(
       within(background).getByRole('button', {
-        name: 'Where to keep Internet mreže: now In the background',
+        name: 'Move Internet mreže (now: In the background)',
       }),
     );
     await userEvent.click(
@@ -208,12 +214,16 @@ describe('My courses', () => {
         name: 'Back to the default: On My courses',
       }),
     );
-    expect(
-      await within(list).findByRole('link', { name: /Internet mreže/ }),
-    ).toBeVisible();
+    const back = await within(list).findByRole('link', {
+      name: /Internet mreže/,
+    });
+    expect(back).toBeVisible();
+    // the last of its section: focus follows it to My courses
+    await waitFor(() => expect(back).toHaveFocus());
     expect(
       screen.queryByRole('button', { name: /In the background/ }),
     ).toBeNull();
+    expect(router.state.location.search).toEqual({});
     expect(changed).toEqual(['background canvas~15', 'reset canvas~15']);
   });
 
@@ -230,7 +240,7 @@ describe('My courses', () => {
 
     await userEvent.click(
       await screen.findByRole('button', {
-        name: /Where to keep Operativni sistemi/,
+        name: /^Move Operativni sistemi/,
       }),
     );
     await userEvent.click(
@@ -314,6 +324,33 @@ describe('My courses', () => {
     expect(
       screen.getByRole('button', { name: 'In the background (1)' }),
     ).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('leaves a section that holds nothing out of the address', async () => {
+    signedIn();
+    server.use(
+      http.get(api('/courses'), () => HttpResponse.json([os])),
+      ...connections(),
+    );
+    const { router } = renderApp('/?show=search');
+
+    await screen.findByRole('list', { name: 'Your courses' });
+    await waitFor(() => expect(router.state.location.search).toEqual({}));
+  });
+
+  it('opens the courses in the background from the old Subscriptions address', async () => {
+    signedIn();
+    server.use(
+      http.get(api('/courses'), () => HttpResponse.json([os, algo])),
+      ...connections(),
+    );
+    const { router } = renderApp('/subscriptions');
+
+    expect(
+      await screen.findByRole('list', { name: 'Courses in the background' }),
+    ).toBeVisible();
+    expect(router.state.location.pathname).toBe('/');
+    expect(router.state.location.search).toEqual({ show: 'background' });
   });
 
   it('says a connection is read for the first time, in place of the courses, and asks again every 30 s', async () => {

@@ -66,7 +66,8 @@ export default {
   mode: {
     title: 'Gde držiš predmet',
     action: 'Premesti',
-    aria: 'Gde držiš {{name}}: sada {{mode}}',
+    rowAria: 'Premesti {{name}} (sada: {{mode}})',
+    pageAria: '{{mode}}: gde držiš {{name}}',
     default: 'Podrazumevano',
     reset: 'Vrati na podrazumevano: {{mode}}',
     failed: 'Premeštanje predmeta nije uspelo. Pokušaj ponovo.',

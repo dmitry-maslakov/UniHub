@@ -442,7 +442,7 @@ describe('what a search looks through', () => {
     renderApp('/search?q=stack');
 
     const everything = await screen.findByRole('checkbox', {
-      name: 'Search everywhere, the courses in the background too',
+      name: 'Search everywhere, including courses in the background',
     });
     await screen.findByRole('list', { name: 'Results' });
     expect(everything).not.toBeChecked();
@@ -466,13 +466,17 @@ describe('what a search looks through', () => {
 });
 
 describe('an empty search', () => {
-  it('offers to search everywhere when it finds few and some course is in the background', async () => {
+  it('offers to search everywhere under its results while some course is in the background', async () => {
     signedIn();
     const asked: (string | null)[] = [];
     search(
       ({ request }) => {
         asked.push(new URL(request.url).searchParams.get('scope'));
-        return HttpResponse.json({ results: [] });
+        return HttpResponse.json({
+          results: Array.from({ length: 10 }, (_, i) =>
+            fileHit({ itemId: `f${i}` }),
+          ),
+        });
       },
       [
         course('os', 'Operating systems'),
@@ -482,7 +486,7 @@ describe('an empty search', () => {
     );
 
     const { router } = renderApp('/search?q=stack');
-    expect(await screen.findByText('Try other words, or fewer.')).toBeVisible();
+    await screen.findByRole('list', { name: 'Results' });
     expect(
       await screen.findByText('2 courses in the background were left out.'),
     ).toBeVisible();
@@ -496,16 +500,69 @@ describe('an empty search', () => {
     ).toBeNull();
   });
 
-  it('offers nothing more with no course in the background', async () => {
+  it('offers it under an empty search too', async () => {
     signedIn();
-    search(() => HttpResponse.json({ results: [fileHit()] }));
+    search(
+      () => HttpResponse.json({ results: [] }),
+      [course('net', 'Networks', 'background')],
+    );
 
     renderApp('/search?q=stack');
-    await screen.findByRole('list', { name: 'Results' });
+    expect(await screen.findByText('Try other words, or fewer.')).toBeVisible();
     expect(
-      screen.queryByRole('button', { name: 'Search everywhere' }),
-    ).toBeNull();
+      await screen.findByRole('button', { name: 'Search everywhere' }),
+    ).toBeVisible();
   });
+
+  for (const [what, url, courses] of [
+    [
+      'with no course in the background',
+      '/search?q=stack',
+      [course('os', 'Operating systems')],
+    ],
+    [
+      'in a search of one course',
+      '/search?q=stack&course=os',
+      [
+        course('os', 'Operating systems'),
+        course('net', 'Networks', 'background'),
+      ],
+    ],
+    [
+      'once everything was searched',
+      '/search?q=stack&all=1',
+      [
+        course('os', 'Operating systems'),
+        course('net', 'Networks', 'background'),
+      ],
+    ],
+  ] as const) {
+    it(`offers nothing more ${what}`, async () => {
+      signedIn();
+      server.use(
+        http.get('http://localhost:3000/api/search', () =>
+          HttpResponse.json({ results: [fileHit()] }),
+        ),
+        http.get('http://localhost:3000/api/courses', () =>
+          HttpResponse.json(courses),
+        ),
+      );
+
+      const { queryClient } = renderApp(url);
+      await screen.findByRole('list', { name: 'Results' });
+      // the courses answered, so whether any is in the background is known
+      await waitFor(() => {
+        const listed = queryClient
+          .getQueryCache()
+          .findAll({ queryKey: ['get', '/api/courses'] });
+        expect(listed.length).toBeGreaterThan(0);
+        for (const query of listed) expect(query.state.status).toBe('success');
+      });
+      expect(
+        screen.queryByRole('button', { name: 'Search everywhere' }),
+      ).toBeNull();
+    });
+  }
 
   it('says to try other words, or fewer, once everything was searched', async () => {
     signedIn();
@@ -521,7 +578,7 @@ describe('an empty search', () => {
 
     renderApp('/search?q=stack&type=files');
     expect(
-      await screen.findByText('Try other words, or search everything.'),
+      await screen.findByText('Try other words, or remove the filters.'),
     ).toBeVisible();
   });
 });

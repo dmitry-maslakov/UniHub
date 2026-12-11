@@ -5,14 +5,17 @@ import classes from './mode-section.module.css';
 
 // A section under My courses' list that opens on a click: its heading is the
 // button (the disclosure pattern), with how many it holds; what it is and
-// its list show only while it's open
+// its list show only while it's open. `mode` marks the toggle, for focus to
+// find when a course moves here
 export function ModeSection({
+  mode,
   title,
   description,
   open,
   onToggle,
   children,
 }: {
+  mode: string;
   title: ReactNode;
   description: ReactNode;
   open: boolean;
@@ -27,6 +30,7 @@ export function ModeSection({
           className={classes.toggle}
           aria-expanded={open}
           aria-controls={`${id}-panel`}
+          data-mode-toggle={mode}
           onClick={onToggle}
         >
           <IconChevronRight

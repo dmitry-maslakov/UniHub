@@ -15,7 +15,7 @@ export default {
   empty: {
     title: 'Nothing matches “{{q}}”',
     body: 'Try other words, or fewer.',
-    bodyFiltered: 'Try other words, or search everything.',
+    bodyFiltered: 'Try other words, or remove the filters.',
   },
   error: {
     rateLimited:
@@ -35,7 +35,7 @@ export default {
     posts: 'Posts',
   },
   everything: {
-    label: 'Search everywhere, the courses in the background too',
+    label: 'Search everywhere, including courses in the background',
     left_one: '{{count}} course in the background was left out.',
     left_few: '{{count}} courses in the background were left out.',
     left_other: '{{count}} courses in the background were left out.',

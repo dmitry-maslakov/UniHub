@@ -61,9 +61,10 @@ export default {
     },
   },
   mode: {
-    title: 'Keep this course',
+    title: 'Where to keep this course',
     action: 'Move',
-    aria: 'Where to keep {{name}}: now {{mode}}',
+    rowAria: 'Move {{name}} (now: {{mode}})',
+    pageAria: '{{mode}}: where to keep {{name}}',
     default: 'Default',
     reset: 'Back to the default: {{mode}}',
     failed: "Couldn't move the course. Try again.",

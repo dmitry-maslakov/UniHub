@@ -1,7 +1,7 @@
 export default {
   title: 'Connections',
   description:
-    'Where UniHub reads your courses from. Connect your own account of a source and UniHub reads what you see there; the shared sources your school set up for your groups are in the background on My courses.',
+    'Where UniHub reads your courses from. Connect your own account of a source and UniHub reads what you see there; the courses of the shared sources your school set up for your groups start in the background, under My courses.',
   list: { aria: 'Your connections' },
   loading: 'Loading your connections',
   empty: {

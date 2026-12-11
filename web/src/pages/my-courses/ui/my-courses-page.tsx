@@ -1,5 +1,6 @@
 import { Stack, Text } from '@mantine/core';
 import { getRouteApi } from '@tanstack/react-router';
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SourceBadge } from '@/entities/course';
 import { RunStatus } from '@/widgets/run-status';
@@ -27,6 +28,30 @@ import { SchoolEmailHint } from './school-email-hint';
 const route = getRouteApi('/_app/');
 
 type Course = Schemas['CourseResponse'];
+type Mode = Course['mode'];
+
+// Where focus goes once a course has moved out of the list its row was in,
+// its button gone with it: the next row's link, else the one before, else
+// the list it went to (a section's toggle, or its row on My courses)
+const focusAfterMove =
+  (slug: string, from: Mode) => (to: Mode, trigger: HTMLElement | null) => {
+    if (to === from) return;
+    const row = trigger?.closest('li');
+    const neighbour = (
+      row?.nextElementSibling ?? row?.previousElementSibling
+    )?.querySelector('a');
+    return () => {
+      const target =
+        neighbour?.isConnected === true
+          ? neighbour
+          : document.querySelector<HTMLElement>(
+              to === 'main'
+                ? `a[href="/courses/${encodeURIComponent(slug)}"]`
+                : `[data-mode-toggle="${to}"]`,
+            );
+      target?.focus();
+    };
+  };
 
 // one course of a list: a link to it, and the menu that moves it to another
 // mode; none for a course with nothing in it yet, which has nothing to move
@@ -48,7 +73,11 @@ function CourseRow({ course }: { course: Course }) {
       </RowLink>
       {course.sourceCourses.length > 0 && (
         <RowAction>
-          <CourseModeMenu course={course} row />
+          <CourseModeMenu
+            course={course}
+            row
+            onMove={focusAfterMove(course.slug, course.mode)}
+          />
         </RowAction>
       )}
     </Row>
@@ -95,6 +124,18 @@ export function MyCoursesPage() {
       resetScroll: false,
     });
   const pointTo = sectionToShow(modes);
+  // a section asked for that holds nothing (its last course moved away, or
+  // an old link) leaves the address
+  const loaded = courses.data !== undefined;
+  const emptyShown = show !== undefined && loaded && !modes[show].length;
+  useEffect(() => {
+    if (emptyShown)
+      void navigate({
+        search: (prev) => ({ ...prev, show: undefined }),
+        replace: true,
+        resetScroll: false,
+      });
+  }, [emptyShown, navigate]);
 
   return (
     <>
@@ -172,6 +213,7 @@ export function MyCoursesPage() {
             modes[mode].length > 0 && (
               <ModeSection
                 key={mode}
+                mode={mode}
                 title={t(`sections.${mode}.title`, { n: modes[mode].length })}
                 description={t(`sections.${mode}.description`)}
                 open={show === mode}
