@@ -20,15 +20,27 @@ import {
   ListGroupMembersHandler,
   ListGroupsHandler,
   MembershipChanges,
+  OwnGroupsHandler,
   RemoveMemberHandler,
   UpdateGroupHandler,
 } from './application/group.handlers.js';
+import {
+  AddEmailHandler,
+  ListEmailsHandler,
+  RemoveEmailHandler,
+  VerifyEmailHandler,
+} from './application/email.handlers.js';
 import { IsAdminHandler } from './application/is-admin.handler.js';
 import { StandingHandler } from './application/standing.handler.js';
 import { AccessTokens } from './domain/access-tokens.js';
 import { ApiKeys } from './domain/api-keys.js';
 import { CourseAccessRepository } from './domain/course-access.js';
 import { UserDeletedEvent } from './domain/events.js';
+import {
+  AddressLimits,
+  CodeHasher,
+  UserEmailRepository,
+} from './domain/emails.js';
 import { GroupEpoch, GroupRepository } from './domain/groups.js';
 import { Mailer } from './domain/mailer.js';
 import { ReaderRepository } from './domain/reader.js';
@@ -57,6 +69,13 @@ import { PrismaGroupRepository } from './infrastructure/prisma-group.repository.
 import { RedisGroupEpoch } from './infrastructure/redis-group-epoch.js';
 import { GroupsController } from './infrastructure/http/groups.controller.js';
 import { PrismaReaderRepository } from './infrastructure/prisma-reader.repository.js';
+import { HmacCodeHasher } from './infrastructure/hmac-code-hasher.js';
+import { RedisAddressLimits } from './infrastructure/redis-address-limits.js';
+import { PrismaUserEmailRepository } from './infrastructure/prisma-user-email.repository.js';
+import {
+  OwnEmailsController,
+  OwnGroupsController,
+} from './infrastructure/http/own-emails.controller.js';
 import { SignInMethodsController } from './infrastructure/http/sign-in-methods.controller.js';
 
 // Users, sign-in and who may read what. Better Auth serves /api/auth/* and
@@ -110,8 +129,16 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
       }),
     }),
     ConfigModule.forFeature(identityConfig),
+    // the school emails' codes
+    MailModule,
   ],
-  controllers: [SignInMethodsController, WellKnownController, GroupsController],
+  controllers: [
+    SignInMethodsController,
+    WellKnownController,
+    GroupsController,
+    OwnEmailsController,
+    OwnGroupsController,
+  ],
   providers: [
     GrantCourseAccessHandler,
     RevokeCourseAccessHandler,
@@ -127,6 +154,11 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
     GroupEpochHandler,
     ListGroupsHandler,
     ListGroupMembersHandler,
+    OwnGroupsHandler,
+    AddEmailHandler,
+    VerifyEmailHandler,
+    RemoveEmailHandler,
+    ListEmailsHandler,
     IsAdminHandler,
     CountCourseReadersHandler,
     ListCourseReadersHandler,
@@ -137,6 +169,9 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
     { provide: ReaderRepository, useClass: PrismaReaderRepository },
     { provide: GroupRepository, useClass: PrismaGroupRepository },
     { provide: GroupEpoch, useClass: RedisGroupEpoch },
+    { provide: UserEmailRepository, useClass: PrismaUserEmailRepository },
+    { provide: AddressLimits, useClass: RedisAddressLimits },
+    { provide: CodeHasher, useClass: HmacCodeHasher },
     { provide: CourseAccessRepository, useClass: PrismaCourseAccessRepository },
   ],
   // for AgentGuard and AgentChallengeFilter, wherever a route says

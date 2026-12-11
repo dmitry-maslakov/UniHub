@@ -3,8 +3,6 @@ import {
   type MiddlewareConsumer,
   type NestModule,
 } from '@nestjs/common';
-import { Reflector } from '@nestjs/core';
-import { ThrottlerModule } from '@nestjs/throttler';
 import { IdentityModule } from '../identity/contracts.js';
 import { whenSearchOn } from '../platform/search/opensearch.config.js';
 import { StorageModule } from '../storage/contracts.js';
@@ -28,7 +26,6 @@ import { McpHttpController } from './infrastructure/mcp/mcp-http.controller.js';
 import { McpRequestMiddleware } from './infrastructure/mcp/mcp-request.middleware.js';
 import { SharpPdfiumRenderer } from './infrastructure/view/sharp-pdfium-renderer.js';
 import { RedisDownloadRequests } from './infrastructure/redis-download-requests.js';
-import { throttlerOptions } from './infrastructure/throttle.js';
 import { AccessScopeModule } from './scope.module.js';
 import { AccessSearchModule } from './search.module.js';
 
@@ -41,11 +38,6 @@ import { AccessSearchModule } from './search.module.js';
 // folder) in a course they read (ShowOwnTopItemCommand).
 @Module({
   imports: [
-    // the named limits routes take with @Limited()
-    ThrottlerModule.forRootAsync({
-      inject: [Reflector],
-      useFactory: throttlerOptions,
-    }),
     // MCP's @McpAuth() guard authenticates through it, and its Origin check
     // takes the hub's trusted origins
     IdentityModule,

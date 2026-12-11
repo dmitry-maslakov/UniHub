@@ -27,7 +27,7 @@ import {
   type FilesAt,
   type Page,
 } from '../../application/page.js';
-import { Limited } from '../throttle.js';
+import { Limited } from '../../../platform/throttle/throttle.module.js';
 import {
   CourseProcessingResponse,
   CourseResponse,

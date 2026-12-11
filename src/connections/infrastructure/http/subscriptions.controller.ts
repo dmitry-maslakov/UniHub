@@ -14,7 +14,7 @@ import {
   ApiOkResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { Limited } from '../../../access/contracts.js';
+import { Limited } from '../../../platform/throttle/throttle.module.js';
 import { CurrentUserId } from '../../../identity/contracts.js';
 import { Connections } from '../../application/connections.js';
 import { Subscriptions } from '../../application/subscriptions.js';

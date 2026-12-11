@@ -25,16 +25,22 @@ import {
   GroupsOfUserHandler,
   ListGroupMembersHandler,
   MembershipChanges,
+  OwnGroupsHandler,
   RemoveMemberHandler,
   UpdateGroupHandler,
   UserStandingChangedHandler,
 } from './group.handlers.js';
-import { GroupsOfUserQuery, ListGroupMembersQuery } from './queries.js';
+import {
+  GroupsOfUserQuery,
+  ListGroupMembersQuery,
+  OwnGroupsQuery,
+} from './queries.js';
 import { InMemoryGroupEpoch, InMemoryGroups } from './identity.fakes.js';
 
 const person = (email: string, extra: Partial<Person> = {}): Person => ({
   email,
   emailVerified: true,
+  verifiedEmails: [],
   ban: null,
   ...extra,
 });
@@ -85,6 +91,8 @@ function hub() {
       new ListGroupMembersHandler(groups).execute(
         new ListGroupMembersQuery(groupId, 50, 0),
       ),
+    own: (userId: string) =>
+      new OwnGroupsHandler(groups).execute(new OwnGroupsQuery(userId)),
   };
 }
 
@@ -252,6 +260,37 @@ describe("a user's standing", () => {
     expect(epoch.n).toBe(1);
     expect(published).toEqual([
       new GroupMembershipChangedEvent(ALL_GROUP, 'ana'),
+    ]);
+  });
+});
+
+describe('the groups that concern a user', () => {
+  it('are the ones by email for someone in none', async () => {
+    const { create, own } = hub();
+    const { id } = await create('ftn', ['uns.ac.rs', 'ftn.uns.ac.rs']);
+    await create('lab');
+
+    expect(await own('bo')).toEqual([
+      {
+        id,
+        name: 'FTN',
+        emailDomains: ['uns.ac.rs', 'ftn.uns.ac.rs'],
+        member: false,
+      },
+    ]);
+  });
+
+  it('are only their own for a member of any, by email or by hand', async () => {
+    const { create, add, own } = hub();
+    const ftn = await create('ftn', ['ftn.uns.ac.rs']);
+    const lab = await create('lab');
+
+    expect((await own('ana')).map((g) => [g.id, g.member])).toEqual([
+      [ftn.id, true],
+    ]);
+    await add(lab.id, 'bo');
+    expect((await own('bo')).map((g) => [g.id, g.member])).toEqual([
+      [lab.id, true],
     ]);
   });
 });

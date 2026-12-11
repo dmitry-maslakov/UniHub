@@ -12,6 +12,13 @@ export abstract class DomainError extends Error {
   // message is reworded, so UPPER_SNAKE_CASE and never changed
   abstract readonly reason: Uppercase<string>;
 
+  // what a client needs besides the reason to say what to do
+  // ({ attemptsLeft }), answered beside `code`; none by default
+  get details():
+    Readonly<Record<string, string | number | boolean>> | undefined {
+    return undefined;
+  }
+
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
     this.name = new.target.name;

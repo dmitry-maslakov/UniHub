@@ -12,7 +12,7 @@ import {
   restSearchRequest,
   type RestSearchRequest,
 } from '../../application/search-request.js';
-import { Limited } from '../throttle.js';
+import { Limited } from '../../../platform/throttle/throttle.module.js';
 import { SearchResponse } from './search-responses.js';
 
 @ApiTags('search')

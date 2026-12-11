@@ -31,6 +31,7 @@ import {
   GroupsOfUserQuery,
   ListGroupMembersQuery,
   ListGroupsQuery,
+  OwnGroupsQuery,
   type GroupDto,
 } from './queries.js';
 
@@ -171,6 +172,31 @@ export class GroupsOfUserHandler implements IQueryHandler<GroupsOfUserQuery> {
     ]);
     if (!person) throw new UnknownUserError(userId);
     return groupIdsOf(person, groups, manual);
+  }
+}
+
+@QueryHandler(OwnGroupsQuery)
+export class OwnGroupsHandler implements IQueryHandler<OwnGroupsQuery> {
+  constructor(private readonly groups: GroupRepository) {}
+
+  async execute({ userId }: OwnGroupsQuery) {
+    const [person, groups, manual] = await Promise.all([
+      this.groups.findPerson(userId),
+      this.groups.list(),
+      this.groups.manualGroupIds(userId),
+    ]);
+    if (!person) throw new UnknownUserError(userId);
+    const member = new Set(groupIdsOf(person, groups, manual));
+    const own = groups.filter((group) => member.has(group.id));
+    // the ones by email only for someone in none, all a hint needs: a
+    // member of any is told of no other
+    const shown = own.length > 0 ? own : groups.filter((g) => g.byEmail);
+    return shown.map((group) => ({
+      id: group.id,
+      name: group.name,
+      emailDomains: [...group.emailDomains],
+      member: member.has(group.id),
+    }));
   }
 }
 

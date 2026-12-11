@@ -7,7 +7,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { z } from 'zod';
-import { Limited } from '../../../access/contracts.js';
+import { Limited } from '../../../platform/throttle/throttle.module.js';
 import {
   ADMIN_ROLE,
   CurrentUserId,

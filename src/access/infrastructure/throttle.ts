@@ -4,59 +4,12 @@ import {
   UseGuards,
   type ExecutionContext,
 } from '@nestjs/common';
-import { Reflector } from '@nestjs/core';
-import { ThrottlerGuard, type ThrottlerModuleOptions } from '@nestjs/throttler';
-import { userIdOf } from '../../identity/contracts.js';
+import { ThrottlerGuard } from '@nestjs/throttler';
+import {
+  LimitOf,
+  type Limit,
+} from '../../platform/throttle/throttle.module.js';
 import { mcpRequestOf } from './mcp/mcp-user-id.js';
-
-// calls a minute per user, by limit
-const LIMITS = {
-  // REST, per signed-in user
-  api: 1200,
-  // MCP, per user, however many keys they make
-  mcp: 600,
-  // REST and MCP together, per user: a search costs far more than a read.
-  // 20 keep the reranker busy about half a minute on 6 arm cores, but the
-  // whole minute at its 20 candidates on amd64 (README, Deploying search):
-  // the others' searches meanwhile keep the index's order
-  search: 20,
-  // setting a portal token, per user (accounts): each one asks the portal
-  // whose it is, so the hub mustn't become a way to try tokens out
-  link: 10,
-  // picking a public portal's course or unpicking it, per user (accounts):
-  // each one writes
-  picks: 30,
-  // asking for a course by its address, or dropping one, per user
-  // (accounts): each one starts a run of the user's account, a clone of
-  // every repository it asked for that changed
-  requests: 10,
-  // a file shown as a picture, per user, REST and MCP together: each one renders an image or
-  // a PDF page, a PDF in a thread of its own
-  views: 60,
-  // asking for a zip of several files, per user: each one checks every
-  // item (the zip is fetched under `zips`)
-  downloads: 10,
-  // fetching a zip asked for, per user: each fetch checks every item again
-  // and reads the files off the disk, but a browser may retry one
-  zips: 30,
-  // a post's text, per user: HTML is read in a worker thread each
-  text: 60,
-  // an upload begun, a folder made, renamed, moved or removed, per user:
-  // each is a run of their uploads connection (the parts of an upload
-  // count under `api`)
-  uploads: 120,
-};
-type Limit = keyof typeof LIMITS;
-
-const LimitOf = Reflector.createDecorator<Limit>();
-
-// A route counted against one named limit. ThrottlerGuard runs every named
-// limit, so each one skips the routes that aren't its own. The count is per
-// user, so the guard that finds the user must run first: on REST routes it's
-// the global session guard; on MCP, McpAuth applies this after its own.
-// On a route or its controller, not both: the guard would count it twice.
-export const Limited = (name: Limit) =>
-  applyDecorators(LimitOf(name), UseGuards(ThrottlerGuard));
 
 // Throttler's way for a context other than HTTP: an MCP call's request is
 // the HTTP one it came in with, whose user McpAuth has found. No rate
@@ -72,24 +25,3 @@ class McpThrottlerGuard extends ThrottlerGuard {
 // that are; over it, the call is a tool error (McpErrorsFilter).
 export const LimitedTool = (name: Limit) =>
   applyDecorators(LimitOf(name), UseGuards(McpThrottlerGuard));
-
-// In one instance's memory: there is one.
-export const throttlerOptions = (
-  reflector: Reflector,
-): ThrottlerModuleOptions => ({
-  throttlers: Object.entries(LIMITS).map(([name, limit]) => ({
-    name,
-    limit,
-    ttl: 60_000,
-    skipIf: (ctx: ExecutionContext) =>
-      reflector.getAllAndOverride(LimitOf, [
-        ctx.getHandler(),
-        ctx.getClass(),
-      ]) !== name,
-  })),
-  // never per address (see CLAUDE.md): a limited route without a user is a
-  // 401, not a count by address
-  getTracker: (req) => userIdOf(req),
-  // one budget per user across all of a limit's routes
-  generateKey: (_, tracker, name) => `${name}-${tracker}`,
-});

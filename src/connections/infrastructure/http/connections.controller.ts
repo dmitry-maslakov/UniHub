@@ -23,7 +23,7 @@ import {
   ApiTooManyRequestsResponse,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
-import { Limited } from '../../../access/contracts.js';
+import { Limited } from '../../../platform/throttle/throttle.module.js';
 import { CurrentUserId, FreshSession } from '../../../identity/contracts.js';
 import { Configure } from '../../application/configure.js';
 import { Connections } from '../../application/connections.js';

@@ -21,6 +21,7 @@ import {
 import { extraCount, hiddenOf, shownOf, yearsOf } from '../lib/course-scope';
 import { useMyCourses } from '../model/use-my-courses';
 import { FirstRunState } from './first-run-state';
+import { SchoolEmailHint } from './school-email-hint';
 
 // one course of a list: a link to it, and the button that hides it or
 // shows it again; none for a course with nothing in it yet, which has
@@ -80,6 +81,7 @@ export function MyCoursesPage() {
         {t('list.title')}
       </PageTitle>
       <Stack gap="xxl">
+        <SchoolEmailHint />
         {(extra > 0 || everything) && (
           <Switch
             checked={everything}

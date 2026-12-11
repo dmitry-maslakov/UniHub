@@ -1,6 +1,8 @@
 generator client {
-  provider = "prisma-client"
-  output   = "../../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../../src/generated/prisma"
+  // UserEmail's address unique once verified
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {

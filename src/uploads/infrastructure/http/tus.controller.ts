@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
-import { Limited } from '../../../access/contracts.js';
+import { Limited } from '../../../platform/throttle/throttle.module.js';
 import { CurrentUserId } from '../../../identity/contracts.js';
 import { TusUploads } from '../tus-uploads.js';
 

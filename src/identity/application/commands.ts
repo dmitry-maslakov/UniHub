@@ -72,3 +72,42 @@ export class UserStandingChangedCommand extends Command<void> {
     super();
   }
 }
+
+// A user's school emails (emails.ts), by the user themselves: a code sent
+// to the address added (again), the address verified by it, or removed.
+// One verified or removed changes the groups they are in before it answers.
+export interface EmailDto {
+  email: string;
+  // null while it waits for its code
+  verifiedAt: Date | null;
+  // until when the code sent holds, null when none does
+  codeExpiresAt: Date | null;
+}
+
+export class AddEmailCommand extends Command<EmailDto> {
+  constructor(
+    public readonly userId: string,
+    public readonly email: string,
+  ) {
+    super();
+  }
+}
+
+export class VerifyEmailCommand extends Command<EmailDto> {
+  constructor(
+    public readonly userId: string,
+    public readonly email: string,
+    public readonly code: string,
+  ) {
+    super();
+  }
+}
+
+export class RemoveEmailCommand extends Command<void> {
+  constructor(
+    public readonly userId: string,
+    public readonly email: string,
+  ) {
+    super();
+  }
+}
