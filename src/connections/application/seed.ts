@@ -190,6 +190,9 @@ export class Seed {
             kind,
             entry.settings as JsonObject,
             entry.name,
+            typeof entry.settings.name === 'string'
+              ? entry.settings.name
+              : undefined,
           );
           if (!there) return { outcome: 'unchanged', detail: 'none there' };
           await this.connections.removeConnection(there);

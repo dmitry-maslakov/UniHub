@@ -174,16 +174,39 @@ export class Configure {
   }
 
   // The group's connection a seed entry names, as seed() finds it, saving
-  // nothing: null for none. For the seed's entries marked removed
+  // nothing: null for none. For the seed's entries marked removed, so a
+  // connector that no longer settles them (the source gone, a step more)
+  // leaves it found by its kind and `fallbackLabel` alone
   async seeded(
     groupId: string,
     connectorId: string,
     kindId: string,
     answers: JsonObject,
     label?: string,
+    fallbackLabel?: string,
   ) {
-    return (await this.settleSeed(groupId, connectorId, kindId, answers, label))
-      .existing;
+    try {
+      return (
+        await this.settleSeed(groupId, connectorId, kindId, answers, label)
+      ).existing;
+    } catch (error) {
+      const byLabel = label?.trim() || fallbackLabel?.trim();
+      if (
+        !byLabel ||
+        !(
+          error instanceof ConfigureRefusedError ||
+          error instanceof SeedNotSettledError ||
+          error instanceof ConnectorUnavailableError
+        )
+      )
+        throw error;
+      const ofKind = await this.connections.ofKind(
+        connectorId,
+        kindId,
+        groupOwner(groupId),
+      );
+      return ofKind.find((c) => c.snapshot.label === byLabel) ?? null;
+    }
   }
 
   // the connector asked to settle a seed entry, and the connection there is
