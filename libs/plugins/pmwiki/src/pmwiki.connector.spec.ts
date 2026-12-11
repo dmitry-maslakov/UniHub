@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import type { MockInstance } from 'vitest';
 import { contentIdOf } from '@app/connector-kit';
+import { MemorySitePace } from '@app/plugin-sdk';
 import { FakeHub } from '@app/plugin-sdk/testing';
 import { pmwikiSettings } from './pmwiki.config.js';
 import { PmwikiConnector } from './pmwiki.connector.js';
@@ -61,7 +62,10 @@ const connect = (url: string) =>
   });
 
 const connector = (env: Record<string, string> = {}) =>
-  new PmwikiConnector(pmwikiSettings.parse({ PMWIKI_DELAY_MS: '0', ...env }));
+  new PmwikiConnector(
+    pmwikiSettings.parse({ PMWIKI_DELAY_MS: '0', ...env }),
+    new MemorySitePace(),
+  );
 
 // One run of a connection of a wiki, answering what it sent
 const synced = async (

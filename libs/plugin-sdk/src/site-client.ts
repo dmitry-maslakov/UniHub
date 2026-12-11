@@ -4,6 +4,7 @@ import axios, { type AxiosInstance, type RawAxiosResponseHeaders } from 'axios';
 import robots from 'robots-parser';
 import { RateLimitedError } from './errors.js';
 import { portalRequests, retryAfterOf } from './http.js';
+import { MemorySitePace, type SitePace } from './site-pace.js';
 
 // the package's types say `default`, its code exports the function itself
 const robotsParser = robots as unknown as typeof robots.default;
@@ -80,9 +81,13 @@ export interface SiteClientOptions {
   origin: string;
   // names neither the hub nor whoever runs it
   userAgent: string;
+  // the least gap between two requests to the site, whoever makes them
   delayMs: number;
   maxRequests: number;
   signal: AbortSignal;
+  // the turns at the site shared with other clients of it, the hub's (all
+  // its runs); none paces this client alone
+  pace?: SitePace;
   deadlineMs?: number;
   idleMs?: number;
 }
@@ -90,8 +95,8 @@ export interface SiteClientOptions {
 // For a plugin that reads a public website, with no account: the site's
 // requests, each awaited before the next, through the sdk's guard on what a
 // portal's requests reach: GET and HEAD only, the User-Agent and nothing
-// else that
-// identifies, a pause between any two, a budget every request is taken from
+// else that identifies, a pause between any two to the site (whichever
+// client sharing its pace makes them), a budget every request is taken from
 // (a redirect's hop too), and no leaving the site: an address or a
 // redirect on another origin is a failure. A site that limits the client
 // (429, or a 503 with Retry-After) is a RateLimitedError, which run.scope()
@@ -99,12 +104,16 @@ export interface SiteClientOptions {
 export class SiteClient {
   private readonly http: AxiosInstance;
   private readonly origin: string;
+  private readonly host: string;
+  private readonly pace: SitePace;
   private spent = 0;
-  private lastAt = 0;
   private delayMs: number;
 
   constructor(private readonly options: SiteClientOptions) {
-    this.origin = new URL(options.origin).origin;
+    const origin = new URL(options.origin);
+    this.origin = origin.origin;
+    this.host = origin.host;
+    this.pace = options.pace ?? new MemorySitePace();
     this.delayMs = options.delayMs;
     this.http = axios.create({
       ...portalRequests,
@@ -146,7 +155,8 @@ export class SiteClient {
 
   // The site's robots.txt for the client's agent, asked for once: none (a
   // 404) allows everything, and a Crawl-delay longer than the client's pause
-  // replaces it from then on, up to 30 s. Any other answer, or none, is a
+  // replaces it from then on, up to 30 s (the gap it keeps with the clients
+  // it shares the pace with too). Any other answer, or none, is a
   // RobotsUnreadableError.
   async robots(): Promise<SiteRobots> {
     const url = new URL('/robots.txt', this.origin);
@@ -164,7 +174,11 @@ export class SiteClient {
     const parsed = robotsParser(url.href, ok ? answer.body : '');
     const { userAgent } = this.options;
     const wait = (parsed.getCrawlDelay(userAgent) ?? 0) * 1000;
-    if (wait > this.delayMs) this.delayMs = Math.min(wait, MAX_CRAWL_DELAY_MS);
+    if (wait > this.delayMs) {
+      this.delayMs = Math.min(wait, MAX_CRAWL_DELAY_MS);
+      // the next request a gap the site asks for past this one
+      await this.ended();
+    }
     return {
       allowed: (page) => parsed.isAllowed(page.href, userAgent) !== false,
     };
@@ -195,7 +209,7 @@ export class SiteClient {
             ]),
           }),
         });
-        this.lastAt = Date.now();
+        await this.ended();
         const location = res.headers.location as string | undefined;
         if (limited(res.status, res.headers['retry-after'])) {
           if (typeof res.data !== 'string') res.data.destroy();
@@ -214,7 +228,7 @@ export class SiteClient {
       } catch (error) {
         if (error instanceof RateLimitedError) throw error;
         this.options.signal.throwIfAborted();
-        this.lastAt = Date.now();
+        await this.ended();
         throw new RequestFailedError(url, (error as Error).message);
       }
       if (url.origin !== this.origin)
@@ -258,13 +272,21 @@ export class SiteClient {
     );
   }
 
-  // wait out the pause since the last request, and take one from the budget
+  // take one from the budget, and a turn at the site: wait till it comes,
+  // or the run stops
   private async turn() {
     const { signal, maxRequests } = this.options;
     signal.throwIfAborted();
     if (this.spent >= maxRequests) throw new OutOfBudgetError();
-    const wait = this.lastAt + this.delayMs - Date.now();
-    if (this.lastAt && wait > 0) await setTimeout(wait, undefined, { signal });
+    if (this.delayMs) {
+      const wait = await this.pace.take(this.host, this.delayMs);
+      if (wait > 0) await setTimeout(wait, undefined, { signal });
+    }
     this.spent++;
+  }
+
+  // the next turn at the site is a pause after this request's end
+  private async ended() {
+    if (this.delayMs) await this.pace.ended(this.host, this.delayMs);
   }
 }

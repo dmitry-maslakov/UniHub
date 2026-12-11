@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { MemorySitePace } from '@app/plugin-sdk';
 import { connectorContract } from '@app/plugin-sdk/testing';
 import { pmwikiSettings } from './pmwiki.config.js';
 import { PmwikiConnector } from './pmwiki.connector.js';
@@ -31,7 +32,11 @@ afterEach(() => vi.restoreAllMocks());
 // wikis of it, each its own connection
 connectorContract(
   'the pmwiki connector',
-  () => new PmwikiConnector(pmwikiSettings.parse({ PMWIKI_DELAY_MS: '0' })),
+  () =>
+    new PmwikiConnector(
+      pmwikiSettings.parse({ PMWIKI_DELAY_MS: '0' }),
+      new MemorySitePace(),
+    ),
   {
     a: { kind: 'wiki', settings: { url: ANA } },
     b: { kind: 'wiki', settings: { url: DEPT } },

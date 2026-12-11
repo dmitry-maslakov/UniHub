@@ -8,6 +8,7 @@ import {
   RobotsUnreadableError,
   SiteClient,
 } from './site-client.js';
+import { MemorySitePace, SitePace } from './site-pace.js';
 
 // A made-up site, and another it must not reach.
 const SITE = 'https://faculty.example.edu';
@@ -128,6 +129,52 @@ describe('SiteClient', () => {
     });
     expect(asked.map((a) => a.agent)).toEqual(['reader', 'reader', 'reader']);
     for (const gap of gaps()) expect(gap).toBeGreaterThanOrEqual(140);
+  });
+
+  it('keeps the delay apart from the requests of the clients it shares its pace with', async () => {
+    const pace = new MemorySitePace();
+    const [a, b] = [
+      client({ delayMs: 150, pace }),
+      client({ delayMs: 150, pace }),
+    ];
+    await Promise.all([
+      (async () => {
+        for (const path of ['/a1', '/a2']) await a.text(at(path), 1024);
+      })(),
+      (async () => {
+        for (const path of ['/b1', '/b2']) await b.text(at(path), 1024);
+      })(),
+    ]);
+
+    expect(asked).toHaveLength(4);
+    for (const gap of gaps()) expect(gap).toBeGreaterThanOrEqual(140);
+  });
+
+  it("takes its turns at the site's host from its pace, and waits for them till its signal aborts", async () => {
+    const calls: string[] = [];
+    const pace = new (class extends SitePace {
+      take(host: string, gapMs: number) {
+        calls.push(`take ${host} ${gapMs}`);
+        return Promise.resolve(calls.length > 1 ? 60_000 : 0);
+      }
+      ended(host: string, gapMs: number) {
+        calls.push(`ended ${host} ${gapMs}`);
+        return Promise.resolve();
+      }
+    })();
+    const run = new AbortController();
+    const site = client({ delayMs: 150, pace, signal: run.signal });
+    await site.text(at('/a'), 1024);
+
+    const next = site.text(at('/b'), 1024);
+    setTimeout(() => run.abort(new Error('the run is over')), 50);
+    await expect(next).rejects.toMatchObject({ name: 'AbortError' });
+    expect(calls).toEqual([
+      'take faculty.example.edu 150',
+      'ended faculty.example.edu 150',
+      'take faculty.example.edu 150',
+    ]);
+    expect(asked.map((a) => a.path)).toEqual(['/a']);
   });
 
   it('follows a redirect on the site, each hop paced and counted', async () => {
