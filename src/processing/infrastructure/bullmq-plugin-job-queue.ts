@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
-import { again, once } from '../../platform/queues/job-ids.js';
+import { again, ahead, once } from '../../platform/queues/job-ids.js';
 import { PluginCatalog } from '../../plugins/contracts.js';
 import { isHeavy } from '../application/heavy-job.js';
 import { jobId, pluginOf, type PluginJob } from '../application/plugin-job.js';
@@ -27,16 +27,20 @@ export class BullmqPluginJobQueue extends PluginJobQueue {
   }
 
   async enqueue(jobs: readonly PluginJob[]) {
-    for (const queue of [this.main, this.models])
-      await queue.addBulk(
-        jobs
-          .filter((job) => this.queueOf(job) === queue)
-          .map((job) => ({
-            name: pluginOf(job),
-            data: job,
-            opts: once(jobId(job)),
-          })),
+    for (const queue of [this.main, this.models]) {
+      const ids = jobs
+        .filter((job) => this.queueOf(job) === queue)
+        .map((job) => [job, jobId(job)] as const);
+      const queued = await queue.addBulk(
+        ids.map(([job, id]) => ({
+          name: pluginOf(job),
+          data: job,
+          opts: once(id),
+        })),
       );
+      for (const [i, job] of queued.entries())
+        await ahead(queue, ids[i][1], job);
+    }
   }
 
   async requeue(job: PluginJob) {

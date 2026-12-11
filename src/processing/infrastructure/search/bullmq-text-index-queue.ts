@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
-import { again, once } from '../../../platform/queues/job-ids.js';
+import { again, ahead, once } from '../../../platform/queues/job-ids.js';
 import { TextIndexQueue } from '../../application/ports.js';
 import { refId, type RecordRef } from '../../domain/records.js';
 import { keyId, type RepresentationKey } from '../../domain/representation.js';
@@ -24,7 +24,8 @@ export class BullmqTextIndexQueue extends TextIndexQueue {
   }
 
   async enqueue(key: RepresentationKey) {
-    await this.queue.add(INDEX, { key }, once(keyId(key)));
+    const id = keyId(key);
+    await ahead(this.queue, id, await this.queue.add(INDEX, { key }, once(id)));
   }
 
   async requeue(key: RepresentationKey) {
@@ -32,7 +33,12 @@ export class BullmqTextIndexQueue extends TextIndexQueue {
   }
 
   async enqueueRecord(ref: RecordRef, change: string) {
-    await this.queue.add(INDEX, jobOf(ref), once(`${refId(ref)}__${change}`));
+    const id = `${refId(ref)}__${change}`;
+    await ahead(
+      this.queue,
+      id,
+      await this.queue.add(INDEX, jobOf(ref), once(id)),
+    );
   }
 
   async requeueRecord(ref: RecordRef) {

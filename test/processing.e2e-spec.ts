@@ -258,7 +258,7 @@ describe('processing', { timeout: 20_000 }, () => {
     const sent = job('sent first');
     const reconciled = job('reconciled first');
     const queued = async ({ key }: ProcessJob) =>
-      (await queue.getJobs('wait')).filter(
+      (await queue.getJobs(['wait', 'prioritized'])).filter(
         ({ data }) => data.key?.hash === key.hash,
       ).length;
 
@@ -271,6 +271,36 @@ describe('processing', { timeout: 20_000 }, () => {
       await jobs.enqueue([reconciled]);
 
       expect([await queued(sent), await queued(reconciled)]).toEqual([1, 1]);
+    } finally {
+      await queue.resume();
+    }
+  });
+
+  it("runs a change's job before a reconcile's queued earlier", async () => {
+    // a file uploaded now doesn't wait behind a backfill
+    const queue = app.get<Queue>(getQueueToken(PLUGINS_QUEUE));
+    const jobs = app.get(PluginJobQueue);
+    const reconciled = job('reconciled, queued first');
+    const sent = job('sent after');
+    // a change to what a reconcile has waiting moves that job ahead
+    const both = job('reconciled, then sent');
+    const stateOf = async ({ key }: ProcessJob) =>
+      (await queue.getJobs(['wait', 'prioritized']))
+        .find(({ data }) => data.key?.hash === key.hash)
+        ?.getState();
+
+    await queue.pause();
+    try {
+      await jobs.requeue(reconciled);
+      await jobs.requeue(both);
+      await jobs.enqueue([sent, both]);
+
+      // BullMQ takes every job waiting before any prioritized one
+      expect([
+        await stateOf(sent),
+        await stateOf(reconciled),
+        await stateOf(both),
+      ]).toEqual(['waiting', 'prioritized', 'waiting']);
     } finally {
       await queue.resume();
     }

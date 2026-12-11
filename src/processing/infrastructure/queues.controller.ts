@@ -20,14 +20,16 @@ export class QueueStatusResponse {
   @ApiProperty() failed!: number;
 }
 
-// what a queue has to do now, from BullMQ's atomic counts
+// what a queue has to do now, from BullMQ's atomic counts; a reconcile's
+// jobs wait as prioritized ones (job-ids.ts)
 async function statusOf(queue: Pick<Queue, 'name' | 'getJobCounts'>) {
-  const { waiting, active, failed } = await queue.getJobCounts(
+  const { waiting, prioritized, active, failed } = await queue.getJobCounts(
     'waiting',
+    'prioritized',
     'active',
     'failed',
   );
-  return { name: queue.name, waiting, active, failed };
+  return { name: queue.name, waiting: waiting + prioritized, active, failed };
 }
 
 // For the hub's owner: how the background processing stands
