@@ -3,10 +3,11 @@ import { useQuery } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useCourse } from '@/entities/course';
+import { ownTopOf, useCourse } from '@/entities/course';
 import { canHoldUploads } from '@/entities/upload';
 import { SelectionBar, useSelection } from '@/features/download-selection';
 import { CourseModeMenu } from '@/features/course-mode';
+import { PlaceCourseButton } from '@/features/place-course';
 import {
   AnchorLink,
   ListSkeleton,
@@ -27,7 +28,8 @@ import { SourcesStrip } from './sources-strip';
 
 const route = getRouteApi('/_app/courses/$slug/');
 
-// A course: where it comes from, where the user keeps it (its mode), a search
+// A course: where it comes from, where the user keeps it (its mode) and, a
+// course of their own, inside which other course they show it, a search
 // of it, and its files and posts in tabs. Its name and sources come from
 // the list, or from the course itself when it isn't in it (a public
 // site's the user didn't pick), which also says whether the user may read
@@ -63,72 +65,92 @@ export function CoursePage() {
       loading={<ListSkeleton rows={3} label={t('list.loading')} />}
       notFound={notFound}
     >
-      {(course) => (
-        <>
-          <PageTitle>{course.name}</PageTitle>
-          <ProcessingNote slug={slug} />
-          <Stack gap="lg">
-            <SourcesStrip sourceCourses={course.sourceCourses} />
-            {course.sourceCourses.length > 0 && (
-              <Group gap="xs">
-                <CourseModeMenu course={course} />
-              </Group>
-            )}
-            <CourseSearch slug={slug} />
-            <Tabs
-              value={tab}
-              onChange={(value) =>
-                void navigate({
-                  search: (prev) => ({
-                    ...prev,
-                    tab: value === 'posts' ? 'posts' : 'files',
-                  }),
-                  replace: true,
-                })
-              }
-              keepMounted={false}
-            >
-              <Tabs.List>
-                <Tabs.Tab value="files">
-                  {files.data && !files.data.capped
-                    ? t('course.tabs.filesCount', {
-                        count: files.data.files.length,
-                      })
-                    : t('course.tabs.files')}
-                </Tabs.Tab>
-                <Tabs.Tab value="posts">{t('course.tabs.posts')}</Tabs.Tab>
-              </Tabs.List>
-              <Tabs.Panel value="files" pt="lg">
-                <Stack gap="md">
-                  <FilesTree
-                    slug={slug}
-                    selection={selection}
-                    view={view}
-                    onViewChange={(next) =>
-                      void navigate({
-                        search: (prev) => ({
-                          ...prev,
-                          view: next === 'newest' ? 'newest' : undefined,
-                        }),
-                        replace: true,
-                      })
-                    }
-                  />
-                  <SelectionBar selection={selection} />
-                </Stack>
-              </Tabs.Panel>
-              <Tabs.Panel value="posts" pt="lg">
-                <PostsList slug={slug} />
-              </Tabs.Panel>
-            </Tabs>
-            {canHoldUploads(course) && (
-              <Box mt="xl">
-                <MyFoldersSection course={course} />
-              </Box>
-            )}
-          </Stack>
-        </>
-      )}
+      {(course) => {
+        const own = ownTopOf(course);
+        return (
+          <>
+            <PageTitle>{course.name}</PageTitle>
+            <ProcessingNote slug={slug} />
+            <Stack gap="lg">
+              <SourcesStrip
+                course={course.name}
+                sourceCourses={course.sourceCourses}
+              />
+              {course.sourceCourses.length > 0 && (
+                <Group gap="xs">
+                  <CourseModeMenu course={course} />
+                  {own && (
+                    <PlaceCourseButton
+                      topItemId={own.id}
+                      name={course.name}
+                      // its address is no course's once it's placed: to the
+                      // course it's in now
+                      first={(into) =>
+                        navigate({
+                          to: '/courses/$slug',
+                          params: { slug: into.slug },
+                        })
+                      }
+                    />
+                  )}
+                </Group>
+              )}
+              <CourseSearch slug={slug} />
+              <Tabs
+                value={tab}
+                onChange={(value) =>
+                  void navigate({
+                    search: (prev) => ({
+                      ...prev,
+                      tab: value === 'posts' ? 'posts' : 'files',
+                    }),
+                    replace: true,
+                  })
+                }
+                keepMounted={false}
+              >
+                <Tabs.List>
+                  <Tabs.Tab value="files">
+                    {files.data && !files.data.capped
+                      ? t('course.tabs.filesCount', {
+                          count: files.data.files.length,
+                        })
+                      : t('course.tabs.files')}
+                  </Tabs.Tab>
+                  <Tabs.Tab value="posts">{t('course.tabs.posts')}</Tabs.Tab>
+                </Tabs.List>
+                <Tabs.Panel value="files" pt="lg">
+                  <Stack gap="md">
+                    <FilesTree
+                      slug={slug}
+                      selection={selection}
+                      view={view}
+                      onViewChange={(next) =>
+                        void navigate({
+                          search: (prev) => ({
+                            ...prev,
+                            view: next === 'newest' ? 'newest' : undefined,
+                          }),
+                          replace: true,
+                        })
+                      }
+                    />
+                    <SelectionBar selection={selection} />
+                  </Stack>
+                </Tabs.Panel>
+                <Tabs.Panel value="posts" pt="lg">
+                  <PostsList slug={slug} />
+                </Tabs.Panel>
+              </Tabs>
+              {canHoldUploads(course) && (
+                <Box mt="xl">
+                  <MyFoldersSection course={course} />
+                </Box>
+              )}
+            </Stack>
+          </>
+        );
+      }}
     </QueryState>
   );
 }

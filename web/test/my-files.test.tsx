@@ -12,7 +12,12 @@ const SUB = '22222222-2222-4222-8222-222222222222';
 const SHOWN = '33333333-3333-4333-8333-333333333333';
 const CANVAS = '44444444-4444-4444-8444-444444444444';
 
-const source = (id: string, connector: string, title: string) => ({
+const source = (
+  id: string,
+  connector: string,
+  title: string,
+  placedBy: 'admin' | 'you' | null = null,
+) => ({
   id,
   space: connector,
   key: `${connector}-${id}`,
@@ -21,6 +26,8 @@ const source = (id: string, connector: string, title: string) => ({
   year: null,
   connector,
   via: 'own',
+  placedBy,
+  overridden: false,
 });
 const notes = {
   slug: 't~notes',
@@ -37,8 +44,8 @@ const os = {
   name: 'Operating systems',
   sources: ['canvas', 'uploads'],
   sourceCourses: [
-    source(CANVAS, 'canvas', 'OS 2026'),
-    source(SHOWN, 'uploads', 'OS notes'),
+    source(CANVAS, 'canvas', 'OS 2026', 'admin'),
+    source(SHOWN, 'uploads', 'OS notes', 'you'),
   ],
   mode: 'main',
   defaultMode: 'main',
@@ -137,6 +144,13 @@ const setUp = () => {
       return new HttpResponse(null, { status: 204 });
     }),
     http.delete(api('/me/uploads/items/:id/course'), async (info) => {
+      await record(info);
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.get(api('/courses/t~notes'), () =>
+      HttpResponse.json({ ...notes, suggestedInto: null }),
+    ),
+    http.put(api('/me/placements/:id'), async (info) => {
       await record(info);
       return new HttpResponse(null, { status: 204 });
     }),
@@ -410,10 +424,10 @@ describe('My files', () => {
       screen.getByRole('button', { name: 'Actions for Notes' }),
     );
     await userEvent.click(
-      await screen.findByRole('menuitem', { name: 'Show in a course' }),
+      await screen.findByRole('menuitem', { name: 'Show inside a course…' }),
     );
     const show = await screen.findByRole('dialog', {
-      name: 'Show “Notes” in a course',
+      name: 'Show “Notes” inside a course',
     });
     await userEvent.click(
       within(show).getByRole('combobox', { name: 'Course' }),
@@ -425,8 +439,14 @@ describe('My files', () => {
       within(show).getByRole('button', { name: 'Show in course' }),
     );
     expect(
-      await screen.findByText('Shown in Operating systems.'),
+      await screen.findByText('Shown inside Operating systems.'),
     ).toBeVisible();
+    // back on the button that opened the menu
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Actions for Notes' }),
+      ).toHaveFocus(),
+    );
 
     expect(writes).toEqual([
       {
@@ -441,8 +461,8 @@ describe('My files', () => {
       },
       {
         method: 'PUT',
-        path: `/api/me/uploads/items/${TOP}/course`,
-        body: { course: 'os' },
+        path: `/api/me/placements/${TOP}`,
+        body: { into: 'os', year: null },
       },
     ]);
   });

@@ -31,12 +31,12 @@ const route = getRouteApi('/_app/files');
 // The user's own uploads (README, Uploads): their folders at the top, or
 // one folder's folders and files with the way to it; a folder made there,
 // files dropped there (at the top, into the default folder, My files),
-// each row's menu to rename, move, show in a course or delete it, and how
+// each row's menu to rename, move, show inside a course or delete it, and how
 // much of the quota they keep
 export function MyFilesPage() {
   const { t } = useTranslation('uploads');
   const { folder: folderId } = route.useSearch();
-  const { query, courses, capped } = useMyFiles();
+  const { query, capped } = useMyFiles();
   const uploads = useUploads();
 
   const body = (tree: MyFiles) => {
@@ -84,7 +84,6 @@ export function MyFilesPage() {
               tree={tree}
               folders={folders}
               files={files}
-              courses={courses ?? []}
             />
           )}
           <Stack gap="sm">

@@ -24,7 +24,8 @@ export const isOwnIn = (
   { sourceCourseId }: { sourceCourseId: string },
 ) => ownFoldersOf(course).some(({ id }) => id === sourceCourseId);
 
-// A course an admin made, where the user may show a folder of theirs: a
-// source's course of its own has a slug of t~ and letters
+// A course an admin made, whose page has the user's folders shown in it
+// and uploads into them: a source's course of its own has a slug of t~
+// and letters
 export const canHoldUploads = (course: Course) =>
   !course.slug.startsWith('t~') && !isUploadsOnly(course);

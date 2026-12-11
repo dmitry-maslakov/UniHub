@@ -1,27 +1,29 @@
 import { ActionIcon, Menu } from '@mantine/core';
 import { IconDots } from '@tabler/icons-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { OwnFolder } from '@/entities/upload';
-import type { Schemas } from '@/shared/api';
 import type { UploadTarget } from '../model/target';
 import { useTargetActions } from '../model/use-target-actions';
 import { type Dialog, TargetModals } from './target-modals';
 
 // A row's one action: a menu of what may be done to the folder or file,
-// renamed, moved, deleted, and a top folder shown in a course or taken out
+// renamed, moved, deleted, and a top folder shown inside a course (the
+// page's dialog, `onShowIn`, told the menu's button to give focus back
+// to) or taken out
 export function ItemMenu({
   target,
   folders,
-  courses,
+  onShowIn,
 }: {
   target: UploadTarget;
   folders: readonly OwnFolder[];
-  courses: readonly Schemas['CourseResponse'][];
+  onShowIn?: (trigger: HTMLElement | null) => void;
 }) {
   const { t } = useTranslation('uploads');
   const [dialog, setDialog] = useState<Dialog>(null);
   const actions = useTargetActions(target);
+  const trigger = useRef<HTMLButtonElement>(null);
   const top = target.kind === 'folder' && target.parentId === null;
   const open = (next: Dialog) => {
     actions.rename.reset();
@@ -32,6 +34,7 @@ export function ItemMenu({
       <Menu position="bottom-end" withinPortal>
         <Menu.Target>
           <ActionIcon
+            ref={trigger}
             variant="subtle"
             color="gray"
             size="lg"
@@ -48,8 +51,8 @@ export function ItemMenu({
           <Menu.Item onClick={() => open('move')}>
             {t('actions.move')}
           </Menu.Item>
-          {top && (
-            <Menu.Item onClick={() => open('show')}>
+          {top && onShowIn && (
+            <Menu.Item onClick={() => onShowIn(trigger.current)}>
               {t('actions.showIn')}
             </Menu.Item>
           )}
@@ -70,7 +73,6 @@ export function ItemMenu({
         target={target}
         actions={actions}
         folders={folders}
-        courses={courses}
       />
     </>
   );

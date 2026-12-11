@@ -118,9 +118,55 @@ export default {
       placeholder: 'Pretraži njegove fajlove i objave',
     },
   },
+  place: {
+    action: 'Prikaži unutar predmeta…',
+    title: 'Prikaži „{{name}}” unutar predmeta',
+    description:
+      'Prikazuje se unutar tog predmeta samo tebi, posle izvora tog predmeta, i tamo možeš opet da ga ukloniš. Niko drugi ne vidi promenu.',
+    label: 'Predmet',
+    placeholder: 'Nađi predmet po imenu',
+    nothing: 'Nema predmeta s tim imenom',
+    none: 'Nema drugog predmeta koji čitaš u kom bi se prikazao.',
+    suggested: 'Predlog',
+    all: 'Tvoji predmeti',
+    suggestion: 'Predlog: {{name}} ({{shared}})',
+    shared_one: '{{count}} zajednički fajl',
+    shared_few: '{{count}} zajednička fajla',
+    shared_other: '{{count}} zajedničkih fajlova',
+    year: {
+      label: 'Školska godina',
+      description: 'Samo za tu godinu. Ostavi prazno za svaku godinu.',
+      placeholder: '2026 za 2026/27',
+      invalid: 'Unesi godinu od 1901 do 2999, na primer 2026 za 2026/27.',
+    },
+    save: 'Prikaži u predmetu',
+    done: 'Prikazano unutar predmeta {{course}}.',
+    removed: 'Uklonjeno iz predmeta {{course}}. Ponovo je zaseban predmet.',
+    error: {
+      notReadable:
+        'Taj predmet više ne čitaš. Osveži stranicu, pa pokušaj ponovo.',
+      adminLinked:
+        'Administrator je ovaj predmet stavio u jedan od svojih predmeta i tu ostaje.',
+      intoItself:
+        'Predmet ne može da bude unutar sebe ni unutar predmeta koji je u njemu.',
+      tooDeep:
+        'Predmeti idu jedan u drugi najviše 8 nivoa duboko. Izaberi predmet na višem nivou.',
+      rateLimited:
+        'Previše izmena za kratko vreme. Sačekaj minut, pa pokušaj ponovo.',
+      offline: 'Izgleda da nisi na mreži. Proveri vezu, pa pokušaj ponovo.',
+      other: 'Nešto nije u redu. Pokušaj ponovo.',
+    },
+  },
   sources: {
     aria: 'Izvori',
     withYear: '{{name}} ({{year}})',
+    placed: {
+      byYou: 'Tvoj dodatak',
+      remove: 'Ukloni iz ovog predmeta',
+      removeAria: 'Ukloni {{name}} iz ovog predmeta',
+      overridden:
+        'Administrator je ovaj predmet smestio ovde, a ne tamo gde ga ti držiš.',
+    },
     via: {
       own: 'preko tvoje veze',
       group: 'preko jedne od tvojih grupa',
