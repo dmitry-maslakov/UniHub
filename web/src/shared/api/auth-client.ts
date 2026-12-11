@@ -14,7 +14,7 @@ export const authClient = createAuthClient({
     deviceAuthorizationClient(),
     apiKeyClient(),
     oauthProviderClient(),
-    // the user's role, and the admin calls the hub's server checks
+    // the user's role, which the session carries
     adminClient(),
   ],
   fetchOptions: { throw: true },

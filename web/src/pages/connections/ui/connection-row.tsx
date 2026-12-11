@@ -3,12 +3,13 @@ import { modals } from '@mantine/modals';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConnectionBadge } from '@/entities/connection';
-import { configureAgain, ConfigureModal } from '@/features/add-connection';
 import { SignInAgain } from '@/features/sign-in-again';
 import type { Schemas } from '@/shared/api';
 import { useFormat } from '@/shared/i18n';
 import { Row, RowAction, RowBody, RowText } from '@/shared/ui';
 import { useConnectionActions } from '../api/connection-actions';
+import { configureAgain } from '../api/configure';
+import { ConfigureModal } from './configure-modal';
 
 // One of the user's connections: what it is and where it stands, and what
 // they may do with it. A rejected one is connected again with the form of
@@ -16,7 +17,6 @@ import { useConnectionActions } from '../api/connection-actions';
 export function ConnectionRow({
   connection,
   kinds,
-  note,
   status,
 }: {
   connection: Schemas['ConnectionResponse'];
@@ -26,8 +26,6 @@ export function ConnectionRow({
     title: string;
     kinds: readonly Schemas['KindResponse'][];
   }[];
-  // what to say besides, such as whose it is
-  note?: string;
   // where it stands as its runs say, under its words (the page gives it)
   status?: ReactNode;
 }) {
@@ -60,14 +58,13 @@ export function ConnectionRow({
           badges={<ConnectionBadge status={connection.status} />}
           meta={[
             // the kind only where it tells something: the connector has
-            // more than one, or no title but its id (an admin's list).
+            // more than one, or no title but its id.
             // Else the line says the same twice ("Canvas, Canvas account")
             connector &&
             kind &&
             (connector.kinds.length > 1 || connector.title === connector.id)
               ? t('kindOf', { connector: connector.title, kind: kind.title })
               : (connector?.title ?? connection.connector),
-            note,
             connection.expiresAt &&
               t('expires', { date: date(connection.expiresAt) }),
           ]}

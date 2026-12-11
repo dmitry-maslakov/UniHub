@@ -1,6 +1,5 @@
 export {
   connectorsQuery,
-  groupConnectionsQuery,
   invalidateConnections,
   myConnectionsQuery,
 } from './api/connections';

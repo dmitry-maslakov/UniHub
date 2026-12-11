@@ -13,9 +13,9 @@ import {
   QueryState,
   RowList,
 } from '@/shared/ui';
-import { ConnectionRow } from '@/widgets/connection-row';
 import { RunStatus } from '@/widgets/run-status';
 import { AddSection } from './add-section';
+import { ConnectionRow } from './connection-row';
 
 // The user's own connections, and the sources they may connect another of
 export function ConnectionsPage() {

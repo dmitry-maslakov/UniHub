@@ -5,13 +5,11 @@ export type NavLabelKey =
   | 'nav.myFiles'
   | 'nav.search'
   | 'nav.connections'
-  | 'nav.connect'
-  | 'nav.admin';
+  | 'nav.connect';
 
 export interface NavItem {
-  to: '/' | '/files' | '/search' | '/connections' | '/connect' | '/admin';
+  to: '/' | '/files' | '/search' | '/connections' | '/connect';
   label: NavLabelKey;
-  adminOnly?: true;
 }
 
 export const navItems: NavItem[] = [
@@ -20,5 +18,4 @@ export const navItems: NavItem[] = [
   { to: '/search', label: 'nav.search' },
   { to: '/connections', label: 'nav.connections' },
   { to: '/connect', label: 'nav.connect' },
-  { to: '/admin', label: 'nav.admin', adminOnly: true },
 ];

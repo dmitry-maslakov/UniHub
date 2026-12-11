@@ -14,7 +14,6 @@ import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAccountRouteImport } from './routes/_app/account'
-import { Route as AppAdminRouteImport } from './routes/_app/admin'
 import { Route as AppConnectRouteImport } from './routes/_app/connect'
 import { Route as AppConnectionsRouteImport } from './routes/_app/connections'
 import { Route as AppConsentRouteImport } from './routes/_app/consent'
@@ -27,17 +26,10 @@ import { Route as AuthCheckEmailRouteImport } from './routes/_auth/check-email'
 import { Route as AuthResetPasswordRouteImport } from './routes/_auth/reset-password'
 import { Route as AuthSignInRouteImport } from './routes/_auth/sign-in'
 import { Route as AuthSignUpRouteImport } from './routes/_auth/sign-up'
-import { Route as AppAdminIndexRouteImport } from './routes/_app/admin/index'
-import { Route as AppAdminConnectionsRouteImport } from './routes/_app/admin/connections'
-import { Route as AppAdminUsersRouteImport } from './routes/_app/admin/users'
 import { Route as AppCoursesIndexRouteImport } from './routes/_app/courses/index'
 import { Route as AppSettingsApiKeysRouteImport } from './routes/_app/settings/api-keys'
 import { Route as AppSettingsPortalsRouteImport } from './routes/_app/settings/portals'
 import { Route as AuthSignInPhoneRouteImport } from './routes/_auth/sign-in_.phone'
-import { Route as AppAdminCoursesIndexRouteImport } from './routes/_app/admin/courses/index'
-import { Route as AppAdminCoursesCourseIdRouteImport } from './routes/_app/admin/courses/$courseId'
-import { Route as AppAdminGroupsIndexRouteImport } from './routes/_app/admin/groups/index'
-import { Route as AppAdminGroupsGroupIdRouteImport } from './routes/_app/admin/groups/$groupId'
 import { Route as AppCoursesSlugIndexRouteImport } from './routes/_app/courses/$slug/index'
 import { Route as AppCoursesSlugFilesFileIdRouteImport } from './routes/_app/courses/$slug/files/$fileId'
 import { Route as AppCoursesSlugPostsItemIdRouteImport } from './routes/_app/courses/$slug/posts/$itemId'
@@ -63,11 +55,6 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AppAccountRoute = AppAccountRouteImport.update({
   id: '/account',
   path: '/account',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppAdminRoute = AppAdminRouteImport.update({
-  id: '/admin',
-  path: '/admin',
   getParentRoute: () => AppRoute,
 } as any)
 const AppConnectRoute = AppConnectRouteImport.update({
@@ -130,21 +117,6 @@ const AuthSignUpRoute = AuthSignUpRouteImport.update({
   path: '/sign-up',
   getParentRoute: () => AuthRoute,
 } as any)
-const AppAdminIndexRoute = AppAdminIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => AppAdminRoute,
-} as any)
-const AppAdminConnectionsRoute = AppAdminConnectionsRouteImport.update({
-  id: '/connections',
-  path: '/connections',
-  getParentRoute: () => AppAdminRoute,
-} as any)
-const AppAdminUsersRoute = AppAdminUsersRouteImport.update({
-  id: '/users',
-  path: '/users',
-  getParentRoute: () => AppAdminRoute,
-} as any)
 const AppCoursesIndexRoute = AppCoursesIndexRouteImport.update({
   id: '/courses/',
   path: '/courses/',
@@ -164,26 +136,6 @@ const AuthSignInPhoneRoute = AuthSignInPhoneRouteImport.update({
   id: '/sign-in_/phone',
   path: '/sign-in/phone',
   getParentRoute: () => AuthRoute,
-} as any)
-const AppAdminCoursesIndexRoute = AppAdminCoursesIndexRouteImport.update({
-  id: '/courses/',
-  path: '/courses/',
-  getParentRoute: () => AppAdminRoute,
-} as any)
-const AppAdminCoursesCourseIdRoute = AppAdminCoursesCourseIdRouteImport.update({
-  id: '/courses/$courseId',
-  path: '/courses/$courseId',
-  getParentRoute: () => AppAdminRoute,
-} as any)
-const AppAdminGroupsIndexRoute = AppAdminGroupsIndexRouteImport.update({
-  id: '/groups/',
-  path: '/groups/',
-  getParentRoute: () => AppAdminRoute,
-} as any)
-const AppAdminGroupsGroupIdRoute = AppAdminGroupsGroupIdRouteImport.update({
-  id: '/groups/$groupId',
-  path: '/groups/$groupId',
-  getParentRoute: () => AppAdminRoute,
 } as any)
 const AppCoursesSlugIndexRoute = AppCoursesSlugIndexRouteImport.update({
   id: '/courses/$slug/',
@@ -207,7 +159,6 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/privacy': typeof PrivacyRoute
   '/account': typeof AppAccountRoute
-  '/admin': typeof AppAdminRouteWithChildren
   '/connect': typeof AppConnectRoute
   '/connections': typeof AppConnectionsRoute
   '/consent': typeof AppConsentRoute
@@ -220,17 +171,10 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof AuthResetPasswordRoute
   '/sign-in': typeof AuthSignInRoute
   '/sign-up': typeof AuthSignUpRoute
-  '/admin/connections': typeof AppAdminConnectionsRoute
-  '/admin/users': typeof AppAdminUsersRoute
   '/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/settings/portals': typeof AppSettingsPortalsRoute
   '/sign-in/phone': typeof AuthSignInPhoneRoute
-  '/admin/': typeof AppAdminIndexRoute
   '/courses/': typeof AppCoursesIndexRoute
-  '/admin/courses/$courseId': typeof AppAdminCoursesCourseIdRoute
-  '/admin/groups/$groupId': typeof AppAdminGroupsGroupIdRoute
-  '/admin/courses/': typeof AppAdminCoursesIndexRoute
-  '/admin/groups/': typeof AppAdminGroupsIndexRoute
   '/courses/$slug/': typeof AppCoursesSlugIndexRoute
   '/courses/$slug/files/$fileId': typeof AppCoursesSlugFilesFileIdRoute
   '/courses/$slug/posts/$itemId': typeof AppCoursesSlugPostsItemIdRoute
@@ -251,17 +195,10 @@ export interface FileRoutesByTo {
   '/reset-password': typeof AuthResetPasswordRoute
   '/sign-in': typeof AuthSignInRoute
   '/sign-up': typeof AuthSignUpRoute
-  '/admin/connections': typeof AppAdminConnectionsRoute
-  '/admin/users': typeof AppAdminUsersRoute
   '/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/settings/portals': typeof AppSettingsPortalsRoute
   '/sign-in/phone': typeof AuthSignInPhoneRoute
-  '/admin': typeof AppAdminIndexRoute
   '/courses': typeof AppCoursesIndexRoute
-  '/admin/courses/$courseId': typeof AppAdminCoursesCourseIdRoute
-  '/admin/groups/$groupId': typeof AppAdminGroupsGroupIdRoute
-  '/admin/courses': typeof AppAdminCoursesIndexRoute
-  '/admin/groups': typeof AppAdminGroupsIndexRoute
   '/courses/$slug': typeof AppCoursesSlugIndexRoute
   '/courses/$slug/files/$fileId': typeof AppCoursesSlugFilesFileIdRoute
   '/courses/$slug/posts/$itemId': typeof AppCoursesSlugPostsItemIdRoute
@@ -272,7 +209,6 @@ export interface FileRoutesById {
   '/_auth': typeof AuthRouteWithChildren
   '/privacy': typeof PrivacyRoute
   '/_app/account': typeof AppAccountRoute
-  '/_app/admin': typeof AppAdminRouteWithChildren
   '/_app/connect': typeof AppConnectRoute
   '/_app/connections': typeof AppConnectionsRoute
   '/_app/consent': typeof AppConsentRoute
@@ -286,17 +222,10 @@ export interface FileRoutesById {
   '/_auth/sign-in': typeof AuthSignInRoute
   '/_auth/sign-up': typeof AuthSignUpRoute
   '/_app/': typeof AppIndexRoute
-  '/_app/admin/connections': typeof AppAdminConnectionsRoute
-  '/_app/admin/users': typeof AppAdminUsersRoute
   '/_app/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/_app/settings/portals': typeof AppSettingsPortalsRoute
   '/_auth/sign-in_/phone': typeof AuthSignInPhoneRoute
-  '/_app/admin/': typeof AppAdminIndexRoute
   '/_app/courses/': typeof AppCoursesIndexRoute
-  '/_app/admin/courses/$courseId': typeof AppAdminCoursesCourseIdRoute
-  '/_app/admin/groups/$groupId': typeof AppAdminGroupsGroupIdRoute
-  '/_app/admin/courses/': typeof AppAdminCoursesIndexRoute
-  '/_app/admin/groups/': typeof AppAdminGroupsIndexRoute
   '/_app/courses/$slug/': typeof AppCoursesSlugIndexRoute
   '/_app/courses/$slug/files/$fileId': typeof AppCoursesSlugFilesFileIdRoute
   '/_app/courses/$slug/posts/$itemId': typeof AppCoursesSlugPostsItemIdRoute
@@ -307,7 +236,6 @@ export interface FileRouteTypes {
     | '/'
     | '/privacy'
     | '/account'
-    | '/admin'
     | '/connect'
     | '/connections'
     | '/consent'
@@ -320,17 +248,10 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sign-in'
     | '/sign-up'
-    | '/admin/connections'
-    | '/admin/users'
     | '/settings/api-keys'
     | '/settings/portals'
     | '/sign-in/phone'
-    | '/admin/'
     | '/courses/'
-    | '/admin/courses/$courseId'
-    | '/admin/groups/$groupId'
-    | '/admin/courses/'
-    | '/admin/groups/'
     | '/courses/$slug/'
     | '/courses/$slug/files/$fileId'
     | '/courses/$slug/posts/$itemId'
@@ -351,17 +272,10 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sign-in'
     | '/sign-up'
-    | '/admin/connections'
-    | '/admin/users'
     | '/settings/api-keys'
     | '/settings/portals'
     | '/sign-in/phone'
-    | '/admin'
     | '/courses'
-    | '/admin/courses/$courseId'
-    | '/admin/groups/$groupId'
-    | '/admin/courses'
-    | '/admin/groups'
     | '/courses/$slug'
     | '/courses/$slug/files/$fileId'
     | '/courses/$slug/posts/$itemId'
@@ -371,7 +285,6 @@ export interface FileRouteTypes {
     | '/_auth'
     | '/privacy'
     | '/_app/account'
-    | '/_app/admin'
     | '/_app/connect'
     | '/_app/connections'
     | '/_app/consent'
@@ -385,17 +298,10 @@ export interface FileRouteTypes {
     | '/_auth/sign-in'
     | '/_auth/sign-up'
     | '/_app/'
-    | '/_app/admin/connections'
-    | '/_app/admin/users'
     | '/_app/settings/api-keys'
     | '/_app/settings/portals'
     | '/_auth/sign-in_/phone'
-    | '/_app/admin/'
     | '/_app/courses/'
-    | '/_app/admin/courses/$courseId'
-    | '/_app/admin/groups/$groupId'
-    | '/_app/admin/courses/'
-    | '/_app/admin/groups/'
     | '/_app/courses/$slug/'
     | '/_app/courses/$slug/files/$fileId'
     | '/_app/courses/$slug/posts/$itemId'
@@ -442,13 +348,6 @@ declare module '@tanstack/react-router' {
       path: '/account'
       fullPath: '/account'
       preLoaderRoute: typeof AppAccountRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/admin': {
-      id: '/_app/admin'
-      path: '/admin'
-      fullPath: '/admin'
-      preLoaderRoute: typeof AppAdminRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/connect': {
@@ -535,27 +434,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthSignUpRouteImport
       parentRoute: typeof AuthRoute
     }
-    '/_app/admin/': {
-      id: '/_app/admin/'
-      path: '/'
-      fullPath: '/admin/'
-      preLoaderRoute: typeof AppAdminIndexRouteImport
-      parentRoute: typeof AppAdminRoute
-    }
-    '/_app/admin/connections': {
-      id: '/_app/admin/connections'
-      path: '/connections'
-      fullPath: '/admin/connections'
-      preLoaderRoute: typeof AppAdminConnectionsRouteImport
-      parentRoute: typeof AppAdminRoute
-    }
-    '/_app/admin/users': {
-      id: '/_app/admin/users'
-      path: '/users'
-      fullPath: '/admin/users'
-      preLoaderRoute: typeof AppAdminUsersRouteImport
-      parentRoute: typeof AppAdminRoute
-    }
     '/_app/courses/': {
       id: '/_app/courses/'
       path: '/courses'
@@ -584,34 +462,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthSignInPhoneRouteImport
       parentRoute: typeof AuthRoute
     }
-    '/_app/admin/courses/': {
-      id: '/_app/admin/courses/'
-      path: '/courses'
-      fullPath: '/admin/courses/'
-      preLoaderRoute: typeof AppAdminCoursesIndexRouteImport
-      parentRoute: typeof AppAdminRoute
-    }
-    '/_app/admin/courses/$courseId': {
-      id: '/_app/admin/courses/$courseId'
-      path: '/courses/$courseId'
-      fullPath: '/admin/courses/$courseId'
-      preLoaderRoute: typeof AppAdminCoursesCourseIdRouteImport
-      parentRoute: typeof AppAdminRoute
-    }
-    '/_app/admin/groups/': {
-      id: '/_app/admin/groups/'
-      path: '/groups'
-      fullPath: '/admin/groups/'
-      preLoaderRoute: typeof AppAdminGroupsIndexRouteImport
-      parentRoute: typeof AppAdminRoute
-    }
-    '/_app/admin/groups/$groupId': {
-      id: '/_app/admin/groups/$groupId'
-      path: '/groups/$groupId'
-      fullPath: '/admin/groups/$groupId'
-      preLoaderRoute: typeof AppAdminGroupsGroupIdRouteImport
-      parentRoute: typeof AppAdminRoute
-    }
     '/_app/courses/$slug/': {
       id: '/_app/courses/$slug/'
       path: '/courses/$slug'
@@ -636,33 +486,8 @@ declare module '@tanstack/react-router' {
   }
 }
 
-interface AppAdminRouteChildren {
-  AppAdminConnectionsRoute: typeof AppAdminConnectionsRoute
-  AppAdminUsersRoute: typeof AppAdminUsersRoute
-  AppAdminIndexRoute: typeof AppAdminIndexRoute
-  AppAdminCoursesCourseIdRoute: typeof AppAdminCoursesCourseIdRoute
-  AppAdminGroupsGroupIdRoute: typeof AppAdminGroupsGroupIdRoute
-  AppAdminCoursesIndexRoute: typeof AppAdminCoursesIndexRoute
-  AppAdminGroupsIndexRoute: typeof AppAdminGroupsIndexRoute
-}
-
-const AppAdminRouteChildren: AppAdminRouteChildren = {
-  AppAdminConnectionsRoute: AppAdminConnectionsRoute,
-  AppAdminUsersRoute: AppAdminUsersRoute,
-  AppAdminIndexRoute: AppAdminIndexRoute,
-  AppAdminCoursesCourseIdRoute: AppAdminCoursesCourseIdRoute,
-  AppAdminGroupsGroupIdRoute: AppAdminGroupsGroupIdRoute,
-  AppAdminCoursesIndexRoute: AppAdminCoursesIndexRoute,
-  AppAdminGroupsIndexRoute: AppAdminGroupsIndexRoute,
-}
-
-const AppAdminRouteWithChildren = AppAdminRoute._addFileChildren(
-  AppAdminRouteChildren,
-)
-
 interface AppRouteChildren {
   AppAccountRoute: typeof AppAccountRoute
-  AppAdminRoute: typeof AppAdminRouteWithChildren
   AppConnectRoute: typeof AppConnectRoute
   AppConnectionsRoute: typeof AppConnectionsRoute
   AppConsentRoute: typeof AppConsentRoute
@@ -682,7 +507,6 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppAccountRoute: AppAccountRoute,
-  AppAdminRoute: AppAdminRouteWithChildren,
   AppConnectRoute: AppConnectRoute,
   AppConnectionsRoute: AppConnectionsRoute,
   AppConsentRoute: AppConsentRoute,

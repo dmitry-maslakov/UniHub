@@ -51,7 +51,7 @@ npm run test:e2e
 
 ## Web
 
-`web/` is the web app: Vite, React and TypeScript, TanStack Router (file-based) and Query, Mantine, Better Auth's React client, and the API's types generated from its OpenAPI document. It's laid out by Feature-Sliced Design (`app`, `pages`, `widgets`, `features`, `entities`, `shared`), which Steiger checks; its look is `DESIGN.md`, its product `PRODUCT.md`.
+`web/` is the web app: Vite, React and TypeScript, TanStack Router (file-based) and Query, Mantine, Better Auth's React client, and the API's types generated from its OpenAPI document. It's laid out by Feature-Sliced Design (`app`, `pages`, `widgets`, `features`, `entities`, `shared`), which Steiger checks; its look is `DESIGN.md`, its product `PRODUCT.md`. It has no admin pages: an admin sets the hub up through the API's admin routes (REST API, below) and keeps the groups' connections in the seed (Seeding connections, below).
 
 The hub serves its build at `/` on the API's own origin (the `web` module, `@nestjs/serve-static`), so Better Auth's cookies need no CORS: every path but `/api`, `/.well-known` and a missing `/assets` file is the app's `index.html`, with a CSP of its own (`src/web/page-headers.ts`: scripts, styles, fonts and calls from the hub only, inline styles for Mantine, no form posts) and `Cache-Control: no-store`; the hashed assets are kept a year. `WEB_PATH` says where the build is.
 

@@ -1,10 +1,8 @@
 export default {
   action: {
     tryAgain: 'Try again',
-    showMore: 'Show more',
     cancel: 'Cancel',
     keep: 'Keep it',
-    close: 'Close',
     save: 'Save',
     copy: 'Copy',
     copied: 'Copied',

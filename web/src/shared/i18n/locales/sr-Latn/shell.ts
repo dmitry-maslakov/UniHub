@@ -10,7 +10,6 @@ export default {
     search: 'Pretraga',
     connections: 'Veze',
     connect: 'Poveži AI',
-    admin: 'Administracija',
     open: 'Otvori navigaciju',
     close: 'Zatvori navigaciju',
   },
