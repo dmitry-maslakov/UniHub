@@ -53,11 +53,17 @@
 .body {
   display: flex;
   flex-direction: column;
-  gap: var(--mantine-spacing-xs);
+  gap: 0.375rem;
 
   & > .text {
     flex: none;
   }
+}
+
+/* never wider than the row, so its buttons wrap on a phone */
+.action {
+  flex: none;
+  max-width: 100%;
 }
 
 .title {
@@ -76,7 +82,13 @@
   &:hover {
     background: var(--mantine-color-default-hover);
 
-    & .title {
+    & /* never wider than the row, so its buttons wrap on a phone */
+.action {
+      flex: none;
+      max-width: 100%;
+    }
+
+    .title {
       text-decoration: underline;
     }
   }

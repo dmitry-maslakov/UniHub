@@ -1,10 +1,9 @@
-import { Box } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { useKindLabel } from '@/entities/course';
 import { partNoun } from '@/entities/file';
 import type { Schemas } from '@/shared/api';
 import { useFormat } from '@/shared/i18n';
-import { Row, RowLink, RowText } from '@/shared/ui';
+import { Row, RowBody, RowLink, RowText } from '@/shared/ui';
 import { Snippet } from './snippet';
 
 type Result = Schemas['FileResultResponse'] | Schemas['PostResultResponse'];
@@ -38,15 +37,13 @@ export function ResultRow({
   // an item under no course has no page of its own to open
   if (result.type === 'post') {
     const body = (
-      <>
+      <RowBody>
         <RowText
           title={result.title || kind(result.kind)}
           meta={[kind(result.kind), course, date(result.publishedAt)]}
         />
-        <Box mt={4}>
-          <Snippet snippet={result.snippet} />
-        </Box>
-      </>
+        <Snippet snippet={result.snippet} />
+      </RowBody>
     );
     return (
       <Row>
@@ -66,7 +63,7 @@ export function ResultRow({
 
   const first = result.pages[0];
   const body = (
-    <>
+    <RowBody>
       <RowText
         title={result.member ?? result.name}
         meta={[
@@ -79,14 +76,12 @@ export function ResultRow({
             : t('result.nameMatch'),
         ]}
       />
-      <Box mt={4}>
-        {first ? (
-          <Snippet snippet={first.snippet} />
-        ) : (
-          result.matchedName && <Snippet snippet={result.matchedName} />
-        )}
-      </Box>
-    </>
+      {first ? (
+        <Snippet snippet={first.snippet} />
+      ) : (
+        result.matchedName && <Snippet snippet={result.matchedName} />
+      )}
+    </RowBody>
   );
   return (
     <Row>

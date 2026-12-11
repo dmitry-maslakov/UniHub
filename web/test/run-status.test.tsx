@@ -68,9 +68,9 @@ describe('the run status', () => {
     show('status');
 
     expect(await screen.findByText('Reading')).toBeVisible();
-    expect(screen.getByText('First read')).toBeVisible();
+    expect(screen.getByText('Reading for the first time')).toBeVisible();
     expect(
-      screen.getByText('40 of about 100 records read, 3 files downloaded'),
+      screen.getByText('Records read: 40 of about 100 · files downloaded: 3'),
     ).toBeVisible();
     expect(
       screen.getByRole('progressbar', { name: 'Progress of the run' }),
@@ -82,7 +82,7 @@ describe('the run status', () => {
     show('status');
 
     expect(
-      await screen.findByText('40 records read, 3 files downloaded so far'),
+      await screen.findByText('Records read so far: 40 · files downloaded: 3'),
     ).toBeVisible();
     expect(screen.queryByText('Reading it for the first time')).toBeNull();
   });

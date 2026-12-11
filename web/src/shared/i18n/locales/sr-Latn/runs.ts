@@ -12,8 +12,9 @@ export default {
   },
   progress: {
     withEstimate:
-      'Pročitano {{upserts}} od oko {{expected}} zapisa, preuzeto {{blobs}} fajlova',
-    plain: 'Do sada pročitano {{upserts}} zapisa, preuzeto {{blobs}} fajlova',
+      'Pročitano zapisa: {{upserts}} od oko {{expected}} · preuzeto fajlova: {{blobs}}',
+    plain:
+      'Do sada pročitano zapisa: {{upserts}} · preuzeto fajlova: {{blobs}}',
     aria: 'Napredak čitanja',
   },
   firstRun: 'Prvo čitanje',

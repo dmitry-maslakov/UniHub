@@ -9,11 +9,11 @@ export default {
   },
   progress: {
     withEstimate:
-      '{{upserts}} of about {{expected}} records read, {{blobs}} files downloaded',
-    plain: '{{upserts}} records read, {{blobs}} files downloaded so far',
+      'Records read: {{upserts}} of about {{expected}} · files downloaded: {{blobs}}',
+    plain: 'Records read so far: {{upserts}} · files downloaded: {{blobs}}',
     aria: 'Progress of the run',
   },
-  firstRun: 'First read',
+  firstRun: 'Reading for the first time',
   failed: {
     auth: 'The source refused your sign-in. Connect it again.',
     not_found: 'The source says it has nothing there.',

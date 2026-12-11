@@ -59,9 +59,12 @@ export function ConnectionRow({
           title={label}
           badges={<ConnectionBadge status={connection.status} />}
           meta={[
-            // the kind only where the connector has more than one, else
-            // its title says the same twice ("Canvas, Canvas account")
-            connector && connector.kinds.length > 1 && kind
+            // the kind only where it tells something: the connector has
+            // more than one, or no title but its id (an admin's list).
+            // Else the line says the same twice ("Canvas, Canvas account")
+            connector &&
+            kind &&
+            (connector.kinds.length > 1 || connector.title === connector.id)
               ? t('kindOf', { connector: connector.title, kind: kind.title })
               : (connector?.title ?? connection.connector),
             note,

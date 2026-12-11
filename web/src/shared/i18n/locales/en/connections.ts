@@ -23,7 +23,7 @@ export default {
       title: 'Nothing to connect',
       body: 'This UniHub has no source you may connect an account of.',
     },
-    action: 'Connect',
+    action: 'Connect…',
     actionAria: 'Connect {{kind}} of {{connector}}',
     personal:
       'Run by someone else: what it reads is its own and goes to nobody else.',
