@@ -16,7 +16,8 @@ import { Sync } from './pmwiki.sync.js';
 // One PmWiki site as a connection of a group: each course its Teaching page
 // lists is a course, its page a post and the files it links its files.
 // Read with no account, a request a second at most to the host whatever its
-// wikis, and as robots.txt says (README, PmWiki). People subscribe to the wikis they follow.
+// wikis, and as robots.txt says (README, PmWiki). People subscribe to the
+// wikis they follow.
 @Connector({
   manifest: {
     connector: 'pmwiki',

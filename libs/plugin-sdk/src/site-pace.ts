@@ -1,7 +1,11 @@
 // The pace of the requests to one site, whoever makes them: the runs of
-// every connection that reads it, in every process, take turns at its host,
-// a turn at least a gap after the one before it and after the end of the
-// last request (README, Website). A SiteClient waits for its turn.
+// every connection that reads it, in every process, take turns at its host.
+// A turn starts at least a gap after the turn before it and after the end of
+// the last request that ended; turns are handed out ahead to the runs that
+// wait, so their requests start a gap apart, though on a slow site one may
+// start before another run's has ended (README, Website). A SiteClient waits
+// for its turn; each caller names its own gap, the larger of its delay and
+// the site's Crawl-delay once it has read robots.txt.
 //
 // Provided by the hub, shared through Redis; inject it in a plugin and give
 // it to the SiteClients it makes. A client given none paces only itself.

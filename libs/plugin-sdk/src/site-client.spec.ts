@@ -177,6 +177,72 @@ describe('SiteClient', () => {
     expect(asked.map((a) => a.path)).toEqual(['/a']);
   });
 
+  // a pace that records what it's asked and answers as it's told
+  const recording = (
+    answers: {
+      take?: () => Promise<number>;
+      ended?: () => Promise<void>;
+    } = {},
+  ) => {
+    const calls: string[] = [];
+    const pace = new (class extends SitePace {
+      take(host: string, gapMs: number) {
+        calls.push(`take ${host} ${gapMs}`);
+        return answers.take?.() ?? Promise.resolve(0);
+      }
+      ended(host: string, gapMs: number) {
+        calls.push(`ended ${host} ${gapMs}`);
+        return answers.ended?.() ?? Promise.resolve();
+      }
+    })();
+    return { pace, calls };
+  };
+  const never = () => new Promise<never>(() => {});
+
+  it('stops when its signal aborts while its pace never answers, as when Redis is away', async () => {
+    for (const answers of [{ take: never }, { ended: never }]) {
+      const run = new AbortController();
+      const { pace } = recording(answers);
+      const site = client({ delayMs: 150, pace, signal: run.signal });
+      const asking = site.text(at('/a'), 1024);
+      setTimeout(() => run.abort(new Error('the run is over')), 50);
+      await expect(asking).rejects.toThrow('the run is over');
+    }
+  });
+
+  it("fails with its pace's own error, not as the request's, a download's too", async () => {
+    const trouble = new Error('redis is away');
+    const { pace, calls } = recording({ ended: () => Promise.reject(trouble) });
+    const site = client({ delayMs: 150, pace });
+    await expect(site.text(at('/a'), 1024)).rejects.toBe(trouble);
+    await expect(site.stream(at('/hang.pdf'))).rejects.toBe(trouble);
+    expect(calls.filter((c) => c.startsWith('ended'))).toHaveLength(2);
+  });
+
+  it("keeps every client of its pace away as long as the site's Retry-After asks, up to 10 minutes", async () => {
+    const { pace, calls } = recording();
+    const site = client({ delayMs: 150, pace });
+    await expect(site.text(at('/busy'), 1024)).rejects.toThrow(
+      RateLimitedError,
+    );
+    await expect(site.text(at('/away-for-now'), 1024)).rejects.toThrow(
+      RateLimitedError,
+    );
+    expect(calls.filter((c) => c.startsWith('ended'))).toEqual([
+      'ended faculty.example.edu 120000',
+      'ended faculty.example.edu 600000',
+    ]);
+
+    // one with no delay of its own backs off too
+    const shared = new MemorySitePace();
+    await expect(
+      client({ pace: shared }).text(at('/busy'), 1024),
+    ).rejects.toThrow(RateLimitedError);
+    expect(await shared.take('faculty.example.edu', 150)).toBeGreaterThan(
+      119_000,
+    );
+  });
+
   it('follows a redirect on the site, each hop paced and counted', async () => {
     const site = client({ maxRequests: 3, delayMs: 150 });
     const answer = await site.text(at('/hop/1'), 1024);

@@ -82,5 +82,11 @@ describe('plugins', { timeout: 20_000 }, () => {
     await pace.ended(host, 200_000);
     expect(await pace.take(host, 60_000)).toBeGreaterThan(199_000);
     expect(await pace.take(`other-${host}`, 60_000)).toBe(0);
+
+    // the end of a request never brings the next turn sooner
+    const slow = `slow-${host}`;
+    await pace.take(slow, 60_000);
+    await pace.ended(slow, 1_000);
+    expect(await pace.take(slow, 1_000)).toBeGreaterThan(59_000);
   });
 });

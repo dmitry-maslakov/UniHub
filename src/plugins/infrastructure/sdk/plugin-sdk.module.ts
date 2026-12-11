@@ -16,4 +16,4 @@ import { RedisSitePace } from './redis-site-pace.js';
   ],
   exports: [HubReader, SitePace],
 })
-export class HubReaderModule {}
+export class PluginSdkModule {}

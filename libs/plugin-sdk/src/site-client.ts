@@ -1,6 +1,10 @@
 import { addAbortSignal, Readable } from 'node:stream';
 import { setTimeout } from 'node:timers/promises';
-import axios, { type AxiosInstance, type RawAxiosResponseHeaders } from 'axios';
+import axios, {
+  type AxiosInstance,
+  type AxiosResponse,
+  type RawAxiosResponseHeaders,
+} from 'axios';
 import robots from 'robots-parser';
 import { RateLimitedError } from './errors.js';
 import { portalRequests, retryAfterOf } from './http.js';
@@ -58,6 +62,8 @@ const MAX_REDIRECTS = 5;
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 const ROBOTS_LIMIT = 1024 * 1024;
 const MAX_CRAWL_DELAY_MS = 30_000;
+// the most a site's Retry-After keeps the other clients of its pace away
+const MAX_BACK_OFF_MS = 10 * 60_000;
 
 // The site asks to come back later: a 429, or a 503 that says when. A 503
 // with no Retry-After is an answer like any other, for the caller to read
@@ -194,8 +200,9 @@ export class SiteClient {
     let url = from;
     for (let hops = 0; ; hops++) {
       await this.turn();
+      let res: AxiosResponse<string | Readable>;
       try {
-        const res = await this.http.request<string | Readable>({
+        res = await this.http.request<string | Readable>({
           url: url.href,
           method: kind === 'head' ? 'HEAD' : 'GET',
           responseType: kind === 'stream' ? 'stream' : 'text',
@@ -209,26 +216,40 @@ export class SiteClient {
             ]),
           }),
         });
-        await this.ended();
-        const location = res.headers.location as string | undefined;
-        if (limited(res.status, res.headers['retry-after'])) {
-          if (typeof res.data !== 'string') res.data.destroy();
-          throw new RateLimitedError(retryAfterOf(res.headers['retry-after']));
-        }
-        if (!REDIRECTS.has(res.status) || !location) {
-          const type = String(res.headers['content-type'] ?? '').toLowerCase();
-          const { status, data } = res;
-          const body =
-            typeof data === 'string' ? data : this.guarded(data, url);
-          const headers = res.headers as RawAxiosResponseHeaders;
-          return { status, url, type, body, headers };
-        }
-        if (typeof res.data !== 'string') res.data.destroy();
-        url = new URL(location, url);
       } catch (error) {
-        if (error instanceof RateLimitedError) throw error;
         this.options.signal.throwIfAborted();
         await this.ended();
+        throw new RequestFailedError(url, (error as Error).message);
+      }
+      const drop = () => {
+        if (typeof res.data !== 'string') res.data.destroy();
+      };
+      const retryAfter = res.headers['retry-after'] as string | undefined;
+      const limitedNow = limited(res.status, retryAfter);
+      // a site that limits the client is left alone that long by every
+      // client of its pace, not only this one
+      try {
+        await this.ended(limitedNow ? this.backOff(retryAfter) : this.delayMs);
+      } catch (error) {
+        drop();
+        throw error;
+      }
+      if (limitedNow) {
+        drop();
+        throw new RateLimitedError(retryAfterOf(retryAfter));
+      }
+      const location = res.headers.location as string | undefined;
+      if (!REDIRECTS.has(res.status) || !location) {
+        const type = String(res.headers['content-type'] ?? '').toLowerCase();
+        const { status, data } = res;
+        const body = typeof data === 'string' ? data : this.guarded(data, url);
+        const headers = res.headers as RawAxiosResponseHeaders;
+        return { status, url, type, body, headers };
+      }
+      drop();
+      try {
+        url = new URL(location, url);
+      } catch (error) {
         throw new RequestFailedError(url, (error as Error).message);
       }
       if (url.origin !== this.origin)
@@ -279,14 +300,34 @@ export class SiteClient {
     signal.throwIfAborted();
     if (this.spent >= maxRequests) throw new OutOfBudgetError();
     if (this.delayMs) {
-      const wait = await this.pace.take(this.host, this.delayMs);
+      const wait = await this.paced(this.pace.take(this.host, this.delayMs));
       if (wait > 0) await setTimeout(wait, undefined, { signal });
     }
     this.spent++;
   }
 
   // the next turn at the site is a pause after this request's end
-  private async ended() {
-    if (this.delayMs) await this.pace.ended(this.host, this.delayMs);
+  private async ended(gapMs = this.delayMs) {
+    if (gapMs) await this.paced(this.pace.ended(this.host, gapMs));
+  }
+
+  // the gap a Retry-After asks for, the client's own at least
+  private backOff(retryAfter: string | undefined) {
+    const asked = (retryAfterOf(retryAfter) ?? 0) * 1000;
+    return Math.max(this.delayMs, Math.min(asked, MAX_BACK_OFF_MS));
+  }
+
+  // The pace's answer, or the run's end, whichever comes first: a pace
+  // whose store is away (Redis down) mustn't hold the run past its signal
+  private paced<T>(call: Promise<T>): Promise<T> {
+    const { signal } = this.options;
+    return new Promise<T>((resolve, reject) => {
+      const stop = () => reject(signal.reason);
+      call
+        .then(resolve, reject)
+        .finally(() => signal.removeEventListener('abort', stop));
+      if (signal.aborted) stop();
+      else signal.addEventListener('abort', stop, { once: true });
+    });
   }
 }
