@@ -190,16 +190,6 @@ const tus = (
         },
       });
     }),
-    // an upload cancelled is ended on the hub (tus' termination); left
-    // unanswered, tus would ask again for seconds, past the test
-    http.delete(
-      api('/me/uploads/:id'),
-      () =>
-        new HttpResponse(null, {
-          status: 204,
-          headers: { 'Tus-Resumable': '1.0.0' },
-        }),
-    ),
   );
   return begun;
 };

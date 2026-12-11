@@ -34,6 +34,17 @@ export const server = setupServer(
   http.get('http://localhost:3000/api/sign-in-methods', () =>
     HttpResponse.json({ google: false }),
   ),
+  // an upload cancelled is ended on the hub (tus' termination), here for
+  // every test, as one unmounting cancels: unanswered, tus would ask again
+  // on timers for seconds, past the test and its jsdom
+  http.delete(
+    'http://localhost:3000/api/me/uploads/:id',
+    () =>
+      new HttpResponse(null, {
+        status: 204,
+        headers: { 'Tus-Resumable': '1.0.0' },
+      }),
+  ),
 );
 
 export const signedIn = () =>

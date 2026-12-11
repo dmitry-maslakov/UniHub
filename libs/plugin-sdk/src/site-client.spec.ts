@@ -9,12 +9,13 @@ import {
   SiteClient,
 } from './site-client.js';
 import { MemorySitePace, SitePace } from './site-pace.js';
+import { RecordedSitePace } from './testing/recorded-pace.js';
 
 // A made-up site, and another it must not reach.
 const SITE = 'https://faculty.example.edu';
 const ELSEWHERE = 'https://elsewhere.example.org';
 
-const asked: { path: string; agent: string | null }[] = [];
+const asked: { path: string; at: number; agent: string | null }[] = [];
 const elsewhere: string[] = [];
 // what /robots.txt answers: a body, or a status with none
 let robots: string | number = 404;
@@ -23,6 +24,7 @@ const server = setupServer(
     const { pathname } = new URL(request.url);
     asked.push({
       path: pathname,
+      at: Date.now(),
       agent: request.headers.get('user-agent'),
     });
     if (pathname === '/robots.txt')
@@ -70,7 +72,7 @@ const server = setupServer(
   }),
   http.head(`${SITE}/*`, ({ request }) => {
     const { pathname } = new URL(request.url);
-    asked.push({ path: `HEAD ${pathname}`, agent: null });
+    asked.push({ path: `HEAD ${pathname}`, at: Date.now(), agent: null });
     if (pathname === '/moved.pdf')
       return new HttpResponse(null, {
         status: 301,
@@ -108,33 +110,19 @@ const client = (options: object = {}) =>
     ...options,
   });
 const at = (path: string) => new URL(`${SITE}${path}`);
-// a MemorySitePace that keeps when each turn it hands out starts: what a
-// client is held to. When a request reaches the site is no measure of it,
-// as under load one comes late by however long sending it took
-const recordedPace = () => {
-  const turns: number[] = [];
-  const pace = new (class extends MemorySitePace {
-    override async take(host: string, gapMs: number) {
-      // the clock the pace reads, read once
-      const now = Date.now();
-      const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
-      const taken = super.take(host, gapMs);
-      clock.mockRestore();
-      const wait = await taken;
-      turns.push(now + wait);
-      return wait;
-    }
-  })();
-  const gaps = () => {
-    const sorted = [...turns].sort((x, y) => x - y);
-    return sorted.slice(1).map((turn, i) => turn - sorted[i]);
-  };
-  return { pace, turns, gaps };
+// no request reaches the site before its turn: one-sided, as under load a
+// request comes late, never early (2 ms for the clocks' rounding)
+const noneBefore = (turns: number[]) => {
+  const arrived = asked.map((a) => a.at).sort((x, y) => x - y);
+  const due = [...turns].sort((x, y) => x - y);
+  expect(arrived).toHaveLength(due.length);
+  for (const [i, at] of arrived.entries())
+    expect(at).toBeGreaterThanOrEqual(due[i] - 2);
 };
 
 describe('SiteClient', () => {
   it('asks the delay apart, as the agent it is given', async () => {
-    const { pace, turns, gaps } = recordedPace();
+    const pace = new RecordedSitePace();
     const site = client({ delayMs: 150, pace });
     const answers = [];
     for (const path of ['/a', '/b', '/c'])
@@ -150,12 +138,13 @@ describe('SiteClient', () => {
       type: 'text/html; charset=utf-8',
     });
     expect(asked.map((a) => a.agent)).toEqual(['reader', 'reader', 'reader']);
-    expect(turns).toHaveLength(3);
-    for (const gap of gaps()) expect(gap).toBeGreaterThanOrEqual(150);
+    expect(pace.turns).toHaveLength(3);
+    for (const gap of pace.gaps()) expect(gap).toBeGreaterThanOrEqual(150);
+    noneBefore(pace.turns);
   });
 
   it('keeps the delay apart from the requests of the clients it shares its pace with', async () => {
-    const { pace, turns, gaps } = recordedPace();
+    const pace = new RecordedSitePace();
     const [a, b] = [
       client({ delayMs: 150, pace }),
       client({ delayMs: 150, pace }),
@@ -170,8 +159,9 @@ describe('SiteClient', () => {
     ]);
 
     expect(asked).toHaveLength(4);
-    expect(turns).toHaveLength(4);
-    for (const gap of gaps()) expect(gap).toBeGreaterThanOrEqual(150);
+    expect(pace.turns).toHaveLength(4);
+    for (const gap of pace.gaps()) expect(gap).toBeGreaterThanOrEqual(150);
+    noneBefore(pace.turns);
   });
 
   it("takes its turns at the site's host from its pace, and waits for them till its signal aborts", async () => {
@@ -268,13 +258,14 @@ describe('SiteClient', () => {
   });
 
   it('follows a redirect on the site, each hop paced and counted', async () => {
-    const { pace, turns, gaps } = recordedPace();
+    const pace = new RecordedSitePace();
     const site = client({ maxRequests: 3, delayMs: 150, pace });
     const answer = await site.text(at('/hop/1'), 1024);
     expect(answer.url.pathname).toBe('/end');
     expect(asked.map((a) => a.path)).toEqual(['/hop/1', '/hop/0', '/end']);
-    expect(turns).toHaveLength(3);
-    for (const gap of gaps()) expect(gap).toBeGreaterThanOrEqual(150);
+    expect(pace.turns).toHaveLength(3);
+    for (const gap of pace.gaps()) expect(gap).toBeGreaterThanOrEqual(150);
+    noneBefore(pace.turns);
     expect(site.requests).toBe(3);
     await expect(site.text(at('/a'), 1024)).rejects.toThrow(OutOfBudgetError);
   });
@@ -390,21 +381,24 @@ describe('SiteClient', () => {
 
     it("waits as long as the site's crawl-delay asks, when it is more than its own, up to 30 s", async () => {
       robots = 'User-agent: *\nCrawl-delay: 0.3';
-      const long = recordedPace();
-      const site = client({ delayMs: 100, pace: long.pace });
+      const long = new RecordedSitePace();
+      const site = client({ delayMs: 100, pace: long });
       await site.robots();
       await site.text(at('/a'), 1024);
       expect(long.turns).toHaveLength(2);
       expect(long.gaps()[0]).toBeGreaterThanOrEqual(300);
+      noneBefore(long.turns);
 
       // a shorter one leaves its own
       robots = 'User-agent: *\nCrawl-delay: 0.05';
-      const short = recordedPace();
-      const own = client({ delayMs: 200, pace: short.pace });
+      const short = new RecordedSitePace();
+      const own = client({ delayMs: 200, pace: short });
+      asked.length = 0;
       await own.robots();
       await own.text(at('/a'), 1024);
       expect(short.turns).toHaveLength(2);
       expect(short.gaps()[0]).toBeGreaterThanOrEqual(200);
+      noneBefore(short.turns);
 
       robots = 'User-agent: *\nCrawl-delay: 3600';
       const capped = client();
