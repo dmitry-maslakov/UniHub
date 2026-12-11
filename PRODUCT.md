@@ -8,7 +8,7 @@ web
 
 ## Users
 
-Students who follow courses spread over the portals their school uses, and the AI agents (MCP clients) they let read those courses for them. Admins of a hub set courses up and decide who reads which; they use the API for now.
+Students who follow courses spread over the portals their school uses, and the AI agents (MCP clients) they let read those courses for them. Admins of a hub set courses up and decide who reads which; they use the API and the connections seed, not the web app.
 
 ## Product Purpose
 

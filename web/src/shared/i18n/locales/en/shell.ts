@@ -7,7 +7,6 @@ export default {
     search: 'Search',
     connections: 'Connections',
     connect: 'Connect AI',
-    admin: 'Admin',
     open: 'Open navigation',
     close: 'Close navigation',
   },

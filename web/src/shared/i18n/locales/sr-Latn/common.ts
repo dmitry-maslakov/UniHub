@@ -4,10 +4,8 @@ import type { Messages } from '../../messages';
 export default {
   action: {
     tryAgain: 'Pokušaj ponovo',
-    showMore: 'Prikaži još',
     cancel: 'Otkaži',
     keep: 'Zadrži',
-    close: 'Zatvori',
     save: 'Sačuvaj',
     copy: 'Kopiraj',
     copied: 'Kopirano',

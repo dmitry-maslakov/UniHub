@@ -12,15 +12,6 @@ export const myConnectionsQuery = () =>
     select: (data) => data.filter(({ perUser }) => !perUser),
   });
 
-// the connections of the groups, as an admin keeps them
-export const groupConnectionsQuery = () =>
-  api.queryOptions('get', '/api/admin/connections');
-
-// after anything that changes what a list of connections shows
+// after anything that changes what the list of connections shows
 export const invalidateConnections = (queryClient: QueryClient) =>
-  Promise.all([
-    queryClient.invalidateQueries({ queryKey: ['get', '/api/me/connections'] }),
-    queryClient.invalidateQueries({
-      queryKey: ['get', '/api/admin/connections'],
-    }),
-  ]);
+  queryClient.invalidateQueries({ queryKey: ['get', '/api/me/connections'] });

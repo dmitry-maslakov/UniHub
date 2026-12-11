@@ -157,7 +157,7 @@ Flat. Depth comes from the hairline under the header and from overlays alone: me
 
 ### Navigation
 
-Header links in the label size, dimmed until hovered or current; My courses is current inside a course too. The one navigation is My courses, Search, Sources and Connect AI (and Admin, for admins). The user's menu sits behind their initials, at the right, and holds only what is theirs: Account, the color scheme, the language, Privacy and Sign out. Under 48em the links move into a drawer, each at least 44 px tall.
+Header links in the label size, dimmed until hovered or current; My courses is current inside a course too. The one navigation is My courses, Search, Sources and Connect AI, for admins too: the web app has no admin pages. The user's menu sits behind their initials, at the right, and holds only what is theirs: Account, the color scheme, the language, Privacy and Sign out. Under 48em the links move into a drawer, each at least 44 px tall.
 
 ### Lists
 

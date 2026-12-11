@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { connectorsQuery } from '@/entities/connection';
-import { configureOwn, ConfigureModal } from '@/features/add-connection';
 import { SignInAgain } from '@/features/sign-in-again';
 import type { Schemas } from '@/shared/api';
 import {
@@ -16,6 +15,8 @@ import {
   RowText,
   Section,
 } from '@/shared/ui';
+import { configureOwn } from '../api/configure';
+import { ConfigureModal } from './configure-modal';
 
 type Connector = Schemas['ConnectorResponse'];
 type Kind = Schemas['KindResponse'];
