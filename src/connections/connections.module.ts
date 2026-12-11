@@ -15,15 +15,19 @@ import {
   ConnectorsHandler,
   EnsureOwnConnectionHandler,
   OwnConnectionHandler,
+  CoursePlacementsOfHandler,
   CourseSettingsOfHandler,
   GroupConnectionsHandler,
   PushRunHandler,
   RejectConnectionHandler,
+  RemoveCoursePlacementHandler,
   ResetCourseModeHandler,
   RunConnectionHandler,
   SetCourseModeHandler,
+  SetCoursePlacementHandler,
   UserDeletedHandler,
 } from './application/handlers.js';
+import { CoursePlacements } from './application/course-placements.js';
 import { CourseSettings } from './application/course-settings.js';
 import { ConnectorKeys } from './application/keys.js';
 import {
@@ -38,6 +42,7 @@ import { Seed } from './application/seed.js';
 import { connectionsConfig } from './connections.config.js';
 import { ConnectionRepository } from './domain/connection.js';
 import { ConnectorRepository } from './domain/connector.js';
+import { CoursePlacementRepository } from './domain/course-placements.js';
 import { CourseSettingRepository } from './domain/course-settings.js';
 import { ConnectorKeyRepository } from './domain/keys.js';
 import { SecretsVault } from './domain/secrets-vault.js';
@@ -60,6 +65,7 @@ import { NestBuiltinConnectors } from './infrastructure/in-process/nest-builtin-
 import { TransportRouter } from './infrastructure/transport-router.js';
 import { PrismaConnectionRepository } from './infrastructure/prisma-connection.repository.js';
 import { PrismaConnectorKeyRepository } from './infrastructure/prisma-connector-key.repository.js';
+import { PrismaCoursePlacementRepository } from './infrastructure/prisma-course-placement.repository.js';
 import { PrismaCourseSettingRepository } from './infrastructure/prisma-course-setting.repository.js';
 import { PrismaConnectorRepository } from './infrastructure/prisma-connector.repository.js';
 
@@ -69,8 +75,8 @@ import { PrismaConnectorRepository } from './infrastructure/prisma-connector.rep
 // step by step with their connector (Configure), owned by a user or, made
 // by an admin, by a group, their secrets sealed apart (SecretsVault); and
 // the mode each user keeps each of their courses in (README, Course
-// modes). The hub knows no
-// source here: a connector's manifest says what it connects.
+// modes) and where they show one in another (Course placement). The hub
+// knows no source here: a connector's manifest says what it connects.
 // Tells runs when a run is asked for, and the rest when a connection goes
 // (events). Answers access which connections a user reads through, runs a
 // connection with its secrets, the connectors there are and their
@@ -96,6 +102,10 @@ import { PrismaConnectorRepository } from './infrastructure/prisma-connector.rep
       provide: CourseSettingRepository,
       useClass: PrismaCourseSettingRepository,
     },
+    {
+      provide: CoursePlacementRepository,
+      useClass: PrismaCoursePlacementRepository,
+    },
     { provide: SecretsVault, useClass: AesGcmVault },
     NestBuiltinConnectors,
     { provide: BuiltinConnectors, useExisting: NestBuiltinConnectors },
@@ -109,6 +119,7 @@ import { PrismaConnectorRepository } from './infrastructure/prisma-connector.rep
     Configure,
     ConnectorKeys,
     CourseSettings,
+    CoursePlacements,
     Seed,
     OwnConnections,
     AccessibleConnectionsHandler,
@@ -125,6 +136,9 @@ import { PrismaConnectorRepository } from './infrastructure/prisma-connector.rep
     CourseSettingsOfHandler,
     SetCourseModeHandler,
     ResetCourseModeHandler,
+    CoursePlacementsOfHandler,
+    SetCoursePlacementHandler,
+    RemoveCoursePlacementHandler,
     UserDeletedHandler,
     OwnConnectionHandler,
     EnsureOwnConnectionHandler,

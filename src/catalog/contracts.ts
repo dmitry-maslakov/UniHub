@@ -33,8 +33,4 @@ export {
   type RunEvent,
   type CatalogEvent,
 } from './domain/events.js';
-export {
-  CourseSlugTakenError,
-  NotOwnTopItemError,
-  UnknownCourseError,
-} from './domain/errors.js';
+export { CourseSlugTakenError, UnknownCourseError } from './domain/errors.js';

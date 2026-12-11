@@ -172,6 +172,26 @@ export class ListCourseContentsQuery extends Query<CourseContentDto[]> {
   }
 }
 
+// A content (bytes) the reader reads under some of `rootIds` that they read
+// under a candidate top item too, once per candidate holding it
+export interface SharedContentDto {
+  candidateRootId: string;
+  hash: ContentHash;
+}
+
+// What a course shares with others by content, as the reader reads both
+// (access's suggestedInto): only the links their scope reads count on
+// either side, so it tells nothing of what anyone else reads
+export class SharedContentQuery extends Query<SharedContentDto[]> {
+  constructor(
+    public readonly reader: Reader,
+    public readonly rootIds: readonly string[],
+    public readonly candidateRootIds: readonly string[],
+  ) {
+    super();
+  }
+}
+
 // a text items name by its sha256, null for one the hub doesn't keep
 export class GetTextQuery extends Query<string | null> {
   constructor(public readonly hash: string) {

@@ -532,6 +532,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/placements/{topItemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["PlacementsController_place"];
+        post?: never;
+        delete: operations["PlacementsController_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/search": {
         parameters: {
             query?: never;
@@ -909,6 +925,13 @@ export interface components {
              * @enum {string}
              */
             via: "own" | "group" | "granted" | "admin";
+            /**
+             * @description who put it in this course: admin, an admin linked it; you, you placed it here (`PUT /api/me/placements/{id}`), for you alone, after the course's own; null, it is a course of its own
+             * @enum {string|null}
+             */
+            placedBy: "admin" | "you" | null;
+            /** @description you placed it in another course, and an admin linked it to this one, which comes first */
+            overridden: boolean;
         };
         CourseResponse: {
             /**
@@ -941,6 +964,51 @@ export interface components {
             modeSet: boolean;
             /** @description set to the background (`modeSet` and `mode` background): `mode` replaces it */
             hidden: boolean;
+        };
+        SuggestedIntoResponse: {
+            /** @example os */
+            slug: string;
+            /** @example Operativni sistemi */
+            name: string;
+            /**
+             * @description files of both by the same content, as you read them
+             * @example 3
+             */
+            shared: number;
+        };
+        CourseDetailsResponse: {
+            /**
+             * @description an admin's course's slug, or t~ and 16 letters for a source's course of its own
+             * @example os
+             */
+            slug: string;
+            /** @example Operativni sistemi */
+            name: string;
+            /**
+             * @description the connectors its source courses come from, each once
+             * @example [
+             *       "canvas"
+             *     ]
+             */
+            sources: string[];
+            /** @description by year, those that span years last */
+            sourceCourses: components["schemas"]["SourceCourseResponse"][];
+            /**
+             * @description where you find it: main, on My courses; search, searched by default, not listed; background, neither. The highest of its source courses', each as you set it, else by `via`; main for one with none. Read as any other
+             * @enum {string}
+             */
+            mode: "main" | "search" | "background";
+            /**
+             * @description its mode with none of its source courses set
+             * @enum {string}
+             */
+            defaultMode: "main" | "search" | "background";
+            /** @description you set some source course of it */
+            modeSet: boolean;
+            /** @description set to the background (`modeSet` and `mode` background): `mode` replaces it */
+            hidden: boolean;
+            /** @description for a course of its own not on My courses: the course on My courses sharing the most files with it by content (2 at least), to place it in; null for none */
+            suggestedInto: components["schemas"]["SuggestedIntoResponse"] | null;
         };
         WaitingResponse: {
             /** @description contents waiting for a text processor */
@@ -2020,13 +2088,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description one course you read, in whatever mode */
+            /** @description one course you read, in whatever mode, with the course it may be placed in */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CourseResponse"];
+                    "application/json": components["schemas"]["CourseDetailsResponse"];
                 };
             };
             404: {
@@ -2796,6 +2864,93 @@ export interface operations {
         responses: {
             /** @description its courses back to their default, the background */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlacementsController_place: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topItemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description a course you read, by its slug */
+                    into: string;
+                    /**
+                     * @description the academic year it is shown for there; none for all
+                     * @default null
+                     */
+                    year?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description shown in the course `into`, after its own source courses, to you alone: its slug no longer a course's. Placed already, it moves. Into a course of its own, it follows that one wherever you or an admin put it */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description NOT_READABLE: no source course, or no course `into`, that you read */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ADMIN_LINKED: an admin's course holds it, where it stays; INTO_ITSELF: into itself, or a course placed in it */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 30 a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlacementsController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topItemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description a course of its own again, or where an admin put it; placed nowhere, nothing changes */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description NOT_READABLE: no source course of that id that you read */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 30 a minute */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3634,7 +3789,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description an admin's course you read, by its slug */
+                    /** @description a course you read, by its slug */
                     course: string;
                     /** @default null */
                     year?: number | null;
@@ -3642,7 +3797,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description shown in the course, to you alone; one shown in another course moves */
+            /** @description shown in the course, to you alone, as `PUT /api/me/placements/{id}` places it; one shown in another course moves */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -3656,7 +3811,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description not a folder at the top (code NOT_A_TOP_FOLDER) */
+            /** @description not a folder at the top (code NOT_A_TOP_FOLDER), or into itself or a course placed in it (INTO_ITSELF) */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -176,7 +176,7 @@ export class ListFindingsHandler implements IQueryHandler<ListFindingsQuery> {
       : Prisma.empty;
     const rows = await this.txHost.tx.$queryRaw<FindingRow[]>`
       SELECT l.id AS "linkId", l."itemId", l.type, l.title, l.url,
-        l."publishedAt", cr.hash AS "contentHash", l."textHash",
+        l."publishedAt", cr.hash AS "contentHash", l."textHash", l."rootId",
         r.space AS "rootSpace", r.key AS "rootKey",
         co.slug AS "courseSlug", co.name AS "courseName",
         rl.title AS "rootTitle"

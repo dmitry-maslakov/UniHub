@@ -31,6 +31,10 @@ import {
   type CourseMode,
   type CourseSetting,
 } from '../domain/course-settings.js';
+import {
+  CoursePlacementRepository,
+  type CoursePlacement,
+} from '../domain/course-placements.js';
 import { ConnectorKeyRepository, type ConnectorKey } from '../domain/keys.js';
 import { sameOwner, type Owner } from '../domain/owner.js';
 import {
@@ -228,6 +232,35 @@ export class InMemoryCourseSettings extends CourseSettingRepository {
   async reset(userId: string, courses: readonly CourseKey[]) {
     for (const { space, key } of courses)
       this.rows.delete(`${userId} ${space} ${key}`);
+  }
+
+  async removeAllOf(userId: string) {
+    for (const row of this.rows.keys())
+      if (row.startsWith(userId + ' ')) this.rows.delete(row);
+  }
+}
+
+// placements by "user space key", in the order they were made
+export class InMemoryCoursePlacements extends CoursePlacementRepository {
+  readonly rows = new Map<string, CoursePlacement>();
+
+  async ofUser(userId: string): Promise<CoursePlacement[]> {
+    return [...this.rows]
+      .filter(([row]) => row.startsWith(userId + ' '))
+      .map(([, placement]) => placement)
+      .sort((a, b) =>
+        a.space === b.space
+          ? a.key.localeCompare(b.key)
+          : a.space.localeCompare(b.space),
+      );
+  }
+
+  async set(userId: string, placement: CoursePlacement) {
+    this.rows.set(`${userId} ${placement.space} ${placement.key}`, placement);
+  }
+
+  async remove(userId: string, { space, key }: CourseKey) {
+    return this.rows.delete(`${userId} ${space} ${key}`);
   }
 
   async removeAllOf(userId: string) {

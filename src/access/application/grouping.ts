@@ -3,6 +3,7 @@ import {
   COURSE_MODES,
   type CourseKey,
   type CourseMode,
+  type CoursePlacement,
   type CourseSetting,
 } from '../../connections/contracts.js';
 
@@ -36,10 +37,17 @@ const higher = (a: CourseMode, b: CourseMode) =>
 export const modeOfAll = (modes: readonly CourseMode[]): CourseMode =>
   modes.length ? modes.reduce(higher) : 'main';
 
+// Who put a top item in the course it's in: an admin's link, or the user's
+// own placement (README, Course placement); null for a course of its own
+export type PlacedBy = 'admin' | 'you';
+
 export interface GroupedTop extends TopItemDto {
   via: Via;
   // its setting, null for none (its default, by `via`)
   set: CourseMode | null;
+  placedBy: PlacedBy | null;
+  // the user placed it elsewhere, which an admin's link outdoes
+  overridden: boolean;
 }
 
 export interface GroupedCourse {
@@ -49,6 +57,7 @@ export interface GroupedCourse {
   name: string;
   // the connectors its top items come from, each once, by name
   sources: string[];
+  // its own, then those the user placed in it (`placedBy` you)
   tops: GroupedTop[];
   // where the user finds it (README, Course modes): the highest of its top
   // items' settings, each one with none at its default
@@ -62,37 +71,145 @@ export interface GroupedCourse {
   hidden: boolean;
 }
 
-const keyOf = ({ space, key }: CourseKey) => JSON.stringify([space, key]);
+export const keyOf = ({ space, key }: CourseKey) =>
+  JSON.stringify([space, key]);
+
+// how far a placement into a course that is placed itself is followed
+export const MAX_STEPS = 8;
+
+const byName = new Intl.Collator('und', { numeric: true });
+
+// as catalog orders a course's top items: by year, those that span years
+// last, then by title
+const byYear = (a: TopItemDto, b: TopItemDto) =>
+  (a.year ?? Infinity) - (b.year ?? Infinity) ||
+  byName.compare(a.title, b.title) ||
+  (a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : 0);
+
+// The course each top item the user placed ends up in (README, Course
+// placement), of catalog's courses: an admin's link comes first, so one an
+// admin linked stays where it is; else its placement's target, an admin's
+// course by its id or the course its anchor ends up in, followed for
+// MAX_STEPS anchors at most. A target the user doesn't read, a cycle or a
+// longer chain leaves the top item where it was, a course of its own; and
+// one placed into a course that stays where it was goes there
+function placing(
+  courses: readonly CourseDto[],
+  placements: readonly CoursePlacement[],
+) {
+  const homeOf = new Map(
+    courses.flatMap((course) =>
+      course.tops.map((top) => [keyOf(top), course] as const),
+    ),
+  );
+  const byId = new Map(
+    courses.flatMap((course) => (course.id ? [[course.id, course]] : [])),
+  );
+  const placementOf = new Map(placements.map((p) => [keyOf(p), p]));
+
+  return (start: string): CourseDto => {
+    const home = homeOf.get(start)!;
+    const chain = [start];
+    for (let at = start; ;) {
+      const atHome = homeOf.get(at)!;
+      const placement = placementOf.get(at);
+      if (atHome.id !== null || !placement) return atHome;
+      if ('courseId' in placement.into)
+        return byId.get(placement.into.courseId) ?? atHome;
+      const next = keyOf(placement.into.anchor);
+      // the anchor not read: `at` stays a course of its own
+      if (!homeOf.has(next)) return atHome;
+      // a cycle: each in it stays a course of its own, and what leads into
+      // it goes where it starts
+      const looped = chain.indexOf(next);
+      if (looped === 0) return home;
+      if (looped > 0) return homeOf.get(next)!;
+      if (chain.length > MAX_STEPS) return home;
+      chain.push(next);
+      at = next;
+    }
+  };
+}
 
 // The courses a user reads as they see them, the same for every way in:
-// how they read each top item, and where they find each course. A mode
-// moves nothing and cuts no read.
+// how they read each top item, where they find each course (a mode moves
+// nothing and cuts no read), and the courses of theirs they placed in
+// others (a placement gives no access: a top item is moved only among
+// those the user reads). A course of its own placed elsewhere is gone as
+// a course: its top item is in its host after the host's own, by year.
 export function grouped(
   courses: readonly CourseDto[],
   settings: readonly CourseSetting[],
+  placements: readonly CoursePlacement[],
   admin: boolean,
 ): GroupedCourse[] {
   const setOf = new Map(settings.map((s) => [keyOf(s), s.mode]));
-  return courses.map(({ tops, ...course }) => {
-    const read = tops.map((top) => ({
-      ...top,
-      via: viaOf(top.tier, admin),
-      set: setOf.get(keyOf(top)) ?? null,
-    }));
-    const mode = modeOfAll(
-      read.map(({ via, set }) => set ?? DEFAULT_MODES[via]),
-    );
-    const modeSet = read.some(({ set }) => set !== null);
-    return {
-      ...course,
-      sources: [
-        ...new Set(tops.flatMap(({ connectorId }) => connectorId ?? [])),
-      ].sort(),
-      tops: read,
-      mode,
-      defaultMode: modeOfAll(read.map(({ via }) => DEFAULT_MODES[via])),
-      modeSet,
-      hidden: modeSet && mode === 'background',
-    };
+  const placed = new Map(placements.map((p) => [keyOf(p), p]));
+  const hostOf = placing(courses, placements);
+  const read = (
+    top: TopItemDto,
+    placedBy: PlacedBy | null,
+    overridden = false,
+  ): GroupedTop => ({
+    ...top,
+    via: viaOf(top.tier, admin),
+    set: setOf.get(keyOf(top)) ?? null,
+    placedBy,
+    overridden,
   });
+
+  const guests = new Map<CourseDto, GroupedTop[]>();
+  const moved = new Set<string>();
+  for (const course of courses) {
+    if (course.id !== null) continue;
+    for (const top of course.tops) {
+      const placement = placed.get(keyOf(top));
+      if (!placement) continue;
+      const host = hostOf(keyOf(top));
+      if (host === course) continue;
+      moved.add(keyOf(top));
+      guests.set(host, [
+        ...(guests.get(host) ?? []),
+        read({ ...top, year: placement.year }, 'you'),
+      ]);
+    }
+  }
+
+  return courses.flatMap((course) => {
+    const own = course.tops.filter((top) => !moved.has(keyOf(top)));
+    if (course.tops.length && !own.length) return [];
+    return [
+      groupedCourse(course, [
+        ...own.map((top) =>
+          course.id === null
+            ? read(top, null)
+            : read(top, 'admin', placed.has(keyOf(top))),
+        ),
+        ...(guests.get(course) ?? []).sort(byYear),
+      ]),
+    ];
+  });
+}
+
+// a course with its top items as the user reads them, and its mode of
+// theirs
+function groupedCourse(
+  { id, slug, name }: CourseDto,
+  tops: GroupedTop[],
+): GroupedCourse {
+  const mode = modeOfAll(tops.map(({ via, set }) => set ?? DEFAULT_MODES[via]));
+  const modeSet = tops.some(({ set }) => set !== null);
+  return {
+    id,
+    slug,
+    name,
+    sources: [
+      ...new Set(tops.flatMap(({ connectorId }) => connectorId ?? [])),
+    ].sort(),
+    tops,
+    mode,
+    defaultMode: modeOfAll(tops.map(({ via }) => DEFAULT_MODES[via])),
+    modeSet,
+    hidden: modeSet && mode === 'background',
+  };
 }

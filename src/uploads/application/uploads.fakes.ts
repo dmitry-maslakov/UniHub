@@ -170,6 +170,6 @@ export class FakeCourses extends UploadCourses {
   }
 
   async stop(_: string, itemId: string) {
-    return this.shown.delete(itemId);
+    this.shown.delete(itemId);
   }
 }

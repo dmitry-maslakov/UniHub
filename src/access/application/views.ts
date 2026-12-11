@@ -2,7 +2,8 @@ import type { Json, MediaType } from '@app/kernel';
 import type { CourseFileDto, CourseItemDto } from '../../catalog/contracts.js';
 import type { TextInfo } from '../../processing/contracts.js';
 import type { CourseMode } from '../../connections/contracts.js';
-import type { GroupedCourse, Via } from './grouping.js';
+import type { GroupedCourse, PlacedBy, Via } from './grouping.js';
+import type { SuggestedHost } from './suggestions.js';
 
 // What a user reads, through REST and MCP alike: catalog's records without
 // what only the hub needs (tiers, content hashes, text hashes).
@@ -19,6 +20,11 @@ export interface SourceCourseView {
   year: number | null;
   connector: string | null;
   via: Via;
+  // who put it in this course (README, Course placement): an admin, or
+  // you; null for a course of its own
+  placedBy: PlacedBy | null;
+  // you placed it elsewhere, and an admin's link keeps it here
+  overridden: boolean;
 }
 
 export interface CourseView {
@@ -34,6 +40,11 @@ export interface CourseView {
   modeSet: boolean;
   // set to the background: the old clients' hidden. Read as any other
   hidden: boolean;
+}
+
+// one course, with the course on My courses it may be placed in
+export interface CourseDetailsView extends CourseView {
+  suggestedInto: SuggestedHost | null;
 }
 
 export interface ItemView {
@@ -96,7 +107,18 @@ export const courseView = ({
   modeSet,
   hidden,
   sourceCourses: tops.map(
-    ({ itemId, space, key, title, url, year, connectorId, via }) => ({
+    ({
+      itemId,
+      space,
+      key,
+      title,
+      url,
+      year,
+      connectorId,
+      via,
+      placedBy,
+      overridden,
+    }) => ({
       id: itemId,
       space,
       key,
@@ -105,6 +127,8 @@ export const courseView = ({
       year,
       connector: connectorId,
       via,
+      placedBy,
+      overridden,
     }),
   ),
 });

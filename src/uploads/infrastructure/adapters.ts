@@ -1,15 +1,14 @@
 import type { Readable } from 'node:stream';
 import { Injectable } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
-import { ShowOwnTopItemCommand } from '../../access/contracts.js';
+import { PlaceCourseCommand } from '../../access/contracts.js';
 import {
   AcademicYear,
+  CourseSlug,
   OwnItemQuery,
   OwnSubtreeQuery,
   OwnUsageQuery,
   RunWriter,
-  Slug,
-  UnlinkOwnTopItemCommand,
 } from '../../catalog/contracts.js';
 import {
   EnsureOwnConnectionCommand,
@@ -100,7 +99,9 @@ export class CqrsUploadCourses extends UploadCourses {
     super();
   }
 
-  // the course and year as the route checked them
+  // a top folder is a course of the user's own: placed in the course, as
+  // any of theirs is (README, Course placement); the course and year as the
+  // route checked them
   async show(
     userId: string,
     itemId: string,
@@ -108,18 +109,18 @@ export class CqrsUploadCourses extends UploadCourses {
     year: number | null,
   ) {
     await this.commands.execute(
-      new ShowOwnTopItemCommand(
+      new PlaceCourseCommand(
         userId,
         itemId,
-        Slug.parse(course),
+        CourseSlug.parse(course),
         year === null ? null : AcademicYear.parse(year),
       ),
     );
   }
 
   async stop(userId: string, itemId: string) {
-    return (
-      await this.commands.execute(new UnlinkOwnTopItemCommand(userId, itemId))
-    ).changed;
+    await this.commands.execute(
+      new PlaceCourseCommand(userId, itemId, null, null),
+    );
   }
 }

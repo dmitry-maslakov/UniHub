@@ -802,11 +802,11 @@
         ],
         "responses": {
           "200": {
-            "description": "one course you read, in whatever mode",
+            "description": "one course you read, in whatever mode, with the course it may be placed in",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CourseResponse"
+                  "$ref": "#/components/schemas/CourseDetailsResponse"
                 }
               }
             }
@@ -1961,6 +1961,107 @@
         ]
       }
     },
+    "/api/me/placements/{topItemId}": {
+      "put": {
+        "operationId": "PlacementsController_place",
+        "parameters": [
+          {
+            "name": "topItemId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "into": {
+                    "type": "string",
+                    "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|t~[a-z2-7]{16})$",
+                    "description": "a course you read, by its slug"
+                  },
+                  "year": {
+                    "default": null,
+                    "description": "the academic year it is shown for there; none for all",
+                    "nullable": true,
+                    "type": "integer",
+                    "minimum": 1901,
+                    "maximum": 2999
+                  }
+                },
+                "required": [
+                  "into"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "shown in the course `into`, after its own source courses, to you alone: its slug no longer a course's. Placed already, it moves. Into a course of its own, it follows that one wherever you or an admin put it"
+          },
+          "404": {
+            "description": "NOT_READABLE: no source course, or no course `into`, that you read"
+          },
+          "422": {
+            "description": "ADMIN_LINKED: an admin's course holds it, where it stays; INTO_ITSELF: into itself, or a course placed in it"
+          },
+          "429": {
+            "description": "30 a minute"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "courses"
+        ]
+      },
+      "delete": {
+        "operationId": "PlacementsController_remove",
+        "parameters": [
+          {
+            "name": "topItemId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "a course of its own again, or where an admin put it; placed nowhere, nothing changes"
+          },
+          "404": {
+            "description": "NOT_READABLE: no source course of that id that you read"
+          },
+          "429": {
+            "description": "30 a minute"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "courses"
+        ]
+      }
+    },
     "/api/search": {
       "get": {
         "operationId": "SearchController_search",
@@ -3094,8 +3195,8 @@
                 "properties": {
                   "course": {
                     "type": "string",
-                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
-                    "description": "an admin's course you read, by its slug"
+                    "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|t~[a-z2-7]{16})$",
+                    "description": "a course you read, by its slug"
                   },
                   "year": {
                     "default": null,
@@ -3114,13 +3215,13 @@
         },
         "responses": {
           "204": {
-            "description": "shown in the course, to you alone; one shown in another course moves"
+            "description": "shown in the course, to you alone, as `PUT /api/me/placements/{id}` places it; one shown in another course moves"
           },
           "404": {
             "description": "no such item of yours (code NO_SUCH_UPLOAD), or no course you read (NOT_READABLE)"
           },
           "422": {
-            "description": "not a folder at the top (code NOT_A_TOP_FOLDER)"
+            "description": "not a folder at the top (code NOT_A_TOP_FOLDER), or into itself or a course placed in it (INTO_ITSELF)"
           },
           "429": {
             "description": "120 a minute"
@@ -3404,6 +3505,19 @@
               "admin"
             ],
             "description": "how you read it: own, through a connection of yours; group, through one of your groups'; granted, through a course an admin granted you; admin, as an admin. Own and granted ones are on My courses by default, the others in the background"
+          },
+          "placedBy": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "you"
+            ],
+            "nullable": true,
+            "description": "who put it in this course: admin, an admin linked it; you, you placed it here (`PUT /api/me/placements/{id}`), for you alone, after the course's own; null, it is a course of its own"
+          },
+          "overridden": {
+            "type": "boolean",
+            "description": "you placed it in another course, and an admin linked it to this one, which comes first"
           }
         },
         "required": [
@@ -3414,7 +3528,9 @@
           "url",
           "year",
           "connector",
-          "via"
+          "via",
+          "placedBy",
+          "overridden"
         ]
       },
       "CourseResponse": {
@@ -3482,6 +3598,107 @@
           "defaultMode",
           "modeSet",
           "hidden"
+        ]
+      },
+      "SuggestedIntoResponse": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "example": "os"
+          },
+          "name": {
+            "type": "string",
+            "example": "Operativni sistemi"
+          },
+          "shared": {
+            "type": "number",
+            "example": 3,
+            "description": "files of both by the same content, as you read them"
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "shared"
+        ]
+      },
+      "CourseDetailsResponse": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "example": "os",
+            "description": "an admin's course's slug, or t~ and 16 letters for a source's course of its own"
+          },
+          "name": {
+            "type": "string",
+            "example": "Operativni sistemi"
+          },
+          "sources": {
+            "example": [
+              "canvas"
+            ],
+            "description": "the connectors its source courses come from, each once",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sourceCourses": {
+            "description": "by year, those that span years last",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceCourseResponse"
+            }
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "main",
+              "search",
+              "background"
+            ],
+            "description": "where you find it: main, on My courses; search, searched by default, not listed; background, neither. The highest of its source courses', each as you set it, else by `via`; main for one with none. Read as any other"
+          },
+          "defaultMode": {
+            "type": "string",
+            "enum": [
+              "main",
+              "search",
+              "background"
+            ],
+            "description": "its mode with none of its source courses set"
+          },
+          "modeSet": {
+            "type": "boolean",
+            "description": "you set some source course of it"
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "set to the background (`modeSet` and `mode` background): `mode` replaces it"
+          },
+          "suggestedInto": {
+            "nullable": true,
+            "description": "for a course of its own not on My courses: the course on My courses sharing the most files with it by content (2 at least), to place it in; null for none",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SuggestedIntoResponse"
+              }
+            ]
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "sources",
+          "sourceCourses",
+          "mode",
+          "defaultMode",
+          "modeSet",
+          "hidden",
+          "suggestedInto"
         ]
       },
       "WaitingResponse": {

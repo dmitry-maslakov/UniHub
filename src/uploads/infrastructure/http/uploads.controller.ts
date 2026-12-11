@@ -119,14 +119,15 @@ export class UploadsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiNoContentResponse({
     description:
-      'shown in the course, to you alone; one shown in another course moves',
+      'shown in the course, to you alone, as `PUT /api/me/placements/{id}` places it; one shown in another course moves',
   })
   @ApiNotFoundResponse({
     description:
       'no such item of yours (code NO_SUCH_UPLOAD), or no course you read (NOT_READABLE)',
   })
   @ApiUnprocessableEntityResponse({
-    description: 'not a folder at the top (code NOT_A_TOP_FOLDER)',
+    description:
+      'not a folder at the top (code NOT_A_TOP_FOLDER), or into itself or a course placed in it (INTO_ITSELF)',
   })
   async show(
     @CurrentUserId() userId: string,

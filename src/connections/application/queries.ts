@@ -8,6 +8,7 @@ import type {
   CourseMode,
   CourseSetting,
 } from '../domain/course-settings.js';
+import type { CoursePlacement } from '../domain/course-placements.js';
 import type { OwnerType } from '../domain/owner.js';
 import type { ConnectionView, GroupConnectionView } from './views.js';
 
@@ -165,6 +166,40 @@ export class ResetCourseModeCommand extends Command<void> {
   constructor(
     public readonly userId: string,
     public readonly courses: readonly CourseKey[],
+  ) {
+    super();
+  }
+}
+
+// The courses a user shows in others for themselves (CoursePlacements),
+// by the (space, key) of the top item placed: which are the user's to
+// place, and where, isn't checked here, access says so, as it says which
+// of them hold. A placement changes no access (README, Course placement).
+
+// sorted by space, then key
+export class CoursePlacementsOfQuery extends Query<CoursePlacement[]> {
+  constructor(public readonly userId: string) {
+    super();
+  }
+}
+
+// one placed already moves
+export class SetCoursePlacementCommand extends Command<void> {
+  constructor(
+    public readonly userId: string,
+    public readonly placement: CoursePlacement,
+  ) {
+    super();
+  }
+}
+
+// changed false if it was placed nowhere
+export class RemoveCoursePlacementCommand extends Command<{
+  changed: boolean;
+}> {
+  constructor(
+    public readonly userId: string,
+    public readonly top: CourseKey,
   ) {
     super();
   }

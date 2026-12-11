@@ -230,8 +230,8 @@ describe('Uploads', () => {
     await expect(t.uploads.show('ana', labs, 'os', null)).rejects.toThrow(
       NotATopFolderError,
     );
-    expect(await t.uploads.stop('ana', os)).toBe(true);
-    expect(await t.uploads.stop('ana', os)).toBe(false);
+    await t.uploads.stop('ana', os);
+    expect(t.courses.shown.has(os)).toBe(false);
   });
 
   it("tells a user's usage, none before their first upload", async () => {

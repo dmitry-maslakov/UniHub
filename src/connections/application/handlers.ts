@@ -16,6 +16,7 @@ import { ConnectorTransport } from './ports.js';
 import { ConnectorKeys } from './keys.js';
 import { Connections } from './connections.js';
 import { Connectors } from './connectors.js';
+import { CoursePlacements } from './course-placements.js';
 import { CourseSettings } from './course-settings.js';
 import { OwnConnections } from './own-connections.js';
 import { groupConnectionsView } from './views.js';
@@ -29,13 +30,16 @@ import {
   ConnectorsQuery,
   EnsureOwnConnectionCommand,
   OwnConnectionQuery,
+  CoursePlacementsOfQuery,
   CourseSettingsOfQuery,
   GroupConnectionsQuery,
   PushRunCommand,
   RejectConnectionCommand,
+  RemoveCoursePlacementCommand,
   ResetCourseModeCommand,
   RunConnectionQuery,
   SetCourseModeCommand,
+  SetCoursePlacementCommand,
   type AccessibleConnection,
   type ConnectionSummary,
   type RunConnection,
@@ -220,19 +224,48 @@ export class ResetCourseModeHandler implements ICommandHandler<ResetCourseModeCo
   }
 }
 
-// A deleted user's connections go with them, their personal connectors and
-// course settings too. The bus logs a failure; nothing reads a deleted
-// user's connections meanwhile, no session being theirs.
+@QueryHandler(CoursePlacementsOfQuery)
+export class CoursePlacementsOfHandler implements IQueryHandler<CoursePlacementsOfQuery> {
+  constructor(private readonly placements: CoursePlacements) {}
+
+  execute({ userId }: CoursePlacementsOfQuery) {
+    return this.placements.of(userId);
+  }
+}
+
+@CommandHandler(SetCoursePlacementCommand)
+export class SetCoursePlacementHandler implements ICommandHandler<SetCoursePlacementCommand> {
+  constructor(private readonly placements: CoursePlacements) {}
+
+  execute({ userId, placement }: SetCoursePlacementCommand) {
+    return this.placements.set(userId, placement);
+  }
+}
+
+@CommandHandler(RemoveCoursePlacementCommand)
+export class RemoveCoursePlacementHandler implements ICommandHandler<RemoveCoursePlacementCommand> {
+  constructor(private readonly placements: CoursePlacements) {}
+
+  async execute({ userId, top }: RemoveCoursePlacementCommand) {
+    return { changed: await this.placements.remove(userId, top) };
+  }
+}
+
+// A deleted user's connections go with them, their personal connectors,
+// course settings and placements too. The bus logs a failure; nothing
+// reads a deleted user's connections meanwhile, no session being theirs.
 @EventsHandler(UserDeletedEvent)
 export class UserDeletedHandler implements IEventHandler<UserDeletedEvent> {
   constructor(
     private readonly connections: Connections,
     private readonly settings: CourseSettings,
+    private readonly placements: CoursePlacements,
   ) {}
 
   async handle({ userId }: UserDeletedEvent) {
     await this.connections.removeAllOf(userId);
     await this.settings.removeAllOf(userId);
+    await this.placements.removeAllOf(userId);
   }
 }
 

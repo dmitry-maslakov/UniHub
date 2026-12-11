@@ -16,13 +16,3 @@ export class CourseSlugTakenError extends ConflictError {
     super(`course ${slug} already exists`);
   }
 }
-
-// not a top item of the user's own: someone else's, a shared space's, or
-// none at all, told apart to no one
-export class NotOwnTopItemError extends NotFoundError {
-  readonly reason = 'NOT_OWN_TOP_ITEM';
-
-  constructor(readonly itemId: string) {
-    super(`no top item of yours is ${itemId}`);
-  }
-}

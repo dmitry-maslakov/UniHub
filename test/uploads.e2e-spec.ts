@@ -287,7 +287,7 @@ describe('uploads', { timeout: 60_000 }, () => {
     await file(ana, id).expect(200);
   });
 
-  it('shows a top folder in a course the user reads, to them alone', async () => {
+  it('shows a top folder in a course the user reads, to them alone, as a placement of it', async () => {
     const commands = app.get(CommandBus);
     const db = app.get(PrismaService);
     const anaId = await userId('ana@uploads.test');
@@ -332,12 +332,24 @@ describe('uploads', { timeout: 60_000 }, () => {
         title: 'Beleske',
         connector: 'uploads',
         via: 'own',
+        placedBy: 'you',
       }),
     );
     await http()
       .delete(`/api/me/uploads/items/${notes}/course`)
       .set('cookie', ana)
       .expect(204);
+    // a course of its own again
+    const mine = await http()
+      .get('/api/courses')
+      .set('cookie', ana)
+      .expect(200);
+    expect(mine.body).toContainEqual(
+      expect.objectContaining({
+        name: 'Beleske',
+        sourceCourses: [expect.objectContaining({ placedBy: null })],
+      }),
+    );
   });
 
   it("keeps the uploads' connection the hub's: not connected, configured or read now by hand", async () => {

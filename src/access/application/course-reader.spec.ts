@@ -11,12 +11,14 @@ import {
   ListCourseFilesQuery,
   ListCourseItemsQuery,
   ListCoursesQuery,
+  SharedContentQuery,
   type CourseFileDto,
   type CourseItemDto,
   type Reader,
 } from '../../catalog/contracts.js';
 import {
   AccessibleConnectionsQuery,
+  CoursePlacementsOfQuery,
   CourseSettingsOfQuery,
 } from '../../connections/contracts.js';
 import {
@@ -174,6 +176,7 @@ function reader(renderer: PageRenderer = new FakeRenderer()) {
           readsOf[userOf(reader) ?? '']?.includes(slug),
         ),
     ],
+    [CoursePlacementsOfQuery, () => []],
     [
       CourseSettingsOfQuery,
       () => [{ space: 'pmwiki', key: 'nope', mode: 'background' }],
@@ -257,6 +260,8 @@ describe('CourseReader', () => {
             year: 2026,
             connector: 'canvas',
             via: 'own',
+            placedBy: 'admin',
+            overridden: false,
           },
           {
             id: 'os-wiki',
@@ -267,6 +272,8 @@ describe('CourseReader', () => {
             year: null,
             connector: 'pmwiki',
             via: 'group',
+            placedBy: 'admin',
+            overridden: false,
           },
         ],
         mode: 'main',
@@ -294,6 +301,42 @@ describe('CourseReader', () => {
     expect(queries.sent).toContainEqual(
       new ListCourseItemsQuery(await anaReads(), ['os-2026', 'os-wiki'], 0, 5),
     );
+  });
+
+  it('suggests the course on My courses a course of her own off it shares the most files with, as she reads both', async () => {
+    const { reader: r, queries } = reader();
+    queries.execute = async (q: object) => {
+      queries.sent.push(q);
+      if (q instanceof ListCoursesQuery) return [os, net];
+      if (q instanceof CourseSettingsOfQuery)
+        return [{ space: 'canvas', key: net.tops[0].key, mode: 'search' }];
+      if (q instanceof CoursePlacementsOfQuery) return [];
+      if (q instanceof SharedContentQuery)
+        return [
+          { candidateRootId: 'os-2026', hash: 'h1' },
+          { candidateRootId: 'os-wiki', hash: 'h1' },
+          { candidateRootId: 'os-wiki', hash: 'h2' },
+        ];
+      return null;
+    };
+    expect(await r.course('ana', CourseSlug.parse('net'))).toMatchObject({
+      mode: 'search',
+      suggestedInto: { slug: 'os', name: 'OS', shared: 2 },
+    });
+    expect(queries.sent).toContainEqual(
+      new SharedContentQuery(
+        await anaReads(),
+        ['net-top'],
+        ['os-2026', 'os-wiki'],
+      ),
+    );
+    // an admin's course, or one on My courses, has none to suggest
+    expect(await r.course('ana', CourseSlug.parse('os'))).toMatchObject({
+      suggestedInto: null,
+    });
+    expect(
+      queries.sent.filter((q) => q instanceof SharedContentQuery),
+    ).toHaveLength(1);
   });
 
   it('tells why she reads no course: no connection she reads through', async () => {

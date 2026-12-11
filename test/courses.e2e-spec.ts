@@ -8,7 +8,6 @@ import {
   GetCourseFileQuery,
   GetCourseItemQuery,
   CourseRootsQuery,
-  LinkOwnTopItemCommand,
   LinkTopItemCommand,
   ListCourseContentsQuery,
   ListCourseFilesQuery,
@@ -16,11 +15,9 @@ import {
   ListCoursesQuery,
   ListHubCoursesQuery,
   ListLinkableTopItemsQuery,
-  NotOwnTopItemError,
   RunWriter,
   Slug,
   topSlug,
-  UnlinkOwnTopItemCommand,
   UnlinkTopItemCommand,
   type Reader,
 } from '../src/catalog/contracts.js';
@@ -320,7 +317,7 @@ describe('reading courses', { timeout: 20_000 }, () => {
     ).toMatchObject([{ name: 'notes.pdf' }]);
   });
 
-  it('shows a user their own top item in the course they link it to, and no one else', async () => {
+  it("shows a user's own top item an app from before linked to a course to them alone", async () => {
     const db = app.get(PrismaService);
     await db.connector.create({
       data: {
@@ -358,32 +355,22 @@ describe('reading courses', { timeout: 20_000 }, () => {
     const { id: notes } = await db.item.findUniqueOrThrow({
       where: { space_key: { space, key: 'notes' } },
     });
-    const os = Slug.parse('courses-e2e-os');
-
-    await expect(
-      commands.execute(
-        new LinkOwnTopItemCommand('courses-e2e-bo', notes, os, null),
-      ),
-    ).rejects.toBeInstanceOf(NotOwnTopItemError);
-    const osItem = await src().itemId('os');
-    await expect(
-      commands.execute(
-        new LinkOwnTopItemCommand('courses-e2e-ana', osItem, os, null),
-      ),
-    ).rejects.toBeInstanceOf(NotOwnTopItemError);
-    await commands.execute(
-      new LinkOwnTopItemCommand('courses-e2e-ana', notes, os, null),
-    );
+    // linked as an app from before showed a folder in a course (a
+    // placement now, README, Course placement): the admins' list and grants
+    // keep leaving it out till no such link is left
+    const { id: osCourse } = await db.course.findUniqueOrThrow({
+      where: { slug: 'courses-e2e-os' },
+    });
+    await db.courseLink.create({
+      data: { space, key: 'notes', courseId: osCourse },
+    });
 
     const course = (await courses(reader([own, ana, ftn]))).find(
       ({ slug }) => slug === 'courses-e2e-os',
     );
     expect(course?.tops.map(({ key }) => key)).toEqual(['os', 'notes']);
     // a grant of the course, an admin and the admins' list don't show it
-    const { id: courseId } = (await db.course.findUniqueOrThrow({
-      where: { slug: 'courses-e2e-os' },
-    }))!;
-    const roots = await queries.execute(new CourseRootsQuery([courseId]));
+    const roots = await queries.execute(new CourseRootsQuery([osCourse]));
     expect(roots).toContain(notes);
     const ownKeys = async (r: Reader) =>
       (await courses(r))
@@ -398,11 +385,5 @@ describe('reading courses', { timeout: 20_000 }, () => {
         .find(({ slug }) => slug === 'courses-e2e-os')
         ?.links.map((l) => l.space),
     ).not.toContain(space);
-
-    expect(
-      await commands.execute(
-        new UnlinkOwnTopItemCommand('courses-e2e-ana', notes),
-      ),
-    ).toEqual({ changed: true });
   });
 });

@@ -12,13 +12,16 @@ export {
   ConnectorsQuery,
   EnsureOwnConnectionCommand,
   OwnConnectionQuery,
+  CoursePlacementsOfQuery,
   CourseSettingsOfQuery,
   GroupConnectionsQuery,
   PushRunCommand,
   RejectConnectionCommand,
+  RemoveCoursePlacementCommand,
   ResetCourseModeCommand,
   RunConnectionQuery,
   SetCourseModeCommand,
+  SetCoursePlacementCommand,
   type AccessibleConnection,
   type ConnectionSummary,
   type OwnConnection,
@@ -38,6 +41,10 @@ export {
   type CourseMode,
   type CourseSetting,
 } from './domain/course-settings.js';
+export type {
+  CoursePlacement,
+  PlacementTarget,
+} from './domain/course-placements.js';
 export {
   ConnectionRemovedEvent,
   ConnectorAnnouncedEvent,

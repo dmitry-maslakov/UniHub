@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AcademicYear, Slug } from '../../../catalog/contracts.js';
+import { AcademicYear, CourseSlug } from '../../../catalog/contracts.js';
 
 // What the uploads routes take, checked where the request comes in
 // (ValidationModule): a bad one is a 400, never a run. A name's own rules
@@ -33,7 +33,7 @@ export const itemChange = z
 
 // the course a top folder is shown in
 export const inCourse = z.object({
-  course: Slug.describe("an admin's course you read, by its slug"),
+  course: CourseSlug.describe('a course you read, by its slug'),
   // none for all its years
   year: AcademicYear.nullable().default(null),
 });

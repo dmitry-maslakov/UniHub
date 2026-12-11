@@ -32,6 +32,7 @@ import {
 import { Limited } from '../../../platform/throttle/throttle.module.js';
 import { courseModeBody, type CourseModeBody } from './requests.js';
 import {
+  CourseDetailsResponse,
   CourseProcessingResponse,
   CourseResponse,
   FileResponse,
@@ -62,14 +63,15 @@ export class CoursesController {
   @Get(':slug')
   @Limited('api')
   @ApiOkResponse({
-    type: CourseResponse,
-    description: 'one course you read, in whatever mode',
+    type: CourseDetailsResponse,
+    description:
+      'one course you read, in whatever mode, with the course it may be placed in',
   })
   @ApiNotFoundResponse()
   course(
     @CurrentUserId() userId: string,
     @Param('slug', { schema: CourseSlug }) slug: CourseSlug,
-  ): Promise<CourseResponse> {
+  ): Promise<CourseDetailsResponse> {
     return this.reader.course(userId, slug);
   }
 

@@ -7,10 +7,13 @@ import {
   GetCourseFileQuery,
   ListCourseContentsQuery,
   ListCourseFilesQuery,
+  SharedContentQuery,
   type CourseContentDto,
+  type SharedContentDto,
   type CourseFileDto,
   type Reader,
 } from '../../application/queries.js';
+import { linkVisibleSql } from './access.js';
 import { pathsSql, readSql, type Under } from './links.sql.js';
 
 // The items under top items a reader reads that have content: a link of
@@ -102,5 +105,31 @@ export class ListCourseContentsHandler implements IQueryHandler<ListCourseConten
       SELECT m."rootId", ct.hash, m.title AS name, m.mime
       FROM m JOIN ct ON ct."itemId" = m."itemId"
       WHERE ct.hash IS NOT NULL`;
+  }
+}
+
+// each content once per candidate: the hashes under `rootIds` first, then
+// the candidates' links naming one of them
+@QueryHandler(SharedContentQuery)
+export class SharedContentHandler implements IQueryHandler<SharedContentQuery> {
+  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
+
+  async execute({ reader, rootIds, candidateRootIds }: SharedContentQuery) {
+    if (!rootIds.length || !candidateRootIds.length) return [];
+    return this.txHost.tx.$queryRaw<SharedContentDto[]>`
+      WITH mine AS (
+        SELECT DISTINCT cr.hash FROM "Link" l
+        JOIN "ContentRef" cr ON cr.id = l."contentRefId"
+        WHERE cr.hash IS NOT NULL
+          AND l."rootId" = ANY(${[...rootIds]}::text[])
+          AND ${linkVisibleSql(reader.scope, 'l')}
+      )
+      SELECT DISTINCT l."rootId" AS "candidateRootId", cr.hash
+      FROM "Link" l
+      JOIN "ContentRef" cr ON cr.id = l."contentRefId"
+      JOIN mine ON mine.hash = cr.hash
+      WHERE l."rootId" = ANY(${[...candidateRootIds]}::text[])
+        AND ${linkVisibleSql(reader.scope, 'l')}
+      ORDER BY 1, 2`;
   }
 }

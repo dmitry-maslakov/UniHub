@@ -163,10 +163,10 @@ export class Uploads {
     await this.courses.show(userId, itemId, course, year);
   }
 
-  // out of the course it was shown in; false if it was in none
+  // out of the course it was shown in, if any
   async stop(userId: string, itemId: string) {
     await this.topFolder(userId, itemId);
-    return this.courses.stop(userId, itemId);
+    await this.courses.stop(userId, itemId);
   }
 
   private async topFolder(userId: string, itemId: string) {
