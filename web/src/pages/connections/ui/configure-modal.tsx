@@ -98,7 +98,7 @@ export function ConfigureModal({
   kind: Schemas['KindResponse'];
   submit: Submit;
   // what to show when the session is too old to connect with: the way to
-  // sign in again, which this feature leaves to its caller
+  // sign in again, which this modal leaves to its caller
   freshSession: ReactNode;
   opened: boolean;
   onClose: () => void;
