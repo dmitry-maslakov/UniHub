@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { QueryBus } from '@nestjs/cqrs';
 import type { ContentHash } from '@app/kernel';
-import { ListFindingsQuery, type CourseSlug } from '../../catalog/contracts.js';
+import { ListFindingsQuery } from '../../catalog/contracts.js';
+import { CourseSettingsOfQuery } from '../../connections/contracts.js';
 import {
   ListContainersQuery,
   SearchTextsQuery,
@@ -14,7 +15,7 @@ import {
   type SearchResultView,
   type SearchView,
 } from './search-views.js';
-import type { SearchRequest } from './search-request.js';
+import type { SearchRequest, SearchScope } from './search-request.js';
 import { searchableOf, VisibleHashes } from './visible-hashes.js';
 
 // Search over what a user may read, for REST and MCP. The index knows
@@ -25,9 +26,10 @@ import { searchableOf, VisibleHashes } from './visible-hashes.js';
 // links holding it. A link the user no longer reads, or a hash no link of
 // theirs names, counts from the next search on (or once the kept hashes run
 // out, for new bytes in a scope that stays the same). Every link the user
-// reads is looked through, hidden or not; `shown` cuts a search of all
-// courses to what they search by default (their own connections and those
-// they subscribed to) and leaves out what they hide (the web app's).
+// reads is looked through, whatever the mode of its course; `scope`
+// `default` cuts a search of all courses to those on My courses or in
+// search (README, Course modes), the web app's, before anything is ranked.
+// A search of one course looks through it whatever its mode.
 @Injectable()
 export class CourseSearch {
   constructor(
@@ -44,20 +46,21 @@ export class CourseSearch {
       course,
       type,
       limit,
-      shown = false,
+      scope: covered = 'all',
     }: SearchRequest & {
-      shown?: boolean;
+      scope?: SearchScope;
     },
   ): Promise<SearchView> {
     const scope = await this.scopes.of(userId);
-    const { links, hashes, rootIds, hiddenBy } = course
-      ? await this.inCourse(scope, course)
-      : {
-          links: shown ? scope.searchedByDefault() : scope.links(),
-          hashes: await this.visible.searchable(scope, { byDefault: shown }),
-          rootIds: undefined,
-          hiddenBy: shown ? userId : undefined,
-        };
+    const links = scope.links();
+    const rootIds = course
+      ? (await this.readable.courseIn(scope, course)).rootIds
+      : covered === 'default'
+        ? await this.byDefault(scope)
+        : undefined;
+    const hashes = course
+      ? new Set(await searchableOf(this.queries, links, rootIds))
+      : await this.visible.searchable(scope, { rootIds });
     if (hashes && !hashes.size) return { results: [] };
     const hits = await this.queries.execute(
       new SearchTextsQuery(
@@ -79,7 +82,7 @@ export class CourseSearch {
       new ListFindingsQuery(
         links,
         [...new Set([...found, ...containers.map((c) => c.container)])],
-        { rootIds, hiddenBy },
+        { rootIds },
       ),
     );
     // a title matched is looked for as either (the index can't tell a
@@ -93,13 +96,17 @@ export class CourseSearch {
     };
   }
 
-  // The course as the user names it, as they see it among theirs
-  // (Readable): what they may find under its top items. NotReadableError
-  // for one they read nothing of
-  private async inCourse(scope: AccessScope, slug: CourseSlug) {
-    const { rootIds } = await this.readable.courseIn(scope, slug);
-    const links = scope.links();
-    const hashes = new Set(await searchableOf(this.queries, links, rootIds));
-    return { links, hashes, rootIds, hiddenBy: undefined };
+  // the top items of the courses the user keeps on My courses or in search
+  // (kept a while: VisibleHashes.rootsByDefault)
+  private async byDefault(scope: AccessScope) {
+    const settings = await this.queries.execute(
+      new CourseSettingsOfQuery(scope.userId),
+    );
+    return this.visible.rootsByDefault(scope, settings, async () => {
+      const { courses } = await this.readable.coursesIn(scope);
+      return courses
+        .filter(({ mode }) => mode !== 'background')
+        .flatMap(({ tops }) => tops.map(({ itemId }) => itemId));
+    });
   }
 }

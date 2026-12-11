@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { FakeBus } from '../../../test/fake-bus.js';
 import { sha256 } from '../../../test/sha256.js';
-import { HiddenCoursesOfQuery } from '../../connections/contracts.js';
+import { CourseSettingsOfQuery } from '../../connections/contracts.js';
 import {
   CourseSlug,
   ListCourseContentsQuery,
@@ -55,7 +55,7 @@ function processing(
       ({ reader }: ListCoursesQuery) =>
         userOf(reader) === 'ana' ? reads.map(course) : [],
     ],
-    [HiddenCoursesOfQuery, () => []],
+    [CourseSettingsOfQuery, () => []],
     [
       ListCourseContentsQuery,
       ({ rootIds }: ListCourseContentsQuery) =>

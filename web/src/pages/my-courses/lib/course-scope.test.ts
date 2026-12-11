@@ -23,12 +23,15 @@ const course = (
     connector: 'canvas',
     via,
   })),
+  mode: hidden ? 'background' : 'main',
+  defaultMode: 'main',
+  modeSet: hidden,
   hidden,
 });
 
 const own = course('os', 'Operativni sistemi', ['own']);
-const sub = course('net', 'Mreze', ['subscribed', 'group']);
-const grant = course('given', 'Given', ['other']);
+const sub = course('net', 'Mreze', ['admin', 'group']);
+const grant = course('given', 'Given', ['granted']);
 const group = course('algo', 'Algoritmi', ['group']);
 const empty = course('new', 'Nothing yet', []);
 const hidden = course('old', 'Old', ['own'], true);

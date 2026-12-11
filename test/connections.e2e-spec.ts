@@ -231,12 +231,6 @@ describe('connections', { timeout: 20_000 }, () => {
     await db().connectionSet.create({
       data: { connectionId: id, setId: set.id, confirmedAt: new Date() },
     });
-    await db().subscription.create({
-      data: {
-        userId: await userId('connections-bob@uni.test'),
-        connectionId: id,
-      },
-    });
     // its first run, queued when it was made
     expect(await db().run.count({ where: { connectionId: id } })).toBe(1);
 
@@ -250,7 +244,6 @@ describe('connections', { timeout: 20_000 }, () => {
     expect(await db().connectionSecret.count(where)).toBe(0);
     expect(await db().link.count(where)).toBe(0);
     expect(await db().connectionSet.count(where)).toBe(0);
-    expect(await db().subscription.count(where)).toBe(0);
     expect(await db().run.count(where)).toBe(0);
     // what it read stays for the others who read it; nothing else goes
     expect(

@@ -17,7 +17,7 @@ import {
 } from '../../catalog/contracts.js';
 import {
   AccessibleConnectionsQuery,
-  HiddenCoursesOfQuery,
+  CourseSettingsOfQuery,
 } from '../../connections/contracts.js';
 import {
   FindMemberQuery,
@@ -47,7 +47,7 @@ const os = courseOf(
   'os',
   [
     topItem('os-2026', { year: 2026, url: 'https://canvas.example/os' }),
-    topItem('os-wiki', { tier: 2, connectorId: 'pmwiki', space: 'pmwiki' }),
+    topItem('os-wiki', { tier: 1, connectorId: 'pmwiki', space: 'pmwiki' }),
   ],
   'os-id',
 );
@@ -160,7 +160,6 @@ function reader(renderer: PageRenderer = new FakeRenderer()) {
             epoch: 0,
           },
         ],
-        subscribed: [],
         sets: [],
         grantRoots: [],
         at: NOW,
@@ -175,7 +174,10 @@ function reader(renderer: PageRenderer = new FakeRenderer()) {
           readsOf[userOf(reader) ?? '']?.includes(slug),
         ),
     ],
-    [HiddenCoursesOfQuery, () => [{ space: 'pmwiki', key: 'nope' }]],
+    [
+      CourseSettingsOfQuery,
+      () => [{ space: 'pmwiki', key: 'nope', mode: 'background' }],
+    ],
     [ListCourseItemsQuery, () => []],
     [ListCourseFilesQuery, () => [files[0]]],
     [
@@ -267,19 +269,27 @@ describe('CourseReader', () => {
             via: 'group',
           },
         ],
+        mode: 'main',
+        defaultMode: 'main',
+        modeSet: false,
         hidden: false,
       },
     ]);
     expect(queries.sent).toContainEqual(new ListCoursesQuery(await anaReads()));
   });
 
-  it('marks a course hidden when the user hid all its top items, and reads it as any other', async () => {
+  it('gives a course the mode the user set its top items to, and reads it as any other', async () => {
     const { reader: r, queries } = reader();
     queries.execute = async (q: object) =>
-      q instanceof HiddenCoursesOfQuery
-        ? os.tops.map(({ space, key }) => ({ space, key }))
+      q instanceof CourseSettingsOfQuery
+        ? os.tops.map(({ space, key }) => ({ space, key, mode: 'background' }))
         : FakeBus.prototype.execute.call(queries, q);
-    expect((await r.course('ana', CourseSlug.parse('os'))).hidden).toBe(true);
+    expect(await r.course('ana', CourseSlug.parse('os'))).toMatchObject({
+      mode: 'background',
+      defaultMode: 'main',
+      modeSet: true,
+      hidden: true,
+    });
     await r.items('ana', CourseSlug.parse('os'), { offset: 0, limit: 5 });
     expect(queries.sent).toContainEqual(
       new ListCourseItemsQuery(await anaReads(), ['os-2026', 'os-wiki'], 0, 5),

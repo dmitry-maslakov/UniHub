@@ -116,9 +116,12 @@ describe('course admin routes', { timeout: 20_000 }, () => {
           url: null,
           year: 2026,
           connector: SPACE,
-          via: 'other',
+          via: 'admin',
         },
       ],
+      mode: 'background',
+      defaultMode: 'background',
+      modeSet: false,
       hidden: false,
     });
 

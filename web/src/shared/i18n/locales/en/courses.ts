@@ -90,9 +90,9 @@ export default {
     withYear: '{{name}} ({{year}})',
     via: {
       own: 'through your connection',
-      subscribed: 'through a group you subscribed to',
       group: 'through one of your groups',
-      other: 'given to you by an admin',
+      granted: 'given to you by an admin',
+      admin: 'as an admin',
     },
   },
   posts: {

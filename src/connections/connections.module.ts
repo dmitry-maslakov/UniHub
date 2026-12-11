@@ -15,15 +15,16 @@ import {
   ConnectorsHandler,
   EnsureOwnConnectionHandler,
   OwnConnectionHandler,
+  CourseSettingsOfHandler,
+  GroupConnectionsHandler,
   PushRunHandler,
-  HiddenCoursesOfHandler,
-  HideCoursesHandler,
   RejectConnectionHandler,
-  UnhideCoursesHandler,
+  ResetCourseModeHandler,
   RunConnectionHandler,
+  SetCourseModeHandler,
   UserDeletedHandler,
 } from './application/handlers.js';
-import { HiddenCourses } from './application/hidden-courses.js';
+import { CourseSettings } from './application/course-settings.js';
 import { ConnectorKeys } from './application/keys.js';
 import {
   AdminsPort,
@@ -34,14 +35,12 @@ import {
 } from './application/ports.js';
 import { OwnConnections } from './application/own-connections.js';
 import { Seed } from './application/seed.js';
-import { Subscriptions } from './application/subscriptions.js';
 import { connectionsConfig } from './connections.config.js';
 import { ConnectionRepository } from './domain/connection.js';
 import { ConnectorRepository } from './domain/connector.js';
-import { HiddenCourseRepository } from './domain/hidden-courses.js';
+import { CourseSettingRepository } from './domain/course-settings.js';
 import { ConnectorKeyRepository } from './domain/keys.js';
 import { SecretsVault } from './domain/secrets-vault.js';
-import { SubscriptionRepository } from './domain/subscriptions.js';
 import { AesGcmVault } from './infrastructure/aes-gcm.vault.js';
 import {
   AdminConnectionsController,
@@ -51,7 +50,6 @@ import {
   ConnectionsController,
   ConnectorsController,
 } from './infrastructure/http/connections.controller.js';
-import { SubscriptionsController } from './infrastructure/http/subscriptions.controller.js';
 import {
   IdentityAdmins,
   IdentityGroupDirectory,
@@ -62,17 +60,16 @@ import { NestBuiltinConnectors } from './infrastructure/in-process/nest-builtin-
 import { TransportRouter } from './infrastructure/transport-router.js';
 import { PrismaConnectionRepository } from './infrastructure/prisma-connection.repository.js';
 import { PrismaConnectorKeyRepository } from './infrastructure/prisma-connector-key.repository.js';
-import { PrismaHiddenCourseRepository } from './infrastructure/prisma-hidden-course.repository.js';
+import { PrismaCourseSettingRepository } from './infrastructure/prisma-course-setting.repository.js';
 import { PrismaConnectorRepository } from './infrastructure/prisma-connector.repository.js';
-import { PrismaSubscriptionRepository } from './infrastructure/prisma-subscription.repository.js';
 
 // Connectors and their connections (connectors-v3.md, §2, §5, §8): the
 // registry of connectors, the built-in ones found in process and the
 // external ones the operator registers, with their keys; connections made
 // step by step with their connector (Configure), owned by a user or, made
 // by an admin, by a group, their secrets sealed apart (SecretsVault); and
-// users' subscriptions to their groups' connections; and the courses each
-// user hides from their own list. The hub knows no
+// the mode each user keeps each of their courses in (README, Course
+// modes). The hub knows no
 // source here: a connector's manifest says what it connects.
 // Tells runs when a run is asked for, and the rest when a connection goes
 // (events). Answers access which connections a user reads through, runs a
@@ -88,7 +85,6 @@ import { PrismaSubscriptionRepository } from './infrastructure/prisma-subscripti
   controllers: [
     ConnectorsController,
     ConnectionsController,
-    SubscriptionsController,
     AdminConnectionsController,
     AdminConnectorsController,
   ],
@@ -96,10 +92,9 @@ import { PrismaSubscriptionRepository } from './infrastructure/prisma-subscripti
     { provide: ConnectionRepository, useClass: PrismaConnectionRepository },
     { provide: ConnectorRepository, useClass: PrismaConnectorRepository },
     { provide: ConnectorKeyRepository, useClass: PrismaConnectorKeyRepository },
-    { provide: SubscriptionRepository, useClass: PrismaSubscriptionRepository },
     {
-      provide: HiddenCourseRepository,
-      useClass: PrismaHiddenCourseRepository,
+      provide: CourseSettingRepository,
+      useClass: PrismaCourseSettingRepository,
     },
     { provide: SecretsVault, useClass: AesGcmVault },
     NestBuiltinConnectors,
@@ -112,9 +107,8 @@ import { PrismaSubscriptionRepository } from './infrastructure/prisma-subscripti
     Connectors,
     Connections,
     Configure,
-    Subscriptions,
     ConnectorKeys,
-    HiddenCourses,
+    CourseSettings,
     Seed,
     OwnConnections,
     AccessibleConnectionsHandler,
@@ -127,9 +121,10 @@ import { PrismaSubscriptionRepository } from './infrastructure/prisma-subscripti
     PushRunHandler,
     AnnounceManifestHandler,
     RejectConnectionHandler,
-    HiddenCoursesOfHandler,
-    HideCoursesHandler,
-    UnhideCoursesHandler,
+    GroupConnectionsHandler,
+    CourseSettingsOfHandler,
+    SetCourseModeHandler,
+    ResetCourseModeHandler,
     UserDeletedHandler,
     OwnConnectionHandler,
     EnsureOwnConnectionHandler,

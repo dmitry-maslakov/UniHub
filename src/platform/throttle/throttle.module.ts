@@ -30,9 +30,9 @@ const LIMITS = {
   // setting a portal token, per user (accounts): each one asks the portal
   // whose it is, so the hub mustn't become a way to try tokens out
   link: 10,
-  // picking a public portal's course or unpicking it, per user (accounts):
-  // each one writes
-  picks: 30,
+  // setting a course's mode or taking it back, per user (access): each one
+  // reads the user's courses and writes
+  courses: 30,
   // asking for a course by its address, or dropping one, per user
   // (accounts): each one starts a run of the user's account, a clone of
   // every repository it asked for that changed

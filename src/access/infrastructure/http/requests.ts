@@ -1,4 +1,6 @@
+import { z } from 'zod';
 import { StoredText } from '@app/kernel';
+import { COURSE_MODES } from '../../../connections/contracts.js';
 import { pageSchema } from '../../application/page.js';
 
 // What the REST routes take besides a page of a list or of a text (page.ts),
@@ -18,3 +20,13 @@ export const linkableSchema = pageSchema.extend({
       "words in a top item's title, in any case, with or without diacritics",
     ),
 });
+
+// where a course is found (README, Course modes)
+export const courseModeBody = z.object({
+  mode: z
+    .enum(COURSE_MODES)
+    .describe(
+      'main: on My courses; search: searched by default, not listed; background: neither, read and searched when asked for',
+    ),
+});
+export type CourseModeBody = z.output<typeof courseModeBody>;

@@ -22,8 +22,6 @@ async function world() {
 describe('groupConnectionsView', () => {
   it("lists a member's group connections without their settings or owner", async () => {
     const { t, wiki } = await world();
-    await t.subscribing.subscribe('ana', wiki.id);
-
     const listed = groupConnectionsView(await t.owned.accessible('ana'));
     expect(listed).toEqual([
       {
@@ -32,7 +30,6 @@ describe('groupConnectionsView', () => {
         kind: 'wiki',
         label: 'FTN wiki',
         status: 'active',
-        subscribed: true,
       },
     ]);
     for (const c of listed) {

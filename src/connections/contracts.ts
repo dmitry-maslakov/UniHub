@@ -12,12 +12,13 @@ export {
   ConnectorsQuery,
   EnsureOwnConnectionCommand,
   OwnConnectionQuery,
+  CourseSettingsOfQuery,
+  GroupConnectionsQuery,
   PushRunCommand,
-  HiddenCoursesOfQuery,
-  HideCoursesCommand,
   RejectConnectionCommand,
+  ResetCourseModeCommand,
   RunConnectionQuery,
-  UnhideCoursesCommand,
+  SetCourseModeCommand,
   type AccessibleConnection,
   type ConnectionSummary,
   type OwnConnection,
@@ -25,9 +26,18 @@ export {
   type RunConnector,
 } from './application/queries.js';
 export { ConnectorTransport } from './application/ports.js';
+export type { ConnectionStatus } from './domain/connection.js';
 export type { ConnectorEntry } from './domain/connector.js';
-export type { ConnectionView } from './application/views.js';
-export type { CourseKey } from './domain/hidden-courses.js';
+export type {
+  ConnectionView,
+  GroupConnectionView,
+} from './application/views.js';
+export {
+  COURSE_MODES,
+  type CourseKey,
+  type CourseMode,
+  type CourseSetting,
+} from './domain/course-settings.js';
 export {
   ConnectionRemovedEvent,
   ConnectorAnnouncedEvent,

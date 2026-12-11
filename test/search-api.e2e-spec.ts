@@ -367,6 +367,33 @@ describe('search API', { timeout: 60_000 }, () => {
     ).toContain('course not found');
   });
 
+  // which courses `default` covers is course-search.spec's: here, that the
+  // route takes `scope` (and `shown`) and cuts by the user's own modes
+  it('searches by default the courses on My courses or in search, everything with `scope=all`', async () => {
+    const student = await reader('modes');
+    const results = async (query: Record<string, string>) =>
+      ids(
+        (await search(student, { q: 'mrežama', ...query }).expect(200)).body
+          .results,
+      );
+
+    // everyone's course: the background, by default
+    expect(await results({ scope: 'default' })).toEqual([]);
+    expect(await results({ shown: 'true' })).toEqual([]);
+    expect((await results({ scope: 'all' }))[0]).toBe(items.networks);
+    expect((await results({}))[0]).toBe(items.networks);
+
+    await http()
+      .put(`/api/courses/${OURS}/mode`)
+      .set('cookie', student)
+      .send({ mode: 'search' })
+      .expect(204);
+    expect((await results({ scope: 'default' }))[0]).toBe(items.networks);
+    expect((await results({ shown: 'true' }))[0]).toBe(items.networks);
+
+    await search(student, { q: 'mrežama', scope: 'mine' }).expect(400);
+  });
+
   it('answers the route and the tool alike, and checks what each is asked', async () => {
     const student = await reader('both');
     const key = await keyOf(student);

@@ -26,7 +26,6 @@ const scopes = {
           epoch: 0,
         },
       ],
-      subscribed: [],
       sets: [],
       grantRoots: [],
       at: NOW,

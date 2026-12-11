@@ -118,9 +118,10 @@ model ConnectionSecret {
   updatedAt    DateTime   @updatedAt
 }
 
-// A user's subscription to a group's connection: what a search covers by
-// default besides the user's own. It gives no access (connectors-v3.md,
-// §3). userId is identity's, not a foreign key
+// A user's subscription to a group's connection, from before course modes
+// (README, Course modes): moved to CourseSetting, its writes refused by a
+// trigger, dropped once no app from before runs. userId is identity's, not
+// a foreign key
 model Subscription {
   userId       String
   connectionId String
@@ -129,4 +130,26 @@ model Subscription {
 
   @@id([userId, connectionId])
   @@index([connectionId])
+}
+
+// how a user keeps a course they read (README, Course modes): on My
+// courses, searched by default without being listed, or in the background,
+// read and searched only when asked for. Never access
+enum CourseMode {
+  main
+  search
+  background
+}
+
+// A user's setting of a top item they read, by its (space, key) (README,
+// Course modes): never access. One with no row has the default of how it's
+// read. userId is identity's, the top item catalog's, neither a foreign key
+model CourseSetting {
+  userId    String
+  space     String
+  key       String
+  mode      CourseMode
+  updatedAt DateTime   @updatedAt
+
+  @@id([userId, space, key])
 }

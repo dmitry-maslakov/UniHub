@@ -1,6 +1,7 @@
 import type { Json, MediaType } from '@app/kernel';
 import type { CourseFileDto, CourseItemDto } from '../../catalog/contracts.js';
 import type { TextInfo } from '../../processing/contracts.js';
+import type { CourseMode } from '../../connections/contracts.js';
 import type { GroupedCourse, Via } from './grouping.js';
 
 // What a user reads, through REST and MCP alike: catalog's records without
@@ -26,7 +27,12 @@ export interface CourseView {
   // the connectors its source courses come from, each once
   sources: string[];
   sourceCourses: SourceCourseView[];
-  // not shown among the user's courses: they hid it. Read as any other
+  // where the user finds it (README, Course modes), what it would be with
+  // nothing set, and whether anything is
+  mode: CourseMode;
+  defaultMode: CourseMode;
+  modeSet: boolean;
+  // set to the background: the old clients' hidden. Read as any other
   hidden: boolean;
 }
 
@@ -77,11 +83,17 @@ export const courseView = ({
   name,
   sources,
   tops,
+  mode,
+  defaultMode,
+  modeSet,
   hidden,
 }: GroupedCourse): CourseView => ({
   slug,
   name,
   sources,
+  mode,
+  defaultMode,
+  modeSet,
   hidden,
   sourceCourses: tops.map(
     ({ itemId, space, key, title, url, year, connectorId, via }) => ({

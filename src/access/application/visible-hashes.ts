@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { ContentHash } from '@app/kernel';
 import { QueryBus } from '@nestjs/cqrs';
 import { VisibleHashesQuery, type LinkScope } from '../../catalog/contracts.js';
 import { ListContainedQuery } from '../../processing/contracts.js';
+import type { CourseSetting } from '../../connections/contracts.js';
 import type { AccessScope } from './scope.js';
 
 // The bytes a user's scope reads, by sha256, kept a while per user and
@@ -25,9 +27,10 @@ export abstract class VisibleHashCache {
 // scope reads (CourseSearch's ListFindingsQuery), so bytes only another
 // user's own connection names find nothing. They may take places among the
 // hits that the admin's own files would have had, a window cut short;
-// listing an admin's hashes would cost a list of nearly all. `byDefault`
-// for a search that names no scope of its own: the user's own connections,
-// those subscribed to and their grants.
+// listing an admin's hashes would cost a list of nearly all. `rootIds`
+// keeps those under these top items alone (the courses a search covers by
+// default, README, Course modes), worked out for an admin too, and kept
+// under a key of their own.
 @Injectable()
 export class VisibleHashes {
   constructor(
@@ -37,10 +40,10 @@ export class VisibleHashes {
 
   async of(
     scope: AccessScope,
-    { byDefault = false } = {},
+    { rootIds }: { rootIds?: readonly string[] } = {},
   ): Promise<ReadonlySet<string> | null> {
-    return this.kept(scope, byDefault, '', (links) =>
-      this.queries.execute(new VisibleHashesQuery(links)),
+    return this.kept(scope, rootIds, '', (links) =>
+      this.queries.execute(new VisibleHashesQuery(links, { rootIds })),
     );
   }
 
@@ -49,28 +52,50 @@ export class VisibleHashes {
   // the links' items' texts; kept as of() keeps its own
   async searchable(
     scope: AccessScope,
-    { byDefault = false } = {},
+    { rootIds }: { rootIds?: readonly string[] } = {},
   ): Promise<ReadonlySet<string> | null> {
-    return this.kept(scope, byDefault, ':searchable', (links) =>
-      searchableOf(this.queries, links),
+    return this.kept(scope, rootIds, ':searchable', (links) =>
+      searchableOf(this.queries, links, rootIds),
     );
+  }
+
+  // The top items a search covers by default (README, Course modes), kept
+  // as the hashes are: under the scope's fingerprint and the user's
+  // settings, so a mode set or a scope changed counts at once, and a top
+  // item an admin links to a course, or a new one, once the kept list runs
+  // out (the adapter's time). `read` works them out on a miss
+  async rootsByDefault(
+    scope: AccessScope,
+    settings: readonly CourseSetting[],
+    read: () => Promise<string[]>,
+  ): Promise<readonly string[]> {
+    const key = `${scope.fingerprint(scope.links())}:roots:${digest(
+      settings.map(({ space, key, mode }) => `${space}\0${key}\0${mode}`),
+    )}`;
+    const kept = await this.cache.get(scope.userId, key);
+    if (kept) return kept;
+    const rootIds = await read();
+    await this.cache.put(scope.userId, key, rootIds);
+    return rootIds;
   }
 
   private async kept(
     scope: AccessScope,
-    byDefault: boolean,
+    rootIds: readonly string[] | undefined,
     suffix: string,
     read: (links: LinkScope) => Promise<string[]>,
   ): Promise<ReadonlySet<string> | null> {
-    const links = byDefault ? scope.searchedByDefault() : scope.links();
-    if (links.all) return null;
+    const links = scope.links();
+    if (rootIds && !rootIds.length) return new Set();
+    if (links.all && !rootIds) return null;
     if (
+      !links.all &&
       !links.connectionIds.length &&
       !links.setIds.length &&
       !links.grantRoots.length
     )
       return new Set();
-    const key = `${scope.fingerprint(links)}${suffix}`;
+    const key = `${scope.fingerprint(links)}${rootIds ? `:${digest([...new Set(rootIds)].sort())}` : ''}${suffix}`;
     const kept = await this.cache.get(scope.userId, key);
     if (kept) return new Set(kept);
     const hashes = await read(links);
@@ -78,6 +103,10 @@ export class VisibleHashes {
     return new Set(hashes);
   }
 }
+
+// lines as a part of a cache key
+const digest = (lines: readonly string[]) =>
+  createHash('sha256').update(lines.join('\n')).digest('base64url');
 
 // the hashes a search finds among the links of a scope, of these top items
 // alone if named: their bytes and texts, and the members with a text of the

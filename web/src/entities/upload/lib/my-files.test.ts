@@ -21,6 +21,9 @@ const course = (
   name: slug.toUpperCase(),
   sources: [...new Set(sourceCourses.map(({ connector }) => connector!))],
   sourceCourses,
+  mode: 'main',
+  defaultMode: 'main',
+  modeSet: false,
   hidden: false,
 });
 const item = (id: string, sourceCourseId: string, parentId: string | null) =>

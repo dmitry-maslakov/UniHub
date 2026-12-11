@@ -146,8 +146,9 @@ model CourseLink {
   @@index([courseId])
 }
 
-// A top item its user hides (README, Hidden courses): read as before by
-// every route, left out of the user's list of courses. userId is
+// A top item its user hid, from before course modes (README, Course
+// modes): moved to connections' CourseSetting as `background`, its writes
+// refused by a trigger, dropped once no app from before runs. userId is
 // identity's, not a foreign key
 model HiddenCourse {
   userId String

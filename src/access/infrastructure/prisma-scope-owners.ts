@@ -52,13 +52,4 @@ export class PrismaOwnedConnections extends OwnedConnections {
       orderBy: { id: 'asc' },
     });
   }
-
-  async subscribedBy(userId: string) {
-    const rows = await this.txHost.tx.subscription.findMany({
-      where: { userId },
-      select: { connectionId: true },
-      orderBy: { connectionId: 'asc' },
-    });
-    return rows.map(({ connectionId }) => connectionId);
-  }
 }

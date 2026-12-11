@@ -211,6 +211,9 @@ describe('REST API', { timeout: 20_000 }, () => {
             via: 'own',
           },
         ],
+        mode: 'main',
+        defaultMode: 'main',
+        modeSet: false,
         hidden: false,
       },
     ]);

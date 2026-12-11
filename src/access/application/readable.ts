@@ -7,7 +7,7 @@ import {
   type CourseSlug,
   type Reader,
 } from '../../catalog/contracts.js';
-import { HiddenCoursesOfQuery } from '../../connections/contracts.js';
+import { CourseSettingsOfQuery } from '../../connections/contracts.js';
 import { NotReadableError } from './errors.js';
 import { grouped } from './grouping.js';
 import { AccessScopes, type AccessScope } from './scope.js';
@@ -30,8 +30,8 @@ export class Readable {
     return (await this.scopes.of(userId)).reader();
   }
 
-  // The courses the user reads, as they see them (grouping.ts), those they
-  // hide too, by name
+  // The courses the user reads, as they see them (grouping.ts), in every
+  // mode, by name
   async courses(userId: string) {
     return this.coursesIn(await this.scopes.of(userId));
   }
@@ -39,11 +39,11 @@ export class Readable {
   // the same, of a scope the caller worked out already
   async coursesIn(scope: AccessScope) {
     const reader = scope.reader();
-    const [courses, hidden] = await Promise.all([
+    const [courses, settings] = await Promise.all([
       this.queries.execute(new ListCoursesQuery(reader)),
-      this.queries.execute(new HiddenCoursesOfQuery(scope.userId)),
+      this.queries.execute(new CourseSettingsOfQuery(scope.userId)),
     ]);
-    return { reader, courses: grouped(courses, hidden) };
+    return { reader, courses: grouped(courses, settings, scope.admin) };
   }
 
   // one of them by its slug, with the ids of its top items

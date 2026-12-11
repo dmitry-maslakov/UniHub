@@ -38,22 +38,11 @@ async function world() {
 describe('Connections', () => {
   it("are read through by their owner and their groups' members", async () => {
     const { t, own, wiki, everyone } = await world();
-    await t.subscribing.subscribe('ana', wiki.id);
     const ids = async (user: string) =>
-      (await t.owned.accessible(user)).map(({ connection, subscribed }) => [
-        connection.id,
-        subscribed,
-      ]);
-    expect(await ids('ana')).toEqual([
-      [own.id, false],
-      [wiki.id, true],
-      [everyone.id, false],
-    ]);
-    expect(await ids('bob')).toEqual([
-      [wiki.id, false],
-      [everyone.id, false],
-    ]);
-    expect(await ids('eve')).toEqual([[everyone.id, false]]);
+      (await t.owned.accessible(user)).map(({ id }) => id);
+    expect(await ids('ana')).toEqual([own.id, wiki.id, everyone.id]);
+    expect(await ids('bob')).toEqual([wiki.id, everyone.id]);
+    expect(await ids('eve')).toEqual([everyone.id]);
   });
 
   it("are removed by their owner, a group's by an admin, and said so", async () => {
@@ -113,14 +102,11 @@ describe('Connections', () => {
     ]);
   });
 
-  it('of a deleted user go with them, their subscriptions and connectors too', async () => {
+  it('of a deleted user go with them, their connectors too', async () => {
     const { t, own, wiki } = await world();
-    await t.subscribing.subscribe('ana', wiki.id);
-    await t.subscribing.subscribe('bob', wiki.id);
     await t.owned.removeAllOf('ana');
     expect([...t.connections.rows.keys()]).not.toContain(own.id);
     expect(t.connections.rows.has(wiki.id)).toBe(true);
-    expect([...t.subscriptions.rows]).toEqual(['bob ' + wiki.id]);
     expect(t.connectorRows.rows.has('mine')).toBe(false);
     expect(t.connectorRows.rows.has('canvas')).toBe(true);
     expect(t.events.published).toEqual([
@@ -144,33 +130,9 @@ describe('Connections', () => {
   it('are read through no more once the source refuses their credential', async () => {
     const { t, own } = await world();
     await t.owned.reject(own.id);
-    const [{ connection }] = await t.owned.accessible('ana');
+    const [connection] = await t.owned.accessible('ana');
     expect(connection.snapshot).toMatchObject({ status: 'rejected', epoch: 1 });
     expect(connection.readableAt(new Date())).toBe(false);
     await expect(t.owned.reject('none')).rejects.toThrow(NoSuchConnectionError);
-  });
-});
-
-describe('Subscriptions', () => {
-  it("are to the user's groups' connections alone, and give no access", async () => {
-    const { t, own, wiki, everyone } = await world();
-    await t.subscribing.subscribe('bob', wiki.id);
-    await t.subscribing.subscribe('bob', wiki.id);
-    await t.subscribing.subscribe('eve', everyone.id);
-    for (const [user, id] of [
-      ['eve', wiki.id],
-      ['bob', own.id],
-      ['ana', 'none'],
-    ])
-      await expect(t.subscribing.subscribe(user, id)).rejects.toThrow(
-        NoSuchConnectionError,
-      );
-    expect([...t.subscriptions.rows]).toEqual([
-      'bob ' + wiki.id,
-      'eve ' + everyone.id,
-    ]);
-    await t.subscribing.unsubscribe('bob', wiki.id);
-    await t.subscribing.unsubscribe('bob', wiki.id);
-    expect([...t.subscriptions.rows]).toEqual(['eve ' + everyone.id]);
   });
 });

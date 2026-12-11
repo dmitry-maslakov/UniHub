@@ -5,7 +5,7 @@ import {
   LinkOwnTopItemCommand,
   ListCoursesQuery,
 } from '../../catalog/contracts.js';
-import { HiddenCoursesOfQuery } from '../../connections/contracts.js';
+import { CourseSettingsOfQuery } from '../../connections/contracts.js';
 import { courseOf, readableOn, topItem, userOf } from './access.fakes.js';
 import { NotReadableError } from './errors.js';
 import {
@@ -29,7 +29,7 @@ function setup() {
             ]
           : [],
     ],
-    [HiddenCoursesOfQuery, () => []],
+    [CourseSettingsOfQuery, () => []],
     [LinkOwnTopItemCommand, () => undefined],
   ]);
   return {
