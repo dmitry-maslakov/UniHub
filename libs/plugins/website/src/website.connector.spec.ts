@@ -389,8 +389,22 @@ describe('WebsiteConnector', () => {
       const a = id;
       open({ name: 'B', sitemap: '/b.xml' });
       const b = id;
-      // the hub's, one for every run
-      const pace = new MemorySitePace();
+      // the hub's, one for every run; when each turn it hands out starts,
+      // as the pace has it, not as a request reached the site: under load
+      // that comes late by however long the client took to send it
+      const turns: { host: string; at: number }[] = [];
+      const pace = new (class extends MemorySitePace {
+        override async take(host: string, gapMs: number) {
+          // the clock the pace reads, read once
+          const now = Date.now();
+          const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+          const taken = super.take(host, gapMs);
+          clock.mockRestore();
+          const wait = await taken;
+          turns.push({ host, at: now + wait });
+          return wait;
+        }
+      })();
       const config = { delayMs: 100 };
 
       const records = await Promise.all(
@@ -401,9 +415,14 @@ describe('WebsiteConnector', () => {
 
       expect(records.map((r) => r.status)).toEqual(['succeeded', 'succeeded']);
       expect(site.asked).toHaveLength(8);
-      const times = [...site.times].sort((x, y) => x - y);
-      for (const [i, time] of times.slice(1).entries())
-        expect(time - times[i]).toBeGreaterThanOrEqual(95);
+      // a turn for each request, both runs' at the one host
+      expect(turns).toHaveLength(8);
+      expect(new Set(turns.map(({ host }) => host))).toEqual(
+        new Set([new URL(SITE).host]),
+      );
+      const at = turns.map(({ at }) => at).sort((x, y) => x - y);
+      for (const [i, time] of at.slice(1).entries())
+        expect(time - at[i]).toBeGreaterThanOrEqual(100);
     });
 
     it('stops at the budget as a partial run, state saved, and the next goes on from it', async () => {
