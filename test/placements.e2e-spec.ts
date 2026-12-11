@@ -5,6 +5,7 @@ import { Readable } from '../src/access/application/readable.js';
 import {
   LinkTopItemCommand,
   ListFindingsQuery,
+  SharedContentQuery,
   Slug,
   topSlug,
 } from '../src/catalog/contracts.js';
@@ -100,6 +101,12 @@ describe('course placements', { timeout: 30_000 }, () => {
     await course(groups, 'os', ['alpha', 'beta', 'gamma']);
     await course(own, 'notes', ['alpha', 'beta']);
     await course(own, 'labs', []);
+    // another user's own, with the same bytes: never hers to count
+    const bo = await sourceOf(app, {
+      connector: CONNECTOR,
+      owner: { type: 'user', id: 'placements-e2e-bo' },
+    });
+    await course(bo, 'theirs', ['alpha', 'beta']);
     await db.course.create({ data: { slug: OS, name: 'OS' } });
     await app
       .get(CommandBus)
@@ -187,5 +194,21 @@ describe('course placements', { timeout: 30_000 }, () => {
       .expect(422)
       .expect(({ body }) => expect(body.code).toBe('INTO_ITSELF'));
     await place(ids.labs, { into: 'Not A Slug' }).expect(400);
+  });
+
+  it('counts the contents she shares with a course by her own links alone', async () => {
+    const reader = await app
+      .get(Readable)
+      .reader(await userId('ana@placements.test'));
+    const shared = await app
+      .get(QueryBus)
+      .execute(
+        new SharedContentQuery(reader, [ids.notes], [ids.os, ids.theirs]),
+      );
+    expect(shared).toEqual(
+      [hashes.alpha, hashes.beta]
+        .sort()
+        .map((hash) => ({ candidateRootId: ids.os, hash })),
+    );
   });
 });

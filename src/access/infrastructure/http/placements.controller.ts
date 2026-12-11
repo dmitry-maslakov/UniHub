@@ -47,7 +47,7 @@ export class PlacementsController {
   })
   @ApiUnprocessableEntityResponse({
     description:
-      "ADMIN_LINKED: an admin's course holds it, where it stays; INTO_ITSELF: into itself, or a course placed in it",
+      "ADMIN_LINKED: an admin's course holds it, where it stays; INTO_ITSELF: into itself, or a course placed in it; TOO_DEEP: at the end of a chain of more than 8 courses placed in each other",
   })
   async place(
     @CurrentUserId() userId: string,

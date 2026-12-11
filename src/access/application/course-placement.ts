@@ -10,8 +10,9 @@ import {
   AdminLinkedError,
   IntoItselfError,
   NotReadableError,
+  TooDeepError,
 } from './errors.js';
-import { keyOf } from './grouping.js';
+import { keyOf, MAX_STEPS } from './grouping.js';
 import { Readable } from './readable.js';
 
 // A course of the user's own (a top item no admin linked) shown in another
@@ -21,7 +22,8 @@ import { Readable } from './readable.js';
 // they can't tell from none at all (NotReadableError); one an admin linked
 // stays in the admin's course (AdminLinkedError), though a placement made
 // before may be taken out; and a course can't go into itself, or into one
-// that would come back to it (IntoItselfError). An admin's course is the
+// that would come back to it (IntoItselfError), nor at the end of a chain
+// longer than is followed (TooDeepError). An admin's course is the
 // target by its id, any other by the top item it is (an anchor), followed
 // wherever that goes. Connections keeps it; it changes no access.
 export class PlaceCourseCommand extends Command<void> {
@@ -72,7 +74,8 @@ export class PlaceCourseHandler implements ICommandHandler<PlaceCourseCommand> {
           : { anchor: { space: anchor!.space, key: anchor!.key } },
       year,
     };
-    // where it would be: nowhere else but through a course placed in it
+    // where it would be: elsewhere only through a course placed in it, or
+    // a chain too long
     const after = courses([
       ...placements.filter((p) => keyOf(p) !== keyOf(placed)),
       placement,
@@ -81,8 +84,14 @@ export class PlaceCourseHandler implements ICommandHandler<PlaceCourseCommand> {
       !after
         .find(({ slug }) => slug === into)
         ?.tops.some(({ itemId }) => itemId === topItemId)
-    )
-      throw new IntoItselfError();
+    ) {
+      const cut = after
+        .flatMap(({ tops }) => tops)
+        .find(({ itemId }) => itemId === topItemId)?.cut;
+      throw cut === 'too-deep'
+        ? new TooDeepError(MAX_STEPS)
+        : new IntoItselfError();
+    }
     await this.commands.execute(
       new SetCoursePlacementCommand(userId, placement),
     );

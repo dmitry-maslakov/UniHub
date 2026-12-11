@@ -76,8 +76,13 @@ export class Readable {
     return this.courseIn(await this.scopes.of(userId), slug);
   }
 
-  async courseIn(scope: AccessScope, slug: CourseSlug) {
-    const { reader, courses } = await this.coursesIn(scope);
+  // `read`, the courses as coursesIn() gave them already
+  async courseIn(
+    scope: AccessScope,
+    slug: CourseSlug,
+    read: ReturnType<Readable['coursesIn']> = this.coursesIn(scope),
+  ) {
+    const { reader, courses } = await read;
     const course = courses.find((c) => c.slug === slug);
     if (!course) throw new NotReadableError('course');
     return { reader, course, rootIds: course.tops.map(({ itemId }) => itemId) };

@@ -17,7 +17,9 @@ import {
   AdminLinkedError,
   IntoItselfError,
   NotReadableError,
+  TooDeepError,
 } from './errors.js';
+import { MAX_STEPS } from './grouping.js';
 
 const NOTES = 't~notesnotesnotesn';
 const LABS = 't~labslabslabslabs';
@@ -28,7 +30,10 @@ const keyOf = (id: string) => ({
 
 // ana reads os, an admin's course, and notes and labs, courses of her own;
 // bo reads nothing. Her placements are kept as the commands write them
-function placing(placements: CoursePlacement[] = []) {
+function placing(
+  placements: CoursePlacement[] = [],
+  more: ReturnType<typeof courseOf>[] = [],
+) {
   const kept = [...placements];
   const bus = new FakeBus([
     [
@@ -36,6 +41,7 @@ function placing(placements: CoursePlacement[] = []) {
       ({ reader }: ListCoursesQuery) =>
         userOf(reader) === 'ana'
           ? [
+              ...more,
               courseOf('os', [topItem('os-2026')], 'os-id'),
               courseOf(NOTES, [topItem('notes')]),
               courseOf(LABS, [topItem('labs')]),
@@ -154,5 +160,23 @@ describe('PlaceCourseHandler', () => {
     expect(writes()).toEqual([
       new RemoveCoursePlacementCommand('ana', keyOf('notes')),
     ]);
+  });
+
+  it('refuses a course at the end of a chain longer than is followed', async () => {
+    // c0 into c1 ... into c8, whose own target has gone: c8 holds them all
+    const ids = Array.from({ length: MAX_STEPS + 1 }, (_, i) => `c${i}`);
+    const { place, writes } = placing(
+      ids.map((id, i) => ({
+        ...keyOf(id),
+        into:
+          i < MAX_STEPS ? { anchor: keyOf(ids[i + 1]) } : { courseId: 'gone' },
+        year: null,
+      })),
+      ids.map((id) => courseOf(id, [topItem(id)])),
+    );
+    await expect(place(ids[MAX_STEPS], LABS)).rejects.toBeInstanceOf(
+      TooDeepError,
+    );
+    expect(writes()).toEqual([]);
   });
 });

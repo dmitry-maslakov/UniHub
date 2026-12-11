@@ -295,7 +295,7 @@ describe('grouped, with placements', () => {
     ]);
   });
 
-  it(`follows ${MAX_STEPS} anchors at most`, () => {
+  it(`follows ${MAX_STEPS} anchors at most, cutting a longer chain where it's too long`, () => {
     // c0 into c1 into ... into the admin's course
     const chain = (length: number) =>
       Array.from({ length }, (_, i) => alone(`c${i}`));
@@ -305,12 +305,46 @@ describe('grouped, with placements', () => {
           ? into(`c${i}`, { course: 'os-id' })
           : into(`c${i}`, { anchor: `c${i + 1}` }),
       );
-    const hosted = (length: number) =>
-      grouped([os, ...chain(length)], [], placements(length), false)[0].tops
-        .length - os.tops.length;
-    expect(hosted(MAX_STEPS + 1)).toBe(MAX_STEPS + 1);
-    // the first is a step too far: a course of its own
-    expect(hosted(MAX_STEPS + 2)).toBe(MAX_STEPS + 1);
+    const grouping = (length: number) =>
+      grouped([os, ...chain(length)], [], placements(length), false);
+    expect(grouping(MAX_STEPS + 1)).toHaveLength(1);
+    expect(grouping(MAX_STEPS + 1)[0].tops).toHaveLength(
+      os.tops.length + MAX_STEPS + 1,
+    );
+
+    // one more: c8 is where it's cut, a course of its own with those
+    // before it; the last is in the admin's course still
+    const [inOs, cut] = grouping(MAX_STEPS + 2);
+    expect(inOs.tops.map(({ itemId }) => itemId)).toEqual([
+      'os-2026',
+      'os-wiki',
+      `c${MAX_STEPS + 1}`,
+    ]);
+    expect(cut.slug).toBe(`t~c${MAX_STEPS}`);
+    expect(cut.tops.map(({ itemId, cut }) => [itemId, cut])).toEqual([
+      [`c${MAX_STEPS}`, 'too-deep'],
+      ...Array.from({ length: MAX_STEPS }, (_, i) => [`c${i}`, 'too-deep']),
+    ]);
+  });
+
+  it('leaves each top item of a cycle a course of its own, whichever is met first', () => {
+    const [c0, c1, c2] = ['c0', 'c1', 'c2'].map((id) => alone(id));
+    // c1 into c2 into c0 into c1, and c2 met first: the cycle's each a
+    // course of its own, whichever way in
+    const placements = [
+      into('c0', { anchor: 'c1' }),
+      into('c1', { anchor: 'c2' }),
+      into('c2', { anchor: 'c0' }),
+    ];
+    for (const order of [
+      [c0, c1, c2],
+      [c2, c1, c0],
+    ])
+      expect(
+        grouped(order, [], placements, false).map(({ tops }) =>
+          tops.map(({ placedBy, cut }) => [placedBy, cut]),
+        ),
+      ).toEqual([[[null, 'cycle']], [[null, 'cycle']], [[null, 'cycle']]]);
   });
 
   it("counts a guest in its host's mode and sources, and its own setting", () => {
@@ -327,7 +361,28 @@ describe('grouped, with placements', () => {
       sources: ['canvas', 'pmwiki'],
       mode: 'search',
       defaultMode: 'main',
-      modeSet: true,
     });
+  });
+
+  it("says the course set, or hidden, by its own top items' settings alone", () => {
+    // the guest set: the host's mode, never the host set
+    const guestSet = grouped(
+      [notes, wiki],
+      set('background', 'notes'),
+      [into('notes', { anchor: 'wiki' })],
+      false,
+    )[0];
+    expect(guestSet).toMatchObject({
+      mode: 'background',
+      modeSet: false,
+      hidden: false,
+    });
+    const hostSet = grouped(
+      [notes, wiki],
+      set('background', 'notes', 'wiki'),
+      [into('notes', { anchor: 'wiki' })],
+      false,
+    )[0];
+    expect(hostSet).toMatchObject({ modeSet: true, hidden: true });
   });
 });

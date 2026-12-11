@@ -26,8 +26,8 @@ BEGIN;
 
 -- CourseLink at once in the strongest mode: the copy takes every link
 -- committed before it, and none comes in between. An app from before that
--- shows a folder in a course meanwhile waits for the commit; one it shows
--- after is a link again, moved by a later migration as this one moves it
+-- shows a folder in a course meanwhile waits for the commit, and the
+-- trigger at the end refuses it (README, Updating)
 LOCK TABLE "CourseLink" IN ACCESS EXCLUSIVE MODE;
 
 -- a user's own top item (of a personal connector's connection they own:
@@ -45,5 +45,25 @@ DELETE FROM "CourseLink" cl
 USING "Connection" c, "Connector" k
 WHERE c."space" = cl."space" AND c."ownerType" = 'user'
   AND k."id" = c."connectorId" AND k."trust" = 'personal';
+
+-- An app from before, still running beside this one for a while, has a
+-- user's own top item shown in a course refused rather than kept where
+-- nothing reads it: a write conflict, tried again on the new app. A link of
+-- a space no personal connection of a user's is goes as before, an
+-- admin's; deleting one does too
+CREATE FUNCTION "course_placements_moved"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM "Connection" c
+    JOIN "Connector" k ON k."id" = c."connectorId" AND k."trust" = 'personal'
+    WHERE c."space" = NEW."space" AND c."ownerType" = 'user'
+  ) THEN
+    RAISE EXCEPTION USING ERRCODE = '40001', MESSAGE = 'moved to CoursePlacement';
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE TRIGGER "CourseLink_personal_moved" BEFORE INSERT OR UPDATE ON "CourseLink"
+  FOR EACH ROW EXECUTE FUNCTION "course_placements_moved"();
 
 COMMIT;

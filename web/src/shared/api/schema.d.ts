@@ -2908,7 +2908,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description ADMIN_LINKED: an admin's course holds it, where it stays; INTO_ITSELF: into itself, or a course placed in it */
+            /** @description ADMIN_LINKED: an admin's course holds it, where it stays; INTO_ITSELF: into itself, or a course placed in it; TOO_DEEP: at the end of a chain of more than 8 courses placed in each other */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3811,7 +3811,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description not a folder at the top (code NOT_A_TOP_FOLDER), or into itself or a course placed in it (INTO_ITSELF) */
+            /** @description not a folder at the top (code NOT_A_TOP_FOLDER); an admin's course holds it, where it stays (ADMIN_LINKED); into itself or a course placed in it (INTO_ITSELF); at the end of a chain of more than 8 courses placed in each other (TOO_DEEP) */
             422: {
                 headers: {
                     [name: string]: unknown;

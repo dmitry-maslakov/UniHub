@@ -127,7 +127,7 @@ export class UploadsController {
   })
   @ApiUnprocessableEntityResponse({
     description:
-      'not a folder at the top (code NOT_A_TOP_FOLDER), or into itself or a course placed in it (INTO_ITSELF)',
+      "not a folder at the top (code NOT_A_TOP_FOLDER); an admin's course holds it, where it stays (ADMIN_LINKED); into itself or a course placed in it (INTO_ITSELF); at the end of a chain of more than 8 courses placed in each other (TOO_DEEP)",
   })
   async show(
     @CurrentUserId() userId: string,

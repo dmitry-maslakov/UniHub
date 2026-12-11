@@ -356,14 +356,23 @@ describe('reading courses', { timeout: 20_000 }, () => {
       where: { space_key: { space, key: 'notes' } },
     });
     // linked as an app from before showed a folder in a course (a
-    // placement now, README, Course placement): the admins' list and grants
-    // keep leaving it out till no such link is left
+    // placement now, README, Course placement), which the migration's
+    // trigger refuses now (a write conflict, 40001: Prisma's P2034): the
+    // admins' list and grants keep leaving one out till none is left
     const { id: osCourse } = await db.course.findUniqueOrThrow({
       where: { slug: 'courses-e2e-os' },
     });
-    await db.courseLink.create({
+    const link = db.courseLink.create({
       data: { space, key: 'notes', courseId: osCourse },
     });
+    await expect(link).rejects.toMatchObject({ code: 'P2034' });
+    // as one written before the migration
+    await db.$transaction([
+      db.$executeRaw`SET LOCAL session_replication_role = replica`,
+      db.courseLink.create({
+        data: { space, key: 'notes', courseId: osCourse },
+      }),
+    ]);
 
     const course = (await courses(reader([own, ana, ftn]))).find(
       ({ slug }) => slug === 'courses-e2e-os',

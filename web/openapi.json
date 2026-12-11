@@ -2012,7 +2012,7 @@
             "description": "NOT_READABLE: no source course, or no course `into`, that you read"
           },
           "422": {
-            "description": "ADMIN_LINKED: an admin's course holds it, where it stays; INTO_ITSELF: into itself, or a course placed in it"
+            "description": "ADMIN_LINKED: an admin's course holds it, where it stays; INTO_ITSELF: into itself, or a course placed in it; TOO_DEEP: at the end of a chain of more than 8 courses placed in each other"
           },
           "429": {
             "description": "30 a minute"
@@ -3221,7 +3221,7 @@
             "description": "no such item of yours (code NO_SUCH_UPLOAD), or no course you read (NOT_READABLE)"
           },
           "422": {
-            "description": "not a folder at the top (code NOT_A_TOP_FOLDER), or into itself or a course placed in it (INTO_ITSELF)"
+            "description": "not a folder at the top (code NOT_A_TOP_FOLDER); an admin's course holds it, where it stays (ADMIN_LINKED); into itself or a course placed in it (INTO_ITSELF); at the end of a chain of more than 8 courses placed in each other (TOO_DEEP)"
           },
           "429": {
             "description": "120 a minute"

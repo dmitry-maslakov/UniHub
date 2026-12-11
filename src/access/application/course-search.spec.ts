@@ -196,6 +196,29 @@ function searching(
   const scopes = { of: async () => scope } as unknown as AccessScopes;
   // the courses she reads, as she sees them: the one named, if any
   const named_: { scope: AccessScope; slug: string }[] = [];
+  // her courses, as grouping.ts gives them their modes; her notes are
+  // placed in os
+  const coursesIn = vi.fn(async () => ({
+    courses: [
+      {
+        ...os,
+        mode: 'main',
+        tops: [{ itemId: 'os-root' }, { itemId: 'notes-root' }],
+      },
+      {
+        slug: 'net',
+        name: 'Networks',
+        mode: 'search',
+        tops: [{ itemId: 'net-root' }, { itemId: 'net-2' }],
+      },
+      {
+        slug: 'wiki',
+        name: 'Wiki',
+        mode: 'background',
+        tops: [{ itemId: 'wiki-root' }],
+      },
+    ],
+  }));
   const readable = {
     courseIn: async (of: AccessScope, slug: string) => {
       named_.push({ scope: of, slug });
@@ -203,33 +226,11 @@ function searching(
         throw new NotReadableError('course');
       return { rootIds: named.rootIds };
     },
-    // her courses, as grouping.ts gives them their modes
-    // her courses, as grouping.ts gives them their modes; her notes are
-    // placed in os
-    coursesIn: async () => ({
-      courses: [
-        {
-          ...os,
-          mode: 'main',
-          tops: [{ itemId: 'os-root' }, { itemId: 'notes-root' }],
-        },
-        {
-          slug: 'net',
-          name: 'Networks',
-          mode: 'search',
-          tops: [{ itemId: 'net-root' }, { itemId: 'net-2' }],
-        },
-        {
-          slug: 'wiki',
-          name: 'Wiki',
-          mode: 'background',
-          tops: [{ itemId: 'wiki-root' }],
-        },
-      ],
-    }),
+    coursesIn,
   } as unknown as Readable;
   return {
     queries,
+    coursesIn,
     named: named_,
     search: new CourseSearch(
       queries.queries,
@@ -594,5 +595,26 @@ describe('CourseSearch', () => {
         },
       ]),
     ).toEqual([['n1', 'os', 'Operativni sistemi']]);
+  });
+
+  it('works out her courses and asks for her placements once a search', async () => {
+    const { queries, coursesIn, search } = searching([hit(notes)], {
+      placements: [
+        {
+          space: 'p:1',
+          key: 'notes',
+          into: { courseId: 'os-id' },
+          year: null,
+        },
+      ],
+    });
+
+    await search.search('ana', {
+      ...request({ q: 'notes' }),
+      scope: 'default',
+    });
+
+    expect(coursesIn).toHaveBeenCalledTimes(1);
+    expect(sentOf(queries, CoursePlacementsOfQuery)).toHaveLength(1);
   });
 });

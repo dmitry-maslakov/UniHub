@@ -83,3 +83,13 @@ export class IntoItselfError extends UnprocessableError {
     super('a course can not be placed in itself');
   }
 }
+
+// a course placed at the end of a longer chain of courses placed in each
+// other than is followed (grouping.ts, MAX_STEPS)
+export class TooDeepError extends UnprocessableError {
+  readonly reason = 'TOO_DEEP';
+
+  constructor(steps: number) {
+    super(`placed in more than ${steps} courses placed in each other`);
+  }
+}

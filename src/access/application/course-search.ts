@@ -5,6 +5,7 @@ import { ListFindingsQuery, type FindingDto } from '../../catalog/contracts.js';
 import {
   CoursePlacementsOfQuery,
   CourseSettingsOfQuery,
+  type CoursePlacement,
 } from '../../connections/contracts.js';
 import {
   ListContainersQuery,
@@ -20,6 +21,17 @@ import {
 } from './search-views.js';
 import type { SearchRequest, SearchScope } from './search-request.js';
 import { searchableOf, VisibleHashes } from './visible-hashes.js';
+
+// a promise made on first asking, and the same one after
+const once = <T>(make: () => Promise<T>) => {
+  let made: Promise<T> | undefined;
+  return () => (made ??= make());
+};
+
+interface Read {
+  courses: () => ReturnType<Readable['coursesIn']>;
+  placements: () => Promise<CoursePlacement[]>;
+}
 
 // Search over what a user may read, for REST and MCP. The index knows
 // nothing of who reads what, and keys everything by sha256
@@ -58,10 +70,18 @@ export class CourseSearch {
   ): Promise<SearchView> {
     const scope = await this.scopes.of(userId);
     const links = scope.links();
+    // the user's courses as they see them and their placements, each asked
+    // for once in a search, by whatever needs them first
+    const read: Read = {
+      courses: once(() => this.readable.coursesIn(scope)),
+      placements: once(() =>
+        this.queries.execute(new CoursePlacementsOfQuery(scope.userId)),
+      ),
+    };
     const rootIds = course
-      ? (await this.readable.courseIn(scope, course)).rootIds
+      ? (await this.readable.courseIn(scope, course, read.courses())).rootIds
       : covered === 'default'
-        ? await this.byDefault(scope)
+        ? await this.byDefault(scope, read)
         : undefined;
     const hashes = course
       ? new Set(await searchableOf(this.queries, links, rootIds))
@@ -84,7 +104,7 @@ export class CourseSearch {
       new ListContainersQuery(found),
     );
     const findings = await this.placed(
-      scope,
+      read,
       await this.queries.execute(
         new ListFindingsQuery(
           links,
@@ -107,12 +127,9 @@ export class CourseSearch {
   // Findings named by the courses the user sees them in: catalog names a
   // top item's by its admin's course or as a course of its own, so only
   // a user with placements has any to rename
-  private async placed(scope: AccessScope, findings: FindingDto[]) {
-    const placements = await this.queries.execute(
-      new CoursePlacementsOfQuery(scope.userId),
-    );
-    if (!placements.length) return findings;
-    const { courses } = await this.readable.coursesIn(scope);
+  private async placed(read: Read, findings: FindingDto[]) {
+    if (!(await read.placements()).length) return findings;
+    const { courses } = await read.courses();
     const courseOf = new Map(
       courses.flatMap(({ slug, name, tops }) =>
         tops.map(({ itemId }) => [itemId, { slug, name }] as const),
@@ -128,17 +145,17 @@ export class CourseSearch {
 
   // the top items of the courses the user keeps on My courses or in search
   // (kept a while: VisibleHashes.rootsByDefault)
-  private async byDefault(scope: AccessScope) {
+  private async byDefault(scope: AccessScope, read: Read) {
     const [settings, placements] = await Promise.all([
       this.queries.execute(new CourseSettingsOfQuery(scope.userId)),
-      this.queries.execute(new CoursePlacementsOfQuery(scope.userId)),
+      read.placements(),
     ]);
     return this.visible.rootsByDefault(
       scope,
       settings,
       placements,
       async () => {
-        const { courses } = await this.readable.coursesIn(scope);
+        const { courses } = await read.courses();
         return courses
           .filter(({ mode }) => mode !== 'background')
           .flatMap(({ tops }) => tops.map(({ itemId }) => itemId));
