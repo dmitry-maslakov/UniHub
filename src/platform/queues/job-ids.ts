@@ -1,4 +1,4 @@
-import type { JobsOptions } from 'bullmq';
+import type { Job, JobsOptions, Queue } from 'bullmq';
 
 // How the same work is kept from being queued twice. BullMQ keeps a job's
 // own id and its deduplication id apart: the custom id lasts as long as the
@@ -23,3 +23,18 @@ export const again = (id: string) =>
     deduplication: { id },
     priority: RECONCILE_PRIORITY,
   }) satisfies JobsOptions;
+
+// A change's job (once(id)) that met a reconcile's of the same work, waiting
+// under the same deduplication id: BullMQ answers that one and keeps its
+// priority, so it's moved ahead, where the change's would have been. One
+// that started meanwhile is left as it is.
+export async function ahead(
+  queue: Pick<Queue, 'getJob'>,
+  id: string,
+  queued: Pick<Job, 'id'>,
+) {
+  if (queued.id === undefined || queued.id === id) return;
+  const job = await queue.getJob(queued.id);
+  if (!job?.priority) return;
+  await job.changePriority({ priority: 0 }).catch(() => undefined);
+}

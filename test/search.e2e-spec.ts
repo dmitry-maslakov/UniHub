@@ -135,7 +135,8 @@ describe('search', { timeout: 60_000 }, () => {
     await upload('typo.txt', typoWord);
     for (const [i, sheet] of sheets.entries())
       await upload(`sheet-${i}.txt`, sheet);
-    // the reconcile at start may queue the texts other specs left first
+    // the reconcile at start may queue the texts other specs left, run
+    // after these (job-ids.ts) but by the same worker
   }, 60_000);
 
   afterAll(() => app.close());
@@ -389,7 +390,12 @@ describe('search', { timeout: 60_000 }, () => {
     await vi.waitFor(
       async () =>
         expect(
-          await queue.getJobCountByTypes('active', 'wait', 'delayed'),
+          await queue.getJobCountByTypes(
+            'active',
+            'wait',
+            'prioritized',
+            'delayed',
+          ),
         ).toBe(0),
       { timeout: 20_000, interval: 200 },
     );

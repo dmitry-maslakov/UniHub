@@ -56,8 +56,8 @@ const scan = '%PDF search index: a scan, no text';
 
 // A job takes up to a second (its manifest waits for a refresh), and a
 // reconcile, the one at start too, queues every text the specs before left
-// in the index (some 30) ahead of a spec's own: a wait for one is given a
-// minute.
+// in the index (some 30), behind a spec's own but taking the worker between
+// them: a wait for one is given a minute.
 const WAIT = { timeout: 60_000, interval: 200 };
 
 describe('search index', { timeout: 120_000 }, () => {
@@ -97,7 +97,12 @@ describe('search index', { timeout: 120_000 }, () => {
     await vi.waitFor(
       async () =>
         expect(
-          await queue.getJobCountByTypes('active', 'wait', 'delayed'),
+          await queue.getJobCountByTypes(
+            'active',
+            'wait',
+            'prioritized',
+            'delayed',
+          ),
         ).toBe(0),
       WAIT,
     );
