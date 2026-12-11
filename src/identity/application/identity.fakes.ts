@@ -243,9 +243,10 @@ export class InMemoryUserEmails extends UserEmailRepository {
     return true;
   }
 
-  async spendTry(userId: string, email: string, now: Date) {
+  async spendTry(userId: string, email: string, codeHash: string, now: Date) {
     const had = this.rows.get(`${userId}:${email}`);
-    if (!had || had.attemptsLeft(now) === 0) return null;
+    if (!had || had.attemptsLeft(now) === 0 || had.code!.hash !== codeHash)
+      return null;
     const code = { ...had.code!, attempts: had.code!.attempts + 1 };
     this.rows.set(
       `${userId}:${email}`,
@@ -311,12 +312,12 @@ export class InMemoryAddressLimits extends AddressLimits {
     return { recent: false, sent: this.hit(`sent:${address}`, windowMs) };
   }
 
-  async failed(address: string, windowMs: number) {
-    return this.hit(`failed:${address}`, windowMs);
+  async failed(address: string, userId: string, windowMs: number) {
+    return this.hit(`failed:${userId}:${address}`, windowMs);
   }
 
-  async failures(address: string) {
-    return this.live(`failed:${address}`)?.count ?? 0;
+  async failures(address: string, userId: string) {
+    return this.live(`failed:${userId}:${address}`)?.count ?? 0;
   }
 }
 

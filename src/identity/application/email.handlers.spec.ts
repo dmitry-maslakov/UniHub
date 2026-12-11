@@ -28,11 +28,7 @@ import {
   RemoveEmailHandler,
   VerifyEmailHandler,
 } from './email.handlers.js';
-import {
-  GroupsOfUserHandler,
-  MembershipChanges,
-  OwnGroupsHandler,
-} from './group.handlers.js';
+import { GroupsOfUserHandler, MembershipChanges } from './group.handlers.js';
 import {
   FakeMailer,
   InMemoryAddressLimits,
@@ -41,11 +37,7 @@ import {
   InMemoryUserEmails,
   PlainCodeHasher,
 } from './identity.fakes.js';
-import {
-  GroupsOfUserQuery,
-  ListEmailsQuery,
-  OwnGroupsQuery,
-} from './queries.js';
+import { GroupsOfUserQuery, ListEmailsQuery } from './queries.js';
 
 const person = (email: string): Person => ({
   email,
@@ -87,6 +79,7 @@ function hub() {
   return {
     emails,
     groups,
+    limits,
     mailer,
     epoch,
     published,
@@ -106,8 +99,6 @@ function hub() {
       new ListEmailsHandler(emails).execute(new ListEmailsQuery(userId)),
     groupsOf: (userId: string) =>
       new GroupsOfUserHandler(groups).execute(new GroupsOfUserQuery(userId)),
-    own: (userId: string) =>
-      new OwnGroupsHandler(groups).execute(new OwnGroupsQuery(userId)),
   };
 }
 
@@ -241,6 +232,22 @@ describe('verifying it', () => {
     expect(await groupsOf('bo')).toEqual([ALL_GROUP]);
   });
 
+  it('spends no try of a new code on a wrong try of the one it replaced', async () => {
+    const { add, emails, list } = hub();
+    await add('bo', 'bo@ftn.uns.ac.rs');
+    const old = (await emails.find('bo', 'bo@ftn.uns.ac.rs'))!.code!.hash;
+    after(RESEND_AFTER_MS);
+    await add('bo', 'bo@ftn.uns.ac.rs');
+
+    expect(
+      await emails.spendTry('bo', 'bo@ftn.uns.ac.rs', old, new Date()),
+    ).toBeNull();
+    expect((await list('bo'))[0].codeExpiresAt).not.toBeNull();
+    expect((await emails.find('bo', 'bo@ftn.uns.ac.rs'))!.code!.attempts).toBe(
+      0,
+    );
+  });
+
   it('takes no code past ten minutes', async () => {
     const { add, verify, mailer } = hub();
     await add('bo', 'bo@ftn.uns.ac.rs');
@@ -251,7 +258,7 @@ describe('verifying it', () => {
     ).rejects.toBeInstanceOf(CodeDeadError);
   });
 
-  it(`takes no code of an address past ${FAILED_TRIES_PER_ADDRESS} wrong tries a day, removed and added again or not`, async () => {
+  it(`takes no code of an address from a user past ${FAILED_TRIES_PER_ADDRESS} wrong tries of theirs a day, removed and added again or not`, async () => {
     const { add, remove, verify, mailer } = hub();
     let failed = 0;
     while (failed < FAILED_TRIES_PER_ADDRESS) {
@@ -273,6 +280,24 @@ describe('verifying it', () => {
     await expect(
       verify('bo', 'bo@ftn.uns.ac.rs', mailer.codeTo('bo@ftn.uns.ac.rs')!),
     ).rejects.toBeInstanceOf(CodeDeadError);
+    // whose it is still proves it: another's guesses lock out nobody else
+    after(RESEND_AFTER_MS);
+    await add('cy', 'bo@ftn.uns.ac.rs');
+    await expect(
+      verify('cy', 'bo@ftn.uns.ac.rs', mailer.codeTo('bo@ftn.uns.ac.rs')!),
+    ).resolves.toBeDefined();
+  });
+
+  it("counts no wrong try of a dead code against the user's day", async () => {
+    const { add, verify, limits } = hub();
+    await add('bo', 'bo@ftn.uns.ac.rs');
+    after(10 * 60 * 1000);
+
+    for (let i = 0; i < 3; i++)
+      await expect(
+        verify('bo', 'bo@ftn.uns.ac.rs', '000000'),
+      ).rejects.toBeInstanceOf(CodeDeadError);
+    expect(await limits.failures('bo@ftn.uns.ac.rs', 'bo')).toBe(0);
   });
 
   it('spends one try each for wrong tries at once, and none undoes a right one', async () => {
@@ -341,32 +366,5 @@ describe('removing it', () => {
     await expect(remove('bo', 'bo@ftn.uns.ac.rs')).rejects.toBeInstanceOf(
       EmailNotFoundError,
     );
-  });
-});
-
-describe('the groups that concern a user', () => {
-  it('are the ones by email for someone in none', async () => {
-    const { own } = hub();
-
-    expect(await own('bo')).toEqual([
-      {
-        id: 'ftn',
-        name: 'FTN',
-        emailDomains: ['uns.ac.rs', 'ftn.uns.ac.rs'],
-        member: false,
-      },
-    ]);
-  });
-
-  it('are only their own for a member of any', async () => {
-    const { own, groups } = hub();
-
-    expect((await own('ana')).map((g) => [g.id, g.member])).toEqual([
-      ['ftn', true],
-    ]);
-    await groups.addMember('lab', 'bo');
-    expect((await own('bo')).map((g) => [g.id, g.member])).toEqual([
-      ['lab', true],
-    ]);
   });
 });

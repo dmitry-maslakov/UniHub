@@ -1904,7 +1904,7 @@ export interface operations {
                     "application/json": components["schemas"]["EmailResponse"];
                 };
             };
-            /** @description CODE_WRONG (a try spent; `attemptsLeft` in the body), CODE_EXPIRED (expired, 5 tries spent, or 10 wrong tries of the address today: add it again) */
+            /** @description CODE_WRONG (a try spent; `attemptsLeft` in the body), CODE_EXPIRED (expired, 5 tries spent, or 10 wrong tries of yours of the address today) */
             400: {
                 headers: {
                     [name: string]: unknown;

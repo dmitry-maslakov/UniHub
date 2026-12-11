@@ -13,10 +13,14 @@ export const CODE_ATTEMPTS = 5;
 // is mail the hub sends to someone
 export const MAX_EMAILS = 5;
 
-// What an address takes, whoever adds it and however often it's removed
-// and added again (AddressLimits keeps them apart from the rows): a code
-// once a minute, five a day, and ten wrong tries a day, past which no code
-// of it is taken till the day is out.
+// What an address takes, however often it's removed and added again
+// (AddressLimits keeps them apart from the rows): a code once a minute and
+// five a day, whoever asks for them; and ten wrong tries a day by one user,
+// past which no code of it is taken from that user till the day is out.
+// Wrong tries are counted per user, so nobody can lock an address's owner
+// out by guessing; codes asked for are counted per address, so nobody can
+// have it mailed without end, at the cost that someone asking for its codes
+// can delay its owner by up to a day.
 export const RESEND_AFTER_MS = 60 * 1000;
 export const ADDRESS_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const CODES_PER_ADDRESS = 5;
@@ -116,21 +120,26 @@ export function checkSending({ recent, sent }: Sending) {
   if (sent > CODES_PER_ADDRESS) throw new TooManyCodesError();
 }
 
-// past the day's wrong tries, an address takes no code
+// past the day's wrong tries of a user, an address takes no code of theirs
 export const triesSpent = (failures: number) =>
   failures >= FAILED_TRIES_PER_ADDRESS;
 
-// An address's counts, across users and rows (Redis): what a removed row
+// An address's counts, apart from its rows (Redis): what a removed row
 // would otherwise forget
 export abstract class AddressLimits {
-  // a code to send: none counted when one went within `cooldownMs`
+  // a code to send, whoever asks: none counted when one went within
+  // `cooldownMs`; the window starts with its first code
   abstract sending(
     address: string,
     limits: { cooldownMs: number; windowMs: number },
   ): Promise<Sending>;
-  // a wrong try, counted; the day's so far
-  abstract failed(address: string, windowMs: number): Promise<number>;
-  abstract failures(address: string): Promise<number>;
+  // a wrong try of the user's, counted; theirs of the day so far
+  abstract failed(
+    address: string,
+    userId: string,
+    windowMs: number,
+  ): Promise<number>;
+  abstract failures(address: string, userId: string): Promise<number>;
 }
 
 export abstract class UserEmailRepository {
@@ -147,12 +156,15 @@ export abstract class UserEmailRepository {
     email: string,
     code: PendingCode,
   ): Promise<boolean>;
-  // A wrong try, spent only off a code still alive, as one step in the
-  // database: the tries spent now, null when it was dead (expired, spent,
-  // replaced or verified meanwhile).
+  // A wrong try, spent only off the code it was checked against (`codeHash`,
+  // the one waiting then) while still alive, as one step in the database:
+  // the tries spent now, null when it was dead (expired, spent, replaced by
+  // a new code or verified meanwhile). A try on an old code never spends
+  // one of the new.
   abstract spendTry(
     userId: string,
     email: string,
+    codeHash: string,
     now: Date,
   ): Promise<number | null>;
   // Verified, only if the code waiting is still this one and alive, as one

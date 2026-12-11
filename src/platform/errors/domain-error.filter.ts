@@ -41,8 +41,9 @@ export class DomainErrorFilter extends BaseExceptionFilter {
     super.catch(
       new HttpException(
         {
-          ...(answer.getResponse() as object),
+          // first, so none overrides Nest's own fields or the code
           ...error.details,
+          ...(answer.getResponse() as object),
           code: error.reason,
         },
         answer.getStatus(),

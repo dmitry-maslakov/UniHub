@@ -99,9 +99,9 @@ export class PrismaUserEmailRepository extends UserEmailRepository {
     return count > 0;
   }
 
-  async spendTry(userId: string, email: string, now: Date) {
+  async spendTry(userId: string, email: string, codeHash: string, now: Date) {
     const [row] = await this.txHost.tx.userEmail.updateManyAndReturn({
-      where: { userId, email, ...alive(now) },
+      where: { userId, email, codeHash, ...alive(now) },
       data: { codeAttempts: { increment: 1 } },
       select: { codeAttempts: true },
     });

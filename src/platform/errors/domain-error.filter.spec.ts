@@ -24,7 +24,7 @@ class AwayError extends UnavailableError {
 class TriesError extends ConflictError {
   readonly reason = 'TRIES';
   get details() {
-    return { attemptsLeft: 2 };
+    return { attemptsLeft: 2, statusCode: 200, code: 'OTHER' };
   }
 }
 
@@ -70,10 +70,10 @@ describe('DomainErrorFilter', () => {
     });
   });
 
-  it('answers its details beside the code', () => {
+  it("answers its details beside the code, never over Nest's fields or the code", () => {
     expect(http(new TriesError('wrong'))).toMatchObject({
       status: 409,
-      body: { code: 'TRIES', attemptsLeft: 2 },
+      body: { statusCode: 409, code: 'TRIES', attemptsLeft: 2 },
     });
   });
 

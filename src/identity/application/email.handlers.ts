@@ -97,7 +97,7 @@ export class AddEmailHandler implements ICommandHandler<AddEmailCommand> {
 
 // The code entered: right, the address counts for the user's groups from
 // the next request on; wrong, a try is spent, of the code and of the
-// address's day, and the error says how many are left.
+// user's day on the address, and the error says how many are left.
 @CommandHandler(VerifyEmailCommand)
 export class VerifyEmailHandler implements ICommandHandler<VerifyEmailCommand> {
   constructor(
@@ -112,18 +112,26 @@ export class VerifyEmailHandler implements ICommandHandler<VerifyEmailCommand> {
     const email = await this.emails.find(userId, address);
     if (!email) throw new EmailNotFoundError(address);
     if (email.verifiedAt) throw new EmailAlreadyAddedError(address);
-    if (triesSpent(await this.limits.failures(address)))
+    if (triesSpent(await this.limits.failures(address, userId)))
       throw new CodeDeadError();
     const now = new Date();
     const hash = this.hasher.hash(address, code);
     const check = email.check(hash, now);
     if (check === 'dead') throw new CodeDeadError();
     if (check === 'wrong') {
-      const [spent, failures] = await Promise.all([
-        this.emails.spendTry(userId, address, now),
-        this.limits.failed(address, ADDRESS_WINDOW_MS),
-      ]);
+      const spent = await this.emails.spendTry(
+        userId,
+        address,
+        email.code!.hash,
+        now,
+      );
       if (spent === null) throw new CodeDeadError();
+      // counted only once a try was spent: a dead code costs the day nothing
+      const failures = await this.limits.failed(
+        address,
+        userId,
+        ADDRESS_WINDOW_MS,
+      );
       throw new CodeWrongError(
         triesSpent(failures) ? 0 : CODE_ATTEMPTS - spent,
       );

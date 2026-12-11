@@ -3,8 +3,12 @@ import type { Redis } from 'ioredis';
 import { REDIS } from '../../platform/redis/redis.module.js';
 import { AddressLimits } from '../domain/emails.js';
 
-const key = (address: string, what: 'cooldown' | 'sent' | 'failed') =>
+const key = (address: string, what: 'cooldown' | 'sent') =>
   `identity:school-email:${what}:${address}`;
+
+// a user's wrong tries of an address: neither holds a newline
+const failedKey = (address: string, userId: string) =>
+  `identity:school-email:failed:${userId}\n${address}`;
 
 // A counter per address and window, made with the first hit and gone with
 // its window: kept apart from the rows, so a row removed and added again
@@ -38,12 +42,12 @@ export class RedisAddressLimits extends AddressLimits {
     };
   }
 
-  failed(address: string, windowMs: number) {
-    return this.hit(key(address, 'failed'), windowMs);
+  failed(address: string, userId: string, windowMs: number) {
+    return this.hit(failedKey(address, userId), windowMs);
   }
 
-  async failures(address: string) {
-    return Number((await this.redis.get(key(address, 'failed'))) ?? 0);
+  async failures(address: string, userId: string) {
+    return Number((await this.redis.get(failedKey(address, userId))) ?? 0);
   }
 
   // the window starts with its first hit (PEXPIRE NX)
