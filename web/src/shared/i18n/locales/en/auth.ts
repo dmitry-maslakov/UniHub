@@ -41,6 +41,9 @@ export default {
     expired: 'This code has expired.',
     newCode: 'Get a new code',
     withEmail: 'Sign in with email instead',
+    remember: 'Remember me on this device',
+    rememberHint:
+      'Unchecked, you are signed out when the browser closes, or after a day.',
   },
   signUp: {
     title: 'Create your account',

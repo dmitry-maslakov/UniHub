@@ -44,6 +44,9 @@ export default {
     expired: 'Ovaj kod je istekao.',
     newCode: 'Novi kod',
     withEmail: 'Prijavi se imejlom',
+    remember: 'Zapamti me na ovom uređaju',
+    rememberHint:
+      'Ako nije čekirano, odjava je kad se pregledač zatvori, ili posle jednog dana.',
   },
   signUp: {
     title: 'Napravi nalog',

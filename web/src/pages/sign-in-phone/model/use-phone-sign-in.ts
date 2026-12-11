@@ -1,7 +1,7 @@
 import { useTimeout } from '@mantine/hooks';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSessionActions } from '@/entities/session';
 import { pollToken, requestCode } from '../api/device-sign-in';
 
@@ -9,8 +9,11 @@ import { pollToken, requestCode } from '../api/device-sign-in';
 const SLOW_DOWN_SECONDS = 5;
 
 // A code for this screen, polled until a phone answers it; approved, the
-// session is read again and the screen goes on to `next`
-export function usePhoneSignIn(next: string) {
+// session is read again and the screen goes on to `next`. Whether to remember
+// this screen is read at each poll, so changing it doesn't restart the code
+export function usePhoneSignIn(next: string, remember: boolean) {
+  const rememberRef = useRef(remember);
+  rememberRef.current = remember;
   const router = useRouter();
   const { refresh } = useSessionActions();
   const [attempt, setAttempt] = useState(0);
@@ -36,7 +39,7 @@ export function usePhoneSignIn(next: string) {
 
   const poll = useQuery({
     queryKey: ['auth', 'device-token', code.data?.device_code],
-    queryFn: () => pollToken(code.data!.device_code),
+    queryFn: () => pollToken(code.data!.device_code, rememberRef.current),
     enabled: !!code.data && waited,
     gcTime: 0,
     retry: false,
