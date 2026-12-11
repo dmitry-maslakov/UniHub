@@ -510,7 +510,7 @@ export function setup(
     owned,
     configure,
     directory,
-    seed: new Seed(directory, registry, configure),
+    seed: new Seed(directory, registry, configure, owned),
     own: new OwnConnections(connections, registry, configure),
     subscribing: new Subscriptions(connections, subscriptions, groups),
     keys: new ConnectorKeys(registry, keys),

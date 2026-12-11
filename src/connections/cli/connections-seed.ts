@@ -31,6 +31,7 @@ const SETTLE_MS = 1000;
 //                                #   the one there is (the connector's own
 //                                #   label otherwise)
 //       settings: { ... }        # the answers to the kind's form
+//       removed: true            # optional: take the connection away
 //
 // A connection is configured with its connector as an admin's would be
 // (Configure), so the connector checks its settings; one that only pulls
@@ -60,10 +61,11 @@ export async function seedConnections(
   for (const { what, outcome, detail } of lines)
     console.log(`${outcome.padEnd(9)} ${what}${detail ? `: ${detail}` : ''}`);
   if (lines.some((l) => l.outcome === 'failed')) process.exitCode = 1;
-  // A connection made or changed asks for a run (RunRequestedEvent), whose
-  // handler the bus doesn't wait for: a moment for it before the app
-  // closes. One cut short leaves the connection to the worker, which
-  // schedules every connection as it starts.
-  if (lines.some((l) => l.outcome === 'created' || l.outcome === 'updated'))
+  // A connection made or changed asks for a run (RunRequestedEvent), and a
+  // removed one's schedule is dropped (ConnectionRemovedEvent), by handlers
+  // the bus doesn't wait for: a moment for them before the app closes. One
+  // cut short is set right by the worker, which reconciles every
+  // connection's schedule as it starts.
+  if (lines.some((l) => ['created', 'updated', 'removed'].includes(l.outcome)))
     await setTimeout(SETTLE_MS);
 }

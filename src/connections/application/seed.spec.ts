@@ -1,5 +1,5 @@
 import { manifest } from '../domain/connectors.fixtures.js';
-import { RunRequestedEvent } from '../domain/events.js';
+import { ConnectionRemovedEvent, RunRequestedEvent } from '../domain/events.js';
 import { builtin, done, form, setup } from './connections.fakes.js';
 import { seedDocument, type SeedDocument } from './seed.js';
 
@@ -220,6 +220,86 @@ describe('Seed', () => {
       outcome: 'failed',
       detail: 'repository: one of off, content',
     });
+  });
+
+  it('removes a connection marked removed, as an admin would, and nothing on later runs', async () => {
+    const t = run();
+    await t.seed.apply(doc(base));
+    const [news] = [...t.connections.rows.values()];
+    const marked = {
+      ...base,
+      connections: [{ ...base.connections[0], removed: true }],
+    };
+
+    const first = await t.seed.apply(doc(marked));
+    expect(first.at(-1)).toMatchObject({
+      outcome: 'removed',
+      detail: news.state.id,
+    });
+    expect([...t.connections.rows.values()].map((r) => r.state.label)).toEqual([
+      'Programmes',
+    ]);
+    expect(
+      t.events.published.some(
+        (e) =>
+          e instanceof ConnectionRemovedEvent &&
+          e.connectionId === news.state.id,
+      ),
+    ).toBe(true);
+
+    const second = await t.seed.apply(doc(marked));
+    expect(second.at(-1)).toMatchObject({
+      outcome: 'unchanged',
+      detail: 'none there',
+    });
+    expect(t.connections.rows.size).toBe(1);
+  });
+
+  it('removes only the connection of the group the entry names', async () => {
+    const t = run();
+    const same = {
+      connector: 'website',
+      settings: { url: 'https://faculty.example.edu', name: 'News' },
+    };
+    await t.seed.apply(
+      doc({
+        groups: base.groups,
+        connections: [
+          { ...same, owner: { group: 'all' } },
+          { ...same, owner: { group: 'ftn' } },
+        ],
+      }),
+    );
+    const [ftn] = t.directory.rows;
+    await t.seed.apply(
+      doc({
+        groups: base.groups,
+        connections: [{ ...same, owner: { group: 'all' }, removed: true }],
+      }),
+    );
+    expect([...t.connections.rows.values()].map((r) => r.state.owner)).toEqual([
+      { type: 'group', id: ftn.id },
+    ]);
+  });
+
+  it('finds a connection to remove by its label when its connector no longer settles it', async () => {
+    let gone = false;
+    const t = setup([website], {
+      answer: (r) =>
+        gone ? { userError: 'No such site' } : sectionOf(r.answersJson),
+    });
+    await t.seed.apply(doc(base));
+    gone = true;
+    const lines = await t.seed.apply(
+      doc({
+        ...base,
+        connections: [{ ...base.connections[0], removed: true }],
+      }),
+    );
+    expect(lines.at(-1)).toMatchObject({ outcome: 'removed' });
+    expect([...t.connections.rows.values()].map((r) => r.state.label)).toEqual([
+      'Programmes',
+    ]);
   });
 
   it('leaves the group of everyone undeclared', async () => {

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { kindsFor } from '../domain/connector.js';
 import { NoSuchConnectorError } from '../domain/errors.js';
 import { Configure, type SeedOutcome } from './configure.js';
+import { Connections } from './connections.js';
 import { Connectors } from './connectors.js';
 import { GroupDirectory } from './ports.js';
 
@@ -52,6 +53,9 @@ export const seedDocument = z.strictObject({
         name: z.string().trim().min(1).max(200).optional(),
         // the answers to the kind's form, as an admin would give them
         settings: z.record(z.string(), z.json()).default({}),
+        // the connection taken away, with all read through it; an entry
+        // kept so marked removes nothing more on later runs
+        removed: z.boolean().default(false),
       }),
     )
     .default([]),
@@ -62,7 +66,7 @@ export type SeedDocument = z.output<typeof seedDocument>;
 // done yet, and is done by a later run; failed is the operator's to fix
 export interface SeedLine {
   what: string;
-  outcome: SeedOutcome | 'skipped' | 'failed';
+  outcome: SeedOutcome | 'removed' | 'skipped' | 'failed';
   detail?: string;
 }
 
@@ -76,13 +80,15 @@ const domainsOf = (domains: readonly string[]) =>
 // external connectors registered, groups' connections configured with the
 // connector (Configure) and left alone when nothing of theirs changed. So
 // a second run changes nothing. Nothing the document doesn't name is
-// removed. Each line stands on its own: one that fails leaves the rest.
+// removed; a connection it marks `removed` is, as an admin removes one.
+// Each line stands on its own: one that fails leaves the rest.
 @Injectable()
 export class Seed {
   constructor(
     private readonly groups: GroupDirectory,
     private readonly connectors: Connectors,
     private readonly configure: Configure,
+    private readonly connections: Connections,
   ) {}
 
   async apply(document: SeedDocument): Promise<SeedLine[]> {
@@ -177,6 +183,21 @@ export class Seed {
             ? ALL_GROUP
             : bySlug.get(entry.owner.group)?.id;
         if (!group) throw new Error(`no group "${entry.owner.group}"`);
+        if (entry.removed) {
+          const there = await this.configure.seeded(
+            group,
+            connector.id,
+            kind,
+            entry.settings as JsonObject,
+            entry.name,
+            typeof entry.settings.name === 'string'
+              ? entry.settings.name
+              : undefined,
+          );
+          if (!there) return { outcome: 'unchanged', detail: 'none there' };
+          await this.connections.removeConnection(there);
+          return { outcome: 'removed', detail: there.id };
+        }
         const { connection, outcome } = await this.configure.seed(
           group,
           connector.id,
