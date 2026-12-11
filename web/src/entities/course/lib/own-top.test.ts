@@ -24,7 +24,6 @@ const course = (...sourceCourses: Source[]): Schemas['CourseResponse'] => ({
   mode: 'main',
   defaultMode: 'main',
   modeSet: false,
-  hidden: false,
 });
 
 describe('ownTopOf', () => {

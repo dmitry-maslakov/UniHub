@@ -64,16 +64,6 @@ export interface ConnectionView {
   perUser: boolean;
 }
 
-// A group's connection as a member of the group sees it: what it is,
-// never its settings or owner, which are the admins' who configured it
-export interface GroupConnectionView {
-  id: string;
-  connector: string;
-  kind: string;
-  label: string;
-  status: ConnectionStatus;
-}
-
 export const fieldView = (field: Field): FieldView => ({
   key: field.key,
   label: field.label,
@@ -119,18 +109,3 @@ export function connectionView(
     perUser,
   };
 }
-
-// the user's groups' connections among those they read through, as a
-// member sees them
-export const groupConnectionsView = (
-  accessible: readonly Connection[],
-): GroupConnectionView[] =>
-  accessible
-    .filter((connection) => connection.owner.type === 'group')
-    .map(({ snapshot: s }) => ({
-      id: s.id,
-      connector: s.connectorId,
-      kind: s.kind,
-      label: s.label,
-      status: s.status,
-    }));

@@ -110,36 +110,6 @@ export class CoursesController {
     await this.modes.reset(userId, slug);
   }
 
-  @Put(':slug/hidden')
-  @Limited('courses')
-  @ApiTooManyRequestsResponse({ description: '30 a minute' })
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiNoContentResponse({
-    description: 'the same as `PUT /mode` with `background`, which replaces it',
-  })
-  @ApiNotFoundResponse()
-  async hide(
-    @CurrentUserId() userId: string,
-    @Param('slug', { schema: CourseSlug }) slug: CourseSlug,
-  ) {
-    await this.modes.hide(userId, slug);
-  }
-
-  @Delete(':slug/hidden')
-  @Limited('courses')
-  @ApiTooManyRequestsResponse({ description: '30 a minute' })
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiNoContentResponse({
-    description: 'the same as `DELETE /mode`, which replaces it',
-  })
-  @ApiNotFoundResponse()
-  async show(
-    @CurrentUserId() userId: string,
-    @Param('slug', { schema: CourseSlug }) slug: CourseSlug,
-  ) {
-    await this.modes.show(userId, slug);
-  }
-
   @Get(':slug/processing')
   @Limited('api')
   @ApiOkResponse({

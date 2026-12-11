@@ -64,7 +64,6 @@ const setup = ({
           mode: 'main',
           defaultMode: 'main',
           modeSet: false,
-          hidden: false,
         },
       ]),
     ),

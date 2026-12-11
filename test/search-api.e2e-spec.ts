@@ -368,7 +368,7 @@ describe('search API', { timeout: 60_000 }, () => {
   });
 
   // which courses `default` covers is course-search.spec's: here, that the
-  // route takes `scope` (and `shown`) and cuts by the user's own modes
+  // route takes `scope` and cuts by the user's own modes
   it('searches by default the courses on My courses or in search, everything with `scope=all`', async () => {
     const student = await reader('modes');
     const results = async (query: Record<string, string>) =>
@@ -379,7 +379,6 @@ describe('search API', { timeout: 60_000 }, () => {
 
     // everyone's course: the background, by default
     expect(await results({ scope: 'default' })).toEqual([]);
-    expect(await results({ shown: 'true' })).toEqual([]);
     expect((await results({ scope: 'all' }))[0]).toBe(items.networks);
     expect((await results({}))[0]).toBe(items.networks);
 
@@ -389,7 +388,6 @@ describe('search API', { timeout: 60_000 }, () => {
       .send({ mode: 'search' })
       .expect(204);
     expect((await results({ scope: 'default' }))[0]).toBe(items.networks);
-    expect((await results({ shown: 'true' }))[0]).toBe(items.networks);
 
     await search(student, { q: 'mrežama', scope: 'mine' }).expect(400);
   });

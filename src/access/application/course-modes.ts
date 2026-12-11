@@ -34,20 +34,6 @@ export class CourseModes {
     );
   }
 
-  // The old clients' hiding, till they're gone: hidden is the background,
-  // shown again is the default. A course with nothing to hide is as good as
-  // hidden
-  async hide(userId: string, slug: CourseSlug) {
-    const tops = await this.topsOf(userId, slug);
-    await this.commands.execute(
-      new SetCourseModeCommand(userId, tops, 'background'),
-    );
-  }
-
-  show(userId: string, slug: CourseSlug) {
-    return this.reset(userId, slug);
-  }
-
   private async topsOf(userId: string, slug: CourseSlug) {
     const { course } = await this.readable.course(userId, slug);
     return course.tops.map(({ space, key }) => ({ space, key }));

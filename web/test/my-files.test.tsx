@@ -37,7 +37,6 @@ const notes = {
   mode: 'main',
   defaultMode: 'main',
   modeSet: false,
-  hidden: false,
 };
 const os = {
   slug: 'os',
@@ -50,7 +49,6 @@ const os = {
   mode: 'main',
   defaultMode: 'main',
   modeSet: false,
-  hidden: false,
 };
 const subfolder = {
   id: SUB,

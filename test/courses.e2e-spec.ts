@@ -317,7 +317,7 @@ describe('reading courses', { timeout: 20_000 }, () => {
     ).toMatchObject([{ name: 'notes.pdf' }]);
   });
 
-  it("shows a user's own top item an app from before linked to a course to them alone", async () => {
+  it("shows a user's own top item an admin's link names in a course to them alone", async () => {
     const db = app.get(PrismaService);
     await db.connector.create({
       data: {
@@ -355,24 +355,15 @@ describe('reading courses', { timeout: 20_000 }, () => {
     const { id: notes } = await db.item.findUniqueOrThrow({
       where: { space_key: { space, key: 'notes' } },
     });
-    // linked as an app from before showed a folder in a course (a
-    // placement now, README, Course placement), which the migration's
-    // trigger refuses now (a write conflict, 40001: Prisma's P2034): the
-    // admins' list and grants keep leaving one out till none is left
+    // a user shows a folder in a course by a placement (README, Course
+    // placement), but an admin's link names any space and key blindly, a
+    // user's own too: the admins' list and grants leave one out
     const { id: osCourse } = await db.course.findUniqueOrThrow({
       where: { slug: 'courses-e2e-os' },
     });
-    const link = db.courseLink.create({
+    await db.courseLink.create({
       data: { space, key: 'notes', courseId: osCourse },
     });
-    await expect(link).rejects.toMatchObject({ code: 'P2034' });
-    // as one written before the migration
-    await db.$transaction([
-      db.$executeRaw`SET LOCAL session_replication_role = replica`,
-      db.courseLink.create({
-        data: { space, key: 'notes', courseId: osCourse },
-      }),
-    ]);
 
     const course = (await courses(reader([own, ana, ftn]))).find(
       ({ slug }) => slug === 'courses-e2e-os',

@@ -100,7 +100,6 @@ model Connection {
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
   secret      ConnectionSecret?
-  subscribers Subscription[]
   links       Link[]
   sets        ConnectionSet[]
   runs        Run[]
@@ -116,20 +115,6 @@ model ConnectionSecret {
   connection   Connection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
   sealed       String
   updatedAt    DateTime   @updatedAt
-}
-
-// A user's subscription to a group's connection, from before course modes
-// (README, Course modes): moved to CourseSetting, its writes refused by a
-// trigger, dropped once no app from before runs. userId is identity's, not
-// a foreign key
-model Subscription {
-  userId       String
-  connectionId String
-  connection   Connection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
-  createdAt    DateTime   @default(now())
-
-  @@id([userId, connectionId])
-  @@index([connectionId])
 }
 
 // how a user keeps a course they read (README, Course modes): on My

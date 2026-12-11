@@ -14,8 +14,10 @@ import { connectorSql } from './links.sql.js';
 // What admins read of the courses they made and the top items they link.
 // Only the links of groups' connections, or of the sets they use, name a
 // top item to an admin, whatever those connections' status: what a user's
-// own connection holds is theirs (queries.ts). So is a link a user made of
-// their own top item (a space of a connection they own) to a course
+// own connection holds is theirs (queries.ts). So is a link of a top item of
+// a space of a user's own personal connection (their uploads'): a user shows
+// one in a course by a placement, but an admin's link names any space and
+// key blindly (LinkTopItemHandler), so one may still name it
 const ofGroups = Prisma.sql`(
   EXISTS (SELECT 1 FROM "Connection" c
     WHERE c.id = l."connectionId" AND c."ownerType" = 'group')

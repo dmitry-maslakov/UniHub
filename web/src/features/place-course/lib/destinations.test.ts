@@ -32,7 +32,6 @@ const course = (
   mode: 'main',
   defaultMode: 'main',
   modeSet: false,
-  hidden: false,
 });
 
 const wiki = course('t~wiki', 'Wiki OS', [source('wiki', 'pmwiki')]);

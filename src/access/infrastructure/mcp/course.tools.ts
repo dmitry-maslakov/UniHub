@@ -45,11 +45,7 @@ export class CourseTools {
     annotations: readOnly,
   })
   async courses(@McpUserId() userId: string) {
-    // `mode` says what `hidden` did, which the web app's old clients read
-    const courses = (await this.processing.listing(userId)).map((listed) => {
-      const { hidden: _, ...course } = listed;
-      return course;
-    });
+    const courses = await this.processing.listing(userId);
     const note = courses.length
       ? null
       : await this.reader.noCourses(userId, this.pages.url('/sources'));

@@ -9,7 +9,6 @@ import { StorageModule } from '../storage/contracts.js';
 import { CourseGrants } from './application/course-grants.js';
 import { CourseProcessing } from './application/course-processing.js';
 import { CourseReader } from './application/course-reader.js';
-import { ConnectionModes } from './application/connection-modes.js';
 import { CourseModes } from './application/course-modes.js';
 import { PlaceCourseHandler } from './application/course-placement.js';
 import { PageRenderer } from './application/renderer.js';
@@ -23,7 +22,6 @@ import { FilesController } from './infrastructure/http/files.controller.js';
 import { HubCoursesController } from './infrastructure/http/hub-courses.controller.js';
 import { ItemsController } from './infrastructure/http/items.controller.js';
 import { PlacementsController } from './infrastructure/http/placements.controller.js';
-import { SubscriptionsController } from './infrastructure/http/subscriptions.controller.js';
 import { CourseTools } from './infrastructure/mcp/course.tools.js';
 import { McpHttpController } from './infrastructure/mcp/mcp-http.controller.js';
 import { McpRequestMiddleware } from './infrastructure/mcp/mcp-request.middleware.js';
@@ -37,8 +35,7 @@ import { AccessSearchModule } from './search.module.js';
 // through CourseReader, every search through CourseSearch, both cut to the
 // user's AccessScope (Readable), every grant through CourseGrants. A user
 // sets where they find a course (README, Course modes) through CourseModes,
-// which connections keeps, the old clients' subscriptions through
-// ConnectionModes; and shows a course of their own in another course they
+// which connections keeps; and shows a course of their own in another course they
 // read (README, Course placement) by PlaceCourseCommand, which their
 // uploads' folders take too.
 @Module({
@@ -59,7 +56,6 @@ import { AccessSearchModule } from './search.module.js';
     DownloadsController,
     CourseAccessController,
     HubCoursesController,
-    SubscriptionsController,
     PlacementsController,
     McpHttpController,
     CourseTools,
@@ -67,7 +63,6 @@ import { AccessSearchModule } from './search.module.js';
   providers: [
     CourseReader,
     CourseModes,
-    ConnectionModes,
     CourseProcessing,
     { provide: PageRenderer, useClass: SharpPdfiumRenderer },
     Downloads,

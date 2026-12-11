@@ -124,7 +124,6 @@ describe('course admin routes', { timeout: 20_000 }, () => {
       mode: 'background',
       defaultMode: 'background',
       modeSet: false,
-      hidden: false,
     });
 
     await admin.delete(top('site/1388')).expect(204);

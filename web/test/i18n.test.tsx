@@ -93,7 +93,6 @@ describe('languages', () => {
             mode: 'main',
             defaultMode: 'main',
             modeSet: false,
-            hidden: false,
           },
         ]),
       ),

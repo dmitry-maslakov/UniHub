@@ -19,7 +19,6 @@ import { Connectors } from './connectors.js';
 import { CoursePlacements } from './course-placements.js';
 import { CourseSettings } from './course-settings.js';
 import { OwnConnections } from './own-connections.js';
-import { groupConnectionsView } from './views.js';
 import {
   AccessibleConnectionsQuery,
   AnnounceManifestCommand,
@@ -32,7 +31,6 @@ import {
   OwnConnectionQuery,
   CoursePlacementsOfQuery,
   CourseSettingsOfQuery,
-  GroupConnectionsQuery,
   PushRunCommand,
   RejectConnectionCommand,
   RemoveCoursePlacementCommand,
@@ -65,15 +63,6 @@ export class AccessibleConnectionsHandler implements IQueryHandler<AccessibleCon
         };
       },
     );
-  }
-}
-
-@QueryHandler(GroupConnectionsQuery)
-export class GroupConnectionsHandler implements IQueryHandler<GroupConnectionsQuery> {
-  constructor(private readonly connections: Connections) {}
-
-  async execute({ userId }: GroupConnectionsQuery) {
-    return groupConnectionsView(await this.connections.accessible(userId));
   }
 }
 

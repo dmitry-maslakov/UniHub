@@ -16,7 +16,6 @@ const course = (
   mode,
   defaultMode: mode,
   modeSet: false,
-  hidden: false,
 });
 
 const os = course('os', 'Operativni sistemi', 'main');

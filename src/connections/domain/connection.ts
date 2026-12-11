@@ -157,6 +157,6 @@ export abstract class ConnectionRepository {
   abstract save(connection: Connection, sealed: string | null): Promise<void>;
   // the status and epoch alone
   abstract saveStatus(connection: Connection): Promise<void>;
-  // with all that hangs off it: secrets, links, sets, subscriptions, runs
+  // with all that hangs off it: secrets, links, sets, runs
   abstract remove(id: string): Promise<void>;
 }

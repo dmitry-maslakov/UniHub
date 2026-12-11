@@ -12,9 +12,7 @@ import {
 import {
   COURSE_MODES,
   type CourseMode,
-  type ConnectionStatus,
 } from '../../../connections/contracts.js';
-import type { SubscriptionView } from '../../application/connection-modes.js';
 import type { PlacedBy, Via } from '../../application/grouping.js';
 import type { SuggestedHost } from '../../application/suggestions.js';
 import type {
@@ -120,11 +118,6 @@ export class CourseResponse implements CourseView {
   defaultMode!: CourseMode;
   @ApiProperty({ description: 'you set some source course of it' })
   modeSet!: boolean;
-  @ApiProperty({
-    description:
-      'set to the background (`modeSet` and `mode` background): `mode` replaces it',
-  })
-  hidden!: boolean;
 }
 
 export class SuggestedIntoResponse implements SuggestedHost {
@@ -404,18 +397,4 @@ export class LinkableResponse implements LinkableView {
   total!: number;
   @ApiProperty({ type: [LinkableTopItemResponse], description: 'by title' })
   topItems!: LinkableTopItemResponse[];
-}
-
-export class GroupConnectionResponse implements SubscriptionView {
-  @ApiProperty() id!: string;
-  @ApiProperty({ example: 'canvas' }) connector!: string;
-  @ApiProperty() kind!: string;
-  @ApiProperty() label!: string;
-  @ApiProperty({ enum: ['active', 'rejected', 'disabled'] })
-  status!: ConnectionStatus;
-  @ApiProperty({
-    description:
-      'every course you read through it is on My courses (README, Course modes)',
-  })
-  subscribed!: boolean;
 }
