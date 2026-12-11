@@ -17,6 +17,7 @@ import {
   ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiTags,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import type { z } from 'zod';
 import { ADMIN_ROLE, Roles } from '../../../identity/contracts.js';
@@ -58,6 +59,10 @@ export class CoursesAdminController {
       'linked, whether a connector has reported the top item yet or not; one linked elsewhere moves here',
   })
   @ApiNotFoundResponse({ description: 'no such course' })
+  @ApiUnprocessableEntityResponse({
+    description:
+      "`OWN_SPACE`: a space of a user's own connection (their uploads'), whose top items only its user places in a course",
+  })
   async link(
     @Body({ schema: courseLink })
     { course, year, ...top }: z.output<typeof courseLink>,

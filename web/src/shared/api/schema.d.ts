@@ -1550,6 +1550,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description `OWN_SPACE`: a space of a user's own connection (their uploads'), whose top items only its user places in a course */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     CoursesAdminController_unlink: {

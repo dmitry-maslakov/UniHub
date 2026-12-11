@@ -167,6 +167,9 @@
           },
           "404": {
             "description": "no such course"
+          },
+          "422": {
+            "description": "`OWN_SPACE`: a space of a user's own connection (their uploads'), whose top items only its user places in a course"
           }
         },
         "security": [

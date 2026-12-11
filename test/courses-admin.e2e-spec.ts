@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import type { Mail } from '../src/identity/domain/mailer.js';
+import { PrismaService } from '../src/platform/database/prisma.service.js';
 import { bootApp } from './app.js';
 import { accounts, ORIGIN } from './accounts.js';
 import { sources } from './sources.js';
@@ -138,6 +139,37 @@ describe('course admin routes', { timeout: 20_000 }, () => {
         course: 'nope',
       })
       .expect(404);
+  });
+
+  it("refuses a top item of a user's own personal connection", async () => {
+    const db = app.get(PrismaService);
+    await db.connector.create({
+      data: {
+        id: 'admin-test-uploads',
+        transport: 'builtin',
+        trust: 'personal',
+        perUser: true,
+        confirms: false,
+      },
+    });
+    await db.connection.create({
+      data: {
+        connectorId: 'admin-test-uploads',
+        kind: 'k',
+        ownerType: 'user',
+        ownerId: await userId('student@admin.test'),
+        label: 'uploads',
+        space: 'p:admin-test-uploads',
+      },
+    });
+    const refused = await admin
+      .put('/api/course-links', {
+        space: 'p:admin-test-uploads',
+        key: 'notes',
+        course: 'admin-os',
+      })
+      .expect(422);
+    expect(refused.body.code).toBe('OWN_SPACE');
   });
 
   it('checks a top item named against its schema', async () => {
