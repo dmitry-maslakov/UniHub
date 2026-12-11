@@ -71,18 +71,3 @@ export class VisibleHashesQuery extends Query<string[]> {
     super();
   }
 }
-
-// The top items each of these connections reads, by their space and key:
-// those of its own links and of the sets it uses. Whatever its status: the
-// caller names the connections it reads through
-export interface ConnectionTopItem {
-  connectionId: string;
-  space: string;
-  key: string;
-}
-
-export class ConnectionTopItemsQuery extends Query<ConnectionTopItem[]> {
-  constructor(public readonly connectionIds: readonly string[]) {
-    super();
-  }
-}

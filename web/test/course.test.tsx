@@ -61,7 +61,6 @@ const setup = (items: unknown[] = posts, files: unknown[] = [file(1)]) => {
           mode: 'main',
           defaultMode: 'main',
           modeSet: false,
-          hidden: false,
         },
       ]),
     ),
@@ -802,7 +801,6 @@ describe('a course', () => {
             mode: 'main',
             defaultMode: 'main',
             modeSet: false,
-            hidden: false,
           },
         ]),
       ),
@@ -884,7 +882,6 @@ describe('a course', () => {
       mode,
       defaultMode: 'background',
       modeSet: mode !== 'background',
-      hidden: false,
     });
     server.use(
       http.get(api('/courses/catalog~net'), () => HttpResponse.json(net())),
@@ -1063,7 +1060,6 @@ describe('course placement', () => {
     mode: 'background',
     defaultMode: 'background',
     modeSet: false,
-    hidden: false,
   });
   const wiki = course('t~wiki', 'Wiki OS', [
     source(WIKI, 'pmwiki', 'Wiki OS', null),

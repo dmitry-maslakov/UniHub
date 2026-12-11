@@ -38,8 +38,6 @@ export interface CourseView {
   mode: CourseMode;
   defaultMode: CourseMode;
   modeSet: boolean;
-  // set to the background: the old clients' hidden. Read as any other
-  hidden: boolean;
 }
 
 // one course, with the course on My courses it may be placed in
@@ -97,7 +95,6 @@ export const courseView = ({
   mode,
   defaultMode,
   modeSet,
-  hidden,
 }: GroupedCourse): CourseView => ({
   slug,
   name,
@@ -105,7 +102,6 @@ export const courseView = ({
   mode,
   defaultMode,
   modeSet,
-  hidden,
   sourceCourses: tops.map(
     ({
       itemId,

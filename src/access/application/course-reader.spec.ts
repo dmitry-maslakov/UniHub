@@ -279,7 +279,6 @@ describe('CourseReader', () => {
         mode: 'main',
         defaultMode: 'main',
         modeSet: false,
-        hidden: false,
       },
     ]);
     expect(queries.sent).toContainEqual(new ListCoursesQuery(await anaReads()));
@@ -295,7 +294,6 @@ describe('CourseReader', () => {
       mode: 'background',
       defaultMode: 'main',
       modeSet: true,
-      hidden: true,
     });
     await r.items('ana', CourseSlug.parse('os'), { offset: 0, limit: 5 });
     expect(queries.sent).toContainEqual(

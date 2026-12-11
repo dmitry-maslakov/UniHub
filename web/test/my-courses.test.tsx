@@ -83,7 +83,6 @@ const os = {
   mode: 'main',
   defaultMode: 'main',
   modeSet: false,
-  hidden: false,
 };
 const algo = {
   slug: 'algo',
@@ -93,7 +92,6 @@ const algo = {
   mode: 'background',
   defaultMode: 'background',
   modeSet: false,
-  hidden: false,
 };
 
 describe('My courses', () => {

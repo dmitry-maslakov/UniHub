@@ -1,7 +1,7 @@
 // What connections tell the other modules, on the EventBus.
 
-// A connection is gone, with its links, sets and subscriptions (the
-// database's cascade): what was read through it alone may go too
+// A connection is gone, with its links and sets (the database's cascade):
+// what was read through it alone may go too
 export class ConnectionRemovedEvent {
   constructor(
     readonly connectionId: string,

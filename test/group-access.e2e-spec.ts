@@ -29,10 +29,6 @@ describe('group access', { timeout: 30_000 }, () => {
     (await get('/api/courses', cookie).expect(200)).body.map(
       (c: { slug: string }) => c.slug,
     );
-  const groupConnections = async (cookie: string) =>
-    (await get('/api/me/subscriptions', cookie).expect(200)).body.map(
-      (c: { id: string }) => c.id,
-    );
 
   let student: string;
   let outsider: string;
@@ -86,7 +82,6 @@ describe('group access', { timeout: 30_000 }, () => {
 
   it("reaches whom the group's email rule takes, though the group came after them", async () => {
     expect(await courses(student)).toContain('ftn-only');
-    expect(await groupConnections(student)).toContain(connectionId);
     const [post] = (
       await get('/api/courses/ftn-only/items', student).expect(200)
     ).body;
@@ -101,7 +96,6 @@ describe('group access', { timeout: 30_000 }, () => {
 
   it('reaches no one else, until an admin puts them in, and not after they are taken out', async () => {
     expect(await courses(outsider)).not.toContain('ftn-only');
-    expect(await groupConnections(outsider)).not.toContain(connectionId);
 
     const member = `/api/admin/groups/${groupId}/members/${await userId('b@gmail.com')}`;
     await http()
@@ -110,7 +104,6 @@ describe('group access', { timeout: 30_000 }, () => {
       .set('cookie', admin)
       .expect(204);
     expect(await courses(outsider)).toContain('ftn-only');
-    expect(await groupConnections(outsider)).toContain(connectionId);
 
     await http()
       .delete(member)
@@ -120,33 +113,24 @@ describe('group access', { timeout: 30_000 }, () => {
     expect(await courses(outsider)).not.toContain('ftn-only');
   });
 
-  // the modes' rules are grouping.spec's, course-modes.spec's and
-  // connection-modes.spec's: here, the routes and the settings' table
-  it("keeps a group's course in the background till its member sets it, and the old routes on modes", async () => {
+  // the modes' rules are grouping.spec's and course-modes.spec's: here, the
+  // routes and the settings' table
+  it("keeps a group's course in the background till its member sets it", async () => {
     const member = await signUp('modes@uns.ac.rs');
     const course = async () =>
       (await get('/api/courses/ftn-only', member).expect(200)).body as {
         mode: string;
         defaultMode: string;
         modeSet: boolean;
-        hidden: boolean;
       };
     const send = (method: 'put' | 'delete', path: string, body?: object) =>
       http()[method](path).set('cookie', member).send(body);
-    const subscribed = async () =>
-      (
-        (await get('/api/me/subscriptions', member).expect(200)).body as {
-          id: string;
-          subscribed: boolean;
-        }[]
-      ).find(({ id }) => id === connectionId)?.subscribed;
 
     expect(await course()).toEqual(
       expect.objectContaining({
         mode: 'background',
         defaultMode: 'background',
         modeSet: false,
-        hidden: false,
       }),
     );
     await send('put', '/api/courses/ftn-only/mode', { mode: 'search' }).expect(
@@ -166,23 +150,6 @@ describe('group access', { timeout: 30_000 }, () => {
       mode: 'background',
       modeSet: false,
     });
-
-    await send('put', '/api/courses/ftn-only/hidden').expect(204);
-    expect(await course()).toMatchObject({ mode: 'background', hidden: true });
-    await send('delete', '/api/courses/ftn-only/hidden').expect(204);
-    expect(await course()).toMatchObject({ modeSet: false, hidden: false });
-
-    expect(await subscribed()).toBe(false);
-    await send('put', `/api/me/subscriptions/${connectionId}`).expect(204);
-    expect(await subscribed()).toBe(true);
-    expect(await course()).toMatchObject({ mode: 'main', modeSet: true });
-    await send('delete', `/api/me/subscriptions/${connectionId}`).expect(204);
-    expect(await subscribed()).toBe(false);
-    expect(await course()).toMatchObject({ mode: 'background' });
-    await send(
-      'put',
-      '/api/me/subscriptions/00000000-0000-4000-8000-000000000000',
-    ).expect(404);
   });
 
   it("follows a change of the group's domains at once", async () => {

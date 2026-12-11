@@ -31,7 +31,6 @@ const course = (
   mode: 'main',
   defaultMode: 'main',
   modeSet: false,
-  hidden: false,
 });
 const item = (id: string, sourceCourseId: string, parentId: string | null) =>
   ({

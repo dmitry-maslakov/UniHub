@@ -69,9 +69,6 @@ export interface GroupedCourse {
   defaultMode: CourseMode;
   // some top item of its own is set (not one placed in it)
   modeSet: boolean;
-  // set to the background, as hiding was (the old routes' and clients'):
-  // read as any other
-  hidden: boolean;
 }
 
 export const keyOf = ({ space, key }: CourseKey) =>
@@ -251,6 +248,5 @@ function groupedCourse(
     mode,
     defaultMode: modeOfAll(tops.map(({ via }) => DEFAULT_MODES[via])),
     modeSet,
-    hidden: modeSet && mode === 'background',
   };
 }

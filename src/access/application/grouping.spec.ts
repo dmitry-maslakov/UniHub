@@ -46,7 +46,6 @@ const modes = (course: ReturnType<typeof grouped>[number]) => ({
   mode: course.mode,
   defaultMode: course.defaultMode,
   modeSet: course.modeSet,
-  hidden: course.hidden,
 });
 
 describe('grouped', () => {
@@ -92,7 +91,6 @@ describe('grouped', () => {
       mode: 'main',
       defaultMode: 'main',
       modeSet: false,
-      hidden: false,
     });
     // one set lower is outdone by the other's default
     expect(
@@ -101,7 +99,6 @@ describe('grouped', () => {
       mode: 'search',
       defaultMode: 'main',
       modeSet: true,
-      hidden: false,
     });
     expect(grouped([os], set('background', 'os-2026'), [], false)[0].mode).toBe(
       'background',
@@ -122,7 +119,7 @@ describe('grouped', () => {
     );
     expect(
       grouped([os], set('background', 'os-2026', 'os-wiki'), [], false)[0],
-    ).toMatchObject({ mode: 'background', modeSet: true, hidden: true });
+    ).toMatchObject({ mode: 'background', modeSet: true });
   });
 
   it('keeps a course with no top items on My courses, set by nothing', () => {
@@ -130,15 +127,7 @@ describe('grouped', () => {
       mode: 'main',
       defaultMode: 'main',
       modeSet: false,
-      hidden: false,
     });
-  });
-
-  it('marks hidden only a course set to the background, not one there by default', () => {
-    expect(grouped([wiki], [], [], false)[0].hidden).toBe(false);
-    expect(
-      grouped([wiki], set('background', 'wiki'), [], false)[0].hidden,
-    ).toBe(true);
   });
 
   it('tells a top item by its space and key', () => {
@@ -364,7 +353,7 @@ describe('grouped, with placements', () => {
     });
   });
 
-  it("says the course set, or hidden, by its own top items' settings alone", () => {
+  it("says the course set by its own top items' settings alone", () => {
     // the guest set: the host's mode, never the host set
     const guestSet = grouped(
       [notes, wiki],
@@ -375,7 +364,6 @@ describe('grouped, with placements', () => {
     expect(guestSet).toMatchObject({
       mode: 'background',
       modeSet: false,
-      hidden: false,
     });
     const hostSet = grouped(
       [notes, wiki],
@@ -383,6 +371,6 @@ describe('grouped, with placements', () => {
       [into('notes', { anchor: 'wiki' })],
       false,
     )[0];
-    expect(hostSet).toMatchObject({ modeSet: true, hidden: true });
+    expect(hostSet).toMatchObject({ mode: 'background', modeSet: true });
   });
 });

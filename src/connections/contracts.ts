@@ -14,7 +14,6 @@ export {
   OwnConnectionQuery,
   CoursePlacementsOfQuery,
   CourseSettingsOfQuery,
-  GroupConnectionsQuery,
   PushRunCommand,
   RejectConnectionCommand,
   RemoveCoursePlacementCommand,
@@ -29,12 +28,8 @@ export {
   type RunConnector,
 } from './application/queries.js';
 export { ConnectorTransport } from './application/ports.js';
-export type { ConnectionStatus } from './domain/connection.js';
 export type { ConnectorEntry } from './domain/connector.js';
-export type {
-  ConnectionView,
-  GroupConnectionView,
-} from './application/views.js';
+export type { ConnectionView } from './application/views.js';
 export {
   COURSE_MODES,
   type CourseKey,

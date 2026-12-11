@@ -15,7 +15,6 @@ const os = {
   mode: 'main',
   defaultMode: 'main',
   modeSet: false,
-  hidden: false,
 };
 
 const hub = () => {

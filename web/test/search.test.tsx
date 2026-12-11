@@ -13,7 +13,6 @@ const course = (slug: string, name: string, mode = 'main') => ({
   mode,
   defaultMode: mode,
   modeSet: false,
-  hidden: false,
 });
 
 const search = (

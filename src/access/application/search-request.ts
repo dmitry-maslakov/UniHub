@@ -33,8 +33,7 @@ export const SEARCH_SCOPES = ['default', 'all'] as const;
 export type SearchScope = (typeof SEARCH_SCOPES)[number];
 
 // The REST route's own: the web app's search covers the courses kept on My
-// courses and in search, which MCP's never cuts. `shown=true` is the old
-// clients' `scope=default`, till they're gone
+// courses and in search, which MCP's never cuts
 export const restSearchRequest = searchRequest.extend({
   scope: z
     .enum(SEARCH_SCOPES)
@@ -42,13 +41,5 @@ export const restSearchRequest = searchRequest.extend({
     .describe(
       'default: only the courses on My courses or in search; all: every course you read, those in the background too. Ignored with `course`',
     ),
-  shown: z
-    .stringbool()
-    .default(false)
-    .describe('true: the same as `scope=default`, which replaces it'),
 });
 export type RestSearchRequest = z.output<typeof restSearchRequest>;
-
-// what a REST search covers: `shown` is `scope=default`
-export const scopeOf = ({ scope, shown }: RestSearchRequest): SearchScope =>
-  shown ? 'default' : scope;

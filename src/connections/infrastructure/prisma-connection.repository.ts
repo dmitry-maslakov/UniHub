@@ -31,7 +31,7 @@ const toConnection = (row: Row) =>
 const ownerIs = ({ type, id }: Owner) => ({ ownerType: type, ownerId: id });
 
 // Secrets go with their connection by the foreign key's cascade, and so do
-// its links, sets, subscriptions and runs.
+// its links, sets and runs.
 @Injectable()
 export class PrismaConnectionRepository extends ConnectionRepository {
   constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {

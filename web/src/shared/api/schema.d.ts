@@ -228,22 +228,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/courses/{slug}/hidden": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["CoursesController_hide"];
-        post?: never;
-        delete: operations["CoursesController_show"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/courses/{slug}/processing": {
         parameters: {
             query?: never;
@@ -495,38 +479,6 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/me/subscriptions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SubscriptionsController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/me/subscriptions/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["SubscriptionsController_subscribe"];
-        post?: never;
-        delete: operations["SubscriptionsController_unsubscribe"];
         options?: never;
         head?: never;
         patch?: never;
@@ -962,8 +914,6 @@ export interface components {
             defaultMode: "main" | "search" | "background";
             /** @description you set some source course of it */
             modeSet: boolean;
-            /** @description set to the background (`modeSet` and `mode` background): `mode` replaces it */
-            hidden: boolean;
         };
         SuggestedIntoResponse: {
             /** @example os */
@@ -1005,8 +955,6 @@ export interface components {
             defaultMode: "main" | "search" | "background";
             /** @description you set some source course of it */
             modeSet: boolean;
-            /** @description set to the background (`modeSet` and `mode` background): `mode` replaces it */
-            hidden: boolean;
             /** @description for a course of its own not on My courses: the course on My courses sharing the most files with it by content (2 at least), to place it in; null for none */
             suggestedInto: components["schemas"]["SuggestedIntoResponse"] | null;
         };
@@ -1219,17 +1167,6 @@ export interface components {
             total: number;
             /** @description by title */
             topItems: components["schemas"]["LinkableTopItemResponse"][];
-        };
-        GroupConnectionResponse: {
-            id: string;
-            /** @example canvas */
-            connector: string;
-            kind: string;
-            label: string;
-            /** @enum {string} */
-            status: "active" | "rejected" | "disabled";
-            /** @description every course you read through it is on My courses (README, Course modes) */
-            subscribed: boolean;
         };
         SnippetResponse: {
             /** @description up to 400 characters of the page as indexed: plain text, whatever HTML the file had included, so render it as text */
@@ -1608,6 +1545,13 @@ export interface operations {
             };
             /** @description no such course */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `OWN_SPACE`: a space of a user's own connection (their uploads'), whose top items only its user places in a course */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2188,72 +2132,6 @@ export interface operations {
             };
         };
     };
-    CoursesController_hide: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description the same as `PUT /mode` with `background`, which replaces it */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description 30 a minute */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    CoursesController_show: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description the same as `DELETE /mode`, which replaces it */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description 30 a minute */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     CoursesController_progress: {
         parameters: {
             query?: never;
@@ -2804,73 +2682,6 @@ export interface operations {
             };
         };
     };
-    SubscriptionsController_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description your groups' connections, and which have all their courses on My courses */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GroupConnectionResponse"][];
-                };
-            };
-        };
-    };
-    SubscriptionsController_subscribe: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description its courses as you read them now set on My courses (`PUT /api/courses/{slug}/mode` with `main`, which replaces it) */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description no connection of one of your groups' of that id */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    SubscriptionsController_unsubscribe: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description its courses back to their default, the background */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     PlacementsController_place: {
         parameters: {
             query?: never;
@@ -2971,8 +2782,6 @@ export interface operations {
                 limit?: number;
                 /** @description default: only the courses on My courses or in search; all: every course you read, those in the background too. Ignored with `course` */
                 scope?: "default" | "all";
-                /** @description true: the same as `scope=default`, which replaces it */
-                shown?: string;
             };
             header?: never;
             path?: never;

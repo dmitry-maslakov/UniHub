@@ -216,7 +216,6 @@ describe('REST API', { timeout: 20_000 }, () => {
         mode: 'main',
         defaultMode: 'main',
         modeSet: false,
-        hidden: false,
       },
     ]);
 

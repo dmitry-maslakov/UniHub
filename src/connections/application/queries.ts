@@ -10,7 +10,7 @@ import type {
 } from '../domain/course-settings.js';
 import type { CoursePlacement } from '../domain/course-placements.js';
 import type { OwnerType } from '../domain/owner.js';
-import type { ConnectionView, GroupConnectionView } from './views.js';
+import type { ConnectionView } from './views.js';
 
 // What the other modules ask of connections.
 
@@ -28,13 +28,6 @@ export interface AccessibleConnection {
 
 // the user's own connections and their groups' (connectors-v3.md, §3)
 export class AccessibleConnectionsQuery extends Query<AccessibleConnection[]> {
-  constructor(public readonly userId: string) {
-    super();
-  }
-}
-
-// the connections of the user's groups, as a member sees them
-export class GroupConnectionsQuery extends Query<GroupConnectionView[]> {
   constructor(public readonly userId: string) {
     super();
   }

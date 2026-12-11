@@ -39,7 +39,7 @@ describe('the HTTP app', () => {
         '/api/users/{userId}/courses/{courseId}',
         '/api/connectors',
         '/api/me/connections',
-        '/api/me/subscriptions',
+        '/api/me/placements/{topItemId}',
         '/api/me/connections/{id}/runs',
       ]),
     );

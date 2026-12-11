@@ -242,7 +242,6 @@ describe('MCP', { timeout: 20_000 }, () => {
     const [alg] = JSON.parse(courses.content[0].text);
     expect(alg).toMatchObject({ slug: 'alg', name: 'Algoritmi' });
     expect(alg.mode).toMatch(/^(main|search|background)$/);
-    expect(alg).not.toHaveProperty('hidden');
 
     const items = await call('list_items', { course: 'alg' });
     const listed = JSON.parse(items.content[0].text);

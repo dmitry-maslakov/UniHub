@@ -10,9 +10,9 @@ import type { LinkScope } from './access.queries.js';
 // here finds only the links their LinkScope reads (read/access.ts), and an
 // item once, however many of them reach it. Its metadata comes from one of
 // those, picked the same way each time: the first of `prefer` that reaches
-// it (their own connections', then those subscribed to, then their groups'),
-// then any other (a grant's), then by the link's id. Ids are Items': the
-// same whichever link a reader reads an item by, and across runs.
+// it (their own connections', then their groups'), then any other (a
+// grant's), then by the link's id. Ids are Items': the same whichever link
+// a reader reads an item by, and across runs.
 
 // links of these connections, or of the sets they use
 export interface LinkTier {

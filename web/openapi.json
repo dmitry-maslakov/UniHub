@@ -167,6 +167,9 @@
           },
           "404": {
             "description": "no such course"
+          },
+          "422": {
+            "description": "`OWN_SPACE`: a space of a user's own connection (their uploads'), whose top items only its user places in a course"
           }
         },
         "security": [
@@ -902,74 +905,6 @@
         "responses": {
           "204": {
             "description": "back to `defaultMode`, by how you read each source course"
-          },
-          "404": {
-            "description": ""
-          },
-          "429": {
-            "description": "30 a minute"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "courses"
-        ]
-      }
-    },
-    "/api/courses/{slug}/hidden": {
-      "put": {
-        "operationId": "CoursesController_hide",
-        "parameters": [
-          {
-            "name": "slug",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|t~[a-z2-7]{16})$"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "the same as `PUT /mode` with `background`, which replaces it"
-          },
-          "404": {
-            "description": ""
-          },
-          "429": {
-            "description": "30 a minute"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "courses"
-        ]
-      },
-      "delete": {
-        "operationId": "CoursesController_show",
-        "parameters": [
-          {
-            "name": "slug",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|t~[a-z2-7]{16})$"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "the same as `DELETE /mode`, which replaces it"
           },
           "404": {
             "description": ""
@@ -1871,96 +1806,6 @@
         ]
       }
     },
-    "/api/me/subscriptions": {
-      "get": {
-        "operationId": "SubscriptionsController_list",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "your groups' connections, and which have all their courses on My courses",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/GroupConnectionResponse"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "connections"
-        ]
-      }
-    },
-    "/api/me/subscriptions/{id}": {
-      "put": {
-        "operationId": "SubscriptionsController_subscribe",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "its courses as you read them now set on My courses (`PUT /api/courses/{slug}/mode` with `main`, which replaces it)"
-          },
-          "404": {
-            "description": "no connection of one of your groups' of that id"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "connections"
-        ]
-      },
-      "delete": {
-        "operationId": "SubscriptionsController_unsubscribe",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "its courses back to their default, the background"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "connections"
-        ]
-      }
-    },
     "/api/me/placements/{topItemId}": {
       "put": {
         "operationId": "PlacementsController_place",
@@ -2129,16 +1974,6 @@
                 "default",
                 "all"
               ]
-            }
-          },
-          {
-            "name": "shown",
-            "required": false,
-            "in": "query",
-            "description": "true: the same as `scope=default`, which replaces it",
-            "schema": {
-              "description": "true: the same as `scope=default`, which replaces it",
-              "type": "string"
             }
           }
         ],
@@ -3583,10 +3418,6 @@
           "modeSet": {
             "type": "boolean",
             "description": "you set some source course of it"
-          },
-          "hidden": {
-            "type": "boolean",
-            "description": "set to the background (`modeSet` and `mode` background): `mode` replaces it"
           }
         },
         "required": [
@@ -3596,8 +3427,7 @@
           "sourceCourses",
           "mode",
           "defaultMode",
-          "modeSet",
-          "hidden"
+          "modeSet"
         ]
       },
       "SuggestedIntoResponse": {
@@ -3674,10 +3504,6 @@
             "type": "boolean",
             "description": "you set some source course of it"
           },
-          "hidden": {
-            "type": "boolean",
-            "description": "set to the background (`modeSet` and `mode` background): `mode` replaces it"
-          },
           "suggestedInto": {
             "nullable": true,
             "description": "for a course of its own not on My courses: the course on My courses sharing the most files with it by content (2 at least), to place it in; null for none",
@@ -3697,7 +3523,6 @@
           "mode",
           "defaultMode",
           "modeSet",
-          "hidden",
           "suggestedInto"
         ]
       },
@@ -4249,44 +4074,6 @@
         "required": [
           "total",
           "topItems"
-        ]
-      },
-      "GroupConnectionResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "connector": {
-            "type": "string",
-            "example": "canvas"
-          },
-          "kind": {
-            "type": "string"
-          },
-          "label": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "active",
-              "rejected",
-              "disabled"
-            ]
-          },
-          "subscribed": {
-            "type": "boolean",
-            "description": "every course you read through it is on My courses (README, Course modes)"
-          }
-        },
-        "required": [
-          "id",
-          "connector",
-          "kind",
-          "label",
-          "status",
-          "subscribed"
         ]
       },
       "SnippetResponse": {

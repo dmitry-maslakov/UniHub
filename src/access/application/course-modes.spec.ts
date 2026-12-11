@@ -65,27 +65,12 @@ describe('CourseModes', () => {
     expect(writes(bus)).toEqual([]);
   });
 
-  it('hides as the background and shows again as the default, for the old clients', async () => {
-    const { bus, modes: m } = modes();
-    await m.hide('ana', slug('os'));
-    await m.show('ana', slug('os'));
-    await m.hide('ana', slug('empty'));
-    expect(writes(bus)).toEqual([
-      new SetCourseModeCommand('ana', tops, 'background'),
-      new ResetCourseModeCommand('ana', tops),
-      new SetCourseModeCommand('ana', [], 'background'),
-    ]);
-  });
-
   it("sets no course the user doesn't read", async () => {
     const { bus, modes: m } = modes();
     await expect(m.set('bo', slug('os'), 'main')).rejects.toBeInstanceOf(
       NotReadableError,
     );
     await expect(m.reset('ana', slug('net'))).rejects.toBeInstanceOf(
-      NotReadableError,
-    );
-    await expect(m.hide('bo', slug('os'))).rejects.toBeInstanceOf(
       NotReadableError,
     );
     expect(writes(bus)).toEqual([]);

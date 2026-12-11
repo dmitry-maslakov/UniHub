@@ -10,7 +10,6 @@ import { CurrentUserId } from '../../../identity/contracts.js';
 import { CourseSearch } from '../../application/course-search.js';
 import {
   restSearchRequest,
-  scopeOf,
   type RestSearchRequest,
 } from '../../application/search-request.js';
 import { Limited } from '../../../platform/throttle/throttle.module.js';
@@ -35,9 +34,6 @@ export class SearchController {
     @CurrentUserId() userId: string,
     @Query({ schema: restSearchRequest }) request: RestSearchRequest,
   ): Promise<SearchResponse> {
-    return this.courses.search(userId, {
-      ...request,
-      scope: scopeOf(request),
-    });
+    return this.courses.search(userId, request);
   }
 }

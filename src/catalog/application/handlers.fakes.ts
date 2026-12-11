@@ -32,6 +32,12 @@ export class InMemoryCourses implements CourseRepository {
 
 export class InMemoryLinks implements CourseLinkRepository {
   readonly byTop = new Map<string, CourseLink>();
+  // the spaces of users' own personal connections
+  readonly ownSpaces = new Set<string>();
+
+  async isOwnSpace(space: string) {
+    return this.ownSpaces.has(space);
+  }
 
   async save(link: CourseLink) {
     this.byTop.set(keyOf(link.top), link);

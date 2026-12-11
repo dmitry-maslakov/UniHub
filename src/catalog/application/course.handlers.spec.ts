@@ -1,4 +1,8 @@
-import { CourseSlugTakenError, UnknownCourseError } from '../domain/errors.js';
+import {
+  CourseSlugTakenError,
+  OwnSpaceError,
+  UnknownCourseError,
+} from '../domain/errors.js';
 import { AcademicYear, CourseName, Slug } from '../domain/values.js';
 import {
   CreateCourseCommand,
@@ -54,6 +58,23 @@ describe('course commands', () => {
       new LinkTopItemCommand(Slug.parse('os'), unsent, null),
     );
     expect(links.byTop.get(keyOf(unsent))).toMatchObject({ courseId: os.id });
+  });
+
+  it("refuse a top item of a user's own space, linking nothing", async () => {
+    const { commands, create, links } = await catalog();
+    await create('os');
+    links.ownSpaces.add('p:ana-uploads');
+
+    await expect(
+      commands.execute(
+        new LinkTopItemCommand(
+          Slug.parse('os'),
+          { space: 'p:ana-uploads', key: 'notes' },
+          null,
+        ),
+      ),
+    ).rejects.toBeInstanceOf(OwnSpaceError);
+    expect(links.byTop.size).toBe(0);
   });
 
   it('keep the space and the key apart: the same key in another space is another item', async () => {
