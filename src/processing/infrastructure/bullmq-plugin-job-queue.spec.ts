@@ -10,7 +10,14 @@ const process = (name: string): PluginJob => ({
   key: { hash: sha256('a'), processor: PluginName.parse(name), version: 1 },
 });
 
-const fakeQueue = () => ({ addBulk: vi.fn(), add: vi.fn() });
+// BullMQ answers each job it queued, under the id asked for when it's new
+const fakeQueue = () => ({
+  addBulk: vi.fn(async (jobs: { opts: { jobId: string } }[]) =>
+    jobs.map(({ opts }) => ({ id: opts.jobId })),
+  ),
+  add: vi.fn(),
+  getJob: vi.fn(),
+});
 
 describe('BullmqPluginJobQueue', () => {
   const main = fakeQueue();
