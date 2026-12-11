@@ -38,7 +38,6 @@ describe('languages', () => {
       'Moji fajlovi',
       'Pretraga',
       'Veze',
-      'Pretplate',
       'Poveži AI',
     ]);
     expect(
@@ -91,6 +90,10 @@ describe('languages', () => {
             name: 'Operating systems',
             sources: [],
             sourceCourses: [],
+            mode: 'main',
+            defaultMode: 'main',
+            modeSet: false,
+            hidden: false,
           },
         ]),
       ),

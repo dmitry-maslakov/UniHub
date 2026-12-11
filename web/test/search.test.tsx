@@ -5,11 +5,14 @@ import { describe, expect, it } from 'vitest';
 import { renderApp } from './render';
 import { server, signedIn } from './server';
 
-const course = (slug: string, name: string) => ({
+const course = (slug: string, name: string, mode = 'main') => ({
   slug,
   name,
   sources: [],
   sourceCourses: [],
+  mode,
+  defaultMode: mode,
+  modeSet: false,
   hidden: false,
 });
 
@@ -429,22 +432,22 @@ describe("search by a course's initials", () => {
 });
 
 describe('what a search looks through', () => {
-  it('looks through the courses in My courses, and through everything she reads once she says so', async () => {
+  it('looks through the courses on My courses and in search, and through everything she reads once she says so', async () => {
     signedIn();
     const asked: (string | null)[] = [];
     search(({ request }) => {
-      asked.push(new URL(request.url).searchParams.get('shown'));
+      asked.push(new URL(request.url).searchParams.get('scope'));
       return HttpResponse.json({ results: [fileHit()] });
     });
     renderApp('/search?q=stack');
 
     const everything = await screen.findByRole('checkbox', {
-      name: 'Hidden courses and public sources too',
+      name: 'Search everywhere, the courses in the background too',
     });
     await screen.findByRole('list', { name: 'Results' });
     expect(everything).not.toBeChecked();
     await userEvent.click(everything);
-    await waitFor(() => expect(asked).toEqual(['true', null]));
+    await waitFor(() => expect(asked).toEqual(['default', 'all']));
     expect(everything).toBeChecked();
     // the file's page leads back to the same search
     expect(
@@ -463,16 +466,45 @@ describe('what a search looks through', () => {
 });
 
 describe('an empty search', () => {
-  it('says to try other words, or the hidden courses and the public sources too', async () => {
+  it('offers to search everywhere when it finds few and some course is in the background', async () => {
     signedIn();
-    search(() => HttpResponse.json({ results: [] }));
+    const asked: (string | null)[] = [];
+    search(
+      ({ request }) => {
+        asked.push(new URL(request.url).searchParams.get('scope'));
+        return HttpResponse.json({ results: [] });
+      },
+      [
+        course('os', 'Operating systems'),
+        course('net', 'Networks', 'background'),
+        course('db', 'Databases', 'background'),
+      ],
+    );
+
+    const { router } = renderApp('/search?q=stack');
+    expect(await screen.findByText('Try other words, or fewer.')).toBeVisible();
+    expect(
+      await screen.findByText('2 courses in the background were left out.'),
+    ).toBeVisible();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Search everywhere' }),
+    );
+    await waitFor(() => expect(asked).toEqual(['default', 'all']));
+    expect(router.state.location.search).toEqual({ q: 'stack', all: '1' });
+    expect(
+      screen.queryByRole('button', { name: 'Search everywhere' }),
+    ).toBeNull();
+  });
+
+  it('offers nothing more with no course in the background', async () => {
+    signedIn();
+    search(() => HttpResponse.json({ results: [fileHit()] }));
 
     renderApp('/search?q=stack');
+    await screen.findByRole('list', { name: 'Results' });
     expect(
-      await screen.findByText(
-        'Try other words, or search your hidden courses and the public sources too.',
-      ),
-    ).toBeVisible();
+      screen.queryByRole('button', { name: 'Search everywhere' }),
+    ).toBeNull();
   });
 
   it('says to try other words, or fewer, once everything was searched', async () => {

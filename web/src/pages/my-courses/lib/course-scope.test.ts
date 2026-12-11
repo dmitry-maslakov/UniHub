@@ -1,76 +1,50 @@
 import { describe, expect, it } from 'vitest';
 import type { Schemas } from '@/shared/api';
-import { extraCount, hiddenOf, isMine, shownOf, yearsOf } from './course-scope';
+import { byMode, sectionToShow, yearsOf } from './course-scope';
 
-type Via = Schemas['SourceCourseResponse']['via'];
+type Mode = Schemas['CourseResponse']['mode'];
 
 const course = (
   slug: string,
   name: string,
-  vias: Via[],
-  hidden = false,
+  mode: Mode,
 ): Schemas['CourseResponse'] => ({
   slug,
   name,
   sources: [],
-  sourceCourses: vias.map((via, i) => ({
-    id: `${slug}-${i}`,
-    space: 'canvas',
-    key: `${slug}:${i}`,
-    title: name,
-    url: null,
-    year: null,
-    connector: 'canvas',
-    via,
-  })),
-  mode: hidden ? 'background' : 'main',
-  defaultMode: 'main',
-  modeSet: hidden,
-  hidden,
+  sourceCourses: [],
+  mode,
+  defaultMode: mode,
+  modeSet: false,
+  hidden: false,
 });
 
-const own = course('os', 'Operativni sistemi', ['own']);
-const sub = course('net', 'Mreze', ['admin', 'group']);
-const grant = course('given', 'Given', ['granted']);
-const group = course('algo', 'Algoritmi', ['group']);
-const empty = course('new', 'Nothing yet', []);
-const hidden = course('old', 'Old', ['own'], true);
-const all = [group, own, hidden, sub, grant, empty];
+const os = course('os', 'Operativni sistemi', 'main');
+const given = course('given', 'Given', 'main');
+const net = course('net', 'Mreze', 'search');
+const algo = course('algo', 'Algoritmi', 'background');
+const old = course('old', 'Baze', 'background');
+const slugs = (courses: readonly { slug: string }[]) =>
+  courses.map(({ slug }) => slug);
 
-describe('isMine', () => {
-  it('counts own, subscribed and given courses, and ones with no source yet', () => {
-    expect([own, sub, grant, empty].every(isMine)).toBe(true);
+describe('byMode', () => {
+  it('parts the courses by mode, each by name', () => {
+    const modes = byMode([old, os, net, algo, given]);
+    expect(slugs(modes.main)).toEqual(['given', 'os']);
+    expect(slugs(modes.search)).toEqual(['net']);
+    expect(slugs(modes.background)).toEqual(['algo', 'old']);
   });
 
-  it('leaves out what only another group of the user lets them read', () => {
-    expect(isMine(group)).toBe(false);
+  it('gives empty lists for modes nobody keeps', () => {
+    expect(byMode([os])).toEqual({ main: [os], search: [], background: [] });
   });
 });
 
-describe('the list', () => {
-  it('shows the own courses by name, the hidden ones apart', () => {
-    expect(shownOf(all, false).map((c) => c.slug)).toEqual([
-      'given',
-      'net',
-      'new',
-      'os',
-    ]);
-    expect(hiddenOf(all).map((c) => c.slug)).toEqual(['old']);
-  });
-
-  it('shows everything available when asked', () => {
-    expect(shownOf(all, true).map((c) => c.slug)).toEqual([
-      'algo',
-      'given',
-      'net',
-      'new',
-      'os',
-    ]);
-  });
-
-  it('counts the courses asking would add, hidden ones not', () => {
-    expect(extraCount(all)).toBe(1);
-    expect(extraCount([own])).toBe(0);
+describe('sectionToShow', () => {
+  it('points to the background first, then search only', () => {
+    expect(sectionToShow(byMode([net, algo]))).toBe('background');
+    expect(sectionToShow(byMode([net]))).toBe('search');
+    expect(sectionToShow(byMode([os]))).toBeNull();
   });
 });
 

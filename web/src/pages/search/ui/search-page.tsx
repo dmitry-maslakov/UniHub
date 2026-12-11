@@ -1,28 +1,51 @@
 import { Alert, Box, Group } from '@mantine/core';
+import { useQuery } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
+import { coursesQuery } from '@/entities/course';
 import { api } from '@/shared/api';
 import { EmptyState, ListSkeleton, PageTitle, RowList } from '@/shared/ui';
 import { resultKey } from '../lib/result-key';
 import { searchErrorKey } from '../lib/search-error';
 import { ResultRow } from './result-row';
-import { SearchEverything } from './search-everything';
+import { SearchEverything, SearchEverywhereOffer } from './search-everything';
 import { SearchForm } from './search-form';
 import { SearchScope } from './search-scope';
 import { SearchType } from './search-type';
 
 const route = getRouteApi('/_app/search');
 
-// Words searched across the courses in My courses: posts, files and what's
-// inside archives; everything the user reads, the hidden courses and the
-// public sites' too, when asked
+// results a search asks for: fewer back, and a search of the courses kept
+// by default may have left some in the background out
+const LIMIT = 10;
+
+// Words searched across the courses on My courses and in search only
+// (`scope=default`): posts, files and what's inside archives; everything
+// the user reads, the courses in the background too, when asked (`all`).
+// A search by default that finds fewer than it asked for offers to search
+// everywhere, when some course is in the background
 export function SearchPage() {
   const { t } = useTranslation('search');
   const { q = '', course, type, all, from } = route.useSearch();
+  const background = useQuery({
+    ...coursesQuery(),
+    select: (courses) =>
+      courses.filter(({ mode }) => mode === 'background').length,
+  }).data;
   const search = api.useQuery(
     'get',
     '/api/search',
-    { params: { query: { q, course, type, shown: all ? undefined : 'true' } } },
+    {
+      params: {
+        query: {
+          q,
+          course,
+          type,
+          limit: LIMIT,
+          scope: all ? 'all' : 'default',
+        },
+      },
+    },
     // a refused search is refused again, and a limit is waited out
     {
       enabled: q.length >= 2,
@@ -63,13 +86,7 @@ export function SearchPage() {
         )}
         {results && !results.length && (
           <EmptyState title={t('empty.title', { q })}>
-            {t(
-              type || course
-                ? 'empty.bodyFiltered'
-                : all
-                  ? 'empty.body'
-                  : 'empty.bodyShown',
-            )}
+            {t(type || course ? 'empty.bodyFiltered' : 'empty.body')}
           </EmptyState>
         )}
         {results && results.length > 0 && (
@@ -87,6 +104,12 @@ export function SearchPage() {
             ))}
           </RowList>
         )}
+        {results &&
+          results.length < LIMIT &&
+          !all &&
+          !course &&
+          background !== undefined &&
+          background > 0 && <SearchEverywhereOffer count={background} />}
       </Box>
     </>
   );

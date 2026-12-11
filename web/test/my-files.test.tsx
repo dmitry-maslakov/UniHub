@@ -27,6 +27,9 @@ const notes = {
   name: 'Notes',
   sources: ['uploads'],
   sourceCourses: [source(TOP, 'uploads', 'Notes')],
+  mode: 'main',
+  defaultMode: 'main',
+  modeSet: false,
   hidden: false,
 };
 const os = {
@@ -37,6 +40,9 @@ const os = {
     source(CANVAS, 'canvas', 'OS 2026'),
     source(SHOWN, 'uploads', 'OS notes'),
   ],
+  mode: 'main',
+  defaultMode: 'main',
+  modeSet: false,
   hidden: false,
 };
 const subfolder = {

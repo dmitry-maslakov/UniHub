@@ -1,7 +1,7 @@
 export default {
   title: 'Connections',
   description:
-    'Where UniHub reads your courses from. Connect your own account of a source and UniHub reads what you see there; shared sources your school set up are under Subscriptions.',
+    'Where UniHub reads your courses from. Connect your own account of a source and UniHub reads what you see there; the shared sources your school set up for your groups are in the background on My courses.',
   list: { aria: 'Your connections' },
   loading: 'Loading your connections',
   empty: {
@@ -74,20 +74,5 @@ export default {
     unavailable:
       'The source could not be reached. Try again in a little while.',
     other: 'Something went wrong. Try again.',
-  },
-  subscriptions: {
-    title: 'Subscriptions',
-    description:
-      'Sources your school keeps for everyone in your groups. You read them whether you subscribe or not; subscribing makes a search cover them by default.',
-    aria: 'Sources of your groups',
-    loading: 'Loading the sources of your groups',
-    empty: {
-      title: 'Nothing to subscribe to',
-      body: 'None of your groups has a source yet.',
-    },
-    switchAria: 'Search {{label}} by default',
-    subscribed: 'In your searches',
-    notSubscribed: 'Not in your searches by default',
-    failed: "Couldn't change that. Try again.",
   },
 };

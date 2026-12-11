@@ -1,9 +1,9 @@
-import { Stack, Switch, Text } from '@mantine/core';
-import { useState } from 'react';
+import { Stack, Text } from '@mantine/core';
+import { getRouteApi } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { SourceBadge } from '@/entities/course';
 import { RunStatus } from '@/widgets/run-status';
-import { HideCourseButton } from '@/features/hide-course';
+import { CourseModeMenu } from '@/features/course-mode';
 import type { Schemas } from '@/shared/api';
 import {
   AnchorLink,
@@ -18,15 +18,19 @@ import {
   RowText,
   Section,
 } from '@/shared/ui';
-import { extraCount, hiddenOf, shownOf, yearsOf } from '../lib/course-scope';
+import { byMode, sectionToShow, yearsOf } from '../lib/course-scope';
 import { useMyCourses } from '../model/use-my-courses';
 import { FirstRunState } from './first-run-state';
+import { ModeSection } from './mode-section';
 import { SchoolEmailHint } from './school-email-hint';
 
-// one course of a list: a link to it, and the button that hides it or
-// shows it again; none for a course with nothing in it yet, which has
-// nothing to hide
-function CourseRow({ course }: { course: Schemas['CourseResponse'] }) {
+const route = getRouteApi('/_app/');
+
+type Course = Schemas['CourseResponse'];
+
+// one course of a list: a link to it, and the menu that moves it to another
+// mode; none for a course with nothing in it yet, which has nothing to move
+function CourseRow({ course }: { course: Course }) {
   const { t } = useTranslation('courses');
   return (
     <Row>
@@ -44,30 +48,53 @@ function CourseRow({ course }: { course: Schemas['CourseResponse'] }) {
       </RowLink>
       {course.sourceCourses.length > 0 && (
         <RowAction>
-          <HideCourseButton
-            slug={course.slug}
-            name={course.name}
-            hidden={course.hidden}
-          />
+          <CourseModeMenu course={course} row />
         </RowAction>
       )}
     </Row>
   );
 }
 
-// The courses the user reads, one list by name whatever they come from,
-// each with its sources: their own (their connections', the groups' they
-// subscribed to, those an admin gave them), or with the switch everything
-// they may read; the ones they hide in a list of their own under it, to
-// show again. With none while a connection is read for the first time, that
-// it is, in their place; with some, a note above them.
+function CourseList({
+  courses,
+  label,
+}: {
+  courses: readonly Course[];
+  label: string;
+}) {
+  return (
+    <RowList label={label}>
+      {courses.map((course) => (
+        <CourseRow key={course.slug} course={course} />
+      ))}
+    </RowList>
+  );
+}
+
+// The courses the user keeps on My courses, one list by name whatever they
+// come from, each with its sources; under it, the ones kept in search only
+// and in the background, each section opened by a click (kept in the
+// address). Nothing is ever off: every course they read is in one of the
+// three. With none while a connection is read for the first time, that it
+// is, in their place; with some, a note above them.
 export function MyCoursesPage() {
   const { t } = useTranslation('courses');
+  const { show } = route.useSearch();
+  const navigate = route.useNavigate();
   const { courses, syncing, attention, connectionsPending } = useMyCourses();
-  const [everything, setEverything] = useState(false);
   // no course yet, and the connections not answered: not known what is empty
   const undecided = connectionsPending && courses.data?.length === 0;
-  const extra = extraCount(courses.data ?? []);
+  const modes = byMode(courses.data ?? []);
+  const toggle = (section: 'search' | 'background') =>
+    void navigate({
+      search: (prev) => ({
+        ...prev,
+        show: prev.show === section ? undefined : section,
+      }),
+      replace: true,
+      resetScroll: false,
+    });
+  const pointTo = sectionToShow(modes);
 
   return (
     <>
@@ -82,14 +109,6 @@ export function MyCoursesPage() {
       </PageTitle>
       <Stack gap="xxl">
         <SchoolEmailHint />
-        {(extra > 0 || everything) && (
-          <Switch
-            checked={everything}
-            onChange={(event) => setEverything(event.currentTarget.checked)}
-            label={t('list.everything.label')}
-            description={t('list.everything.description', { count: extra })}
-          />
-        )}
         <QueryState
           query={courses}
           loading={<ListSkeleton rows={4} label={t('list.loading')} />}
@@ -113,40 +132,57 @@ export function MyCoursesPage() {
             )
           }
         >
-          {(data) => (
+          {() => (
             <>
               {syncing && (
                 <Text component="output" display="block" size="sm" c="dimmed">
                   {t('list.firstRun.title', { label: syncing.label })}
                 </Text>
               )}
-              {shownOf(data, everything).length > 0 ? (
-                <RowList label={t('list.aria')}>
-                  {shownOf(data, everything).map((course) => (
-                    <CourseRow key={course.slug} course={course} />
-                  ))}
-                </RowList>
+              {modes.main.length > 0 ? (
+                <CourseList courses={modes.main} label={t('list.aria')} />
               ) : (
-                <Text size="sm" c="dimmed">
-                  {hiddenOf(data).length > 0
-                    ? t('list.allHidden')
-                    : t('list.noneOwn', { count: extra })}
-                </Text>
+                pointTo && (
+                  <EmptyState
+                    title={t('list.noneMain.title')}
+                    action={
+                      show !== pointTo && (
+                        <AnchorLink
+                          to="/"
+                          search={{ show: pointTo }}
+                          replace
+                          resetScroll={false}
+                        >
+                          {t(`list.noneMain.show.${pointTo}`)}
+                        </AnchorLink>
+                      )
+                    }
+                  >
+                    {t(`list.noneMain.${pointTo}`, {
+                      count: modes[pointTo].length,
+                    })}
+                  </EmptyState>
+                )
               )}
             </>
           )}
         </QueryState>
-        {hiddenOf(courses.data ?? []).length > 0 && (
-          <Section
-            title={t('hidden.title')}
-            description={t('hidden.description')}
-          >
-            <RowList label={t('hidden.aria')}>
-              {hiddenOf(courses.data ?? []).map((course) => (
-                <CourseRow key={course.slug} course={course} />
-              ))}
-            </RowList>
-          </Section>
+        {(['search', 'background'] as const).map(
+          (mode) =>
+            modes[mode].length > 0 && (
+              <ModeSection
+                key={mode}
+                title={t(`sections.${mode}.title`, { n: modes[mode].length })}
+                description={t(`sections.${mode}.description`)}
+                open={show === mode}
+                onToggle={() => toggle(mode)}
+              >
+                <CourseList
+                  courses={modes[mode]}
+                  label={t(`sections.${mode}.aria`)}
+                />
+              </ModeSection>
+            ),
         )}
         {attention.length > 0 && (
           <Section title={t('list.runs.title')}>

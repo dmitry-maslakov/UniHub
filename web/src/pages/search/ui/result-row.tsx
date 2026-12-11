@@ -12,8 +12,8 @@ type Result = Schemas['FileResultResponse'] | Schemas['PostResultResponse'];
 // One hit, a link over the whole row: a post opens its page, a file or a
 // member of an archive opens at the part that matched. `q` goes along, so
 // the file's page can lead back; so do `scope`, the course the search was
-// limited to, `type`, `all` and `from`, the kind, whether it looked past
-// My courses, and the words as typed.
+// limited to, `type`, `all` and `from`, the kind, whether it looked
+// everywhere, and the words as typed.
 export function ResultRow({
   result,
   q,

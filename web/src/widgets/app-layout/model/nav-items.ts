@@ -5,19 +5,11 @@ export type NavLabelKey =
   | 'nav.myFiles'
   | 'nav.search'
   | 'nav.connections'
-  | 'nav.subscriptions'
   | 'nav.connect'
   | 'nav.admin';
 
 export interface NavItem {
-  to:
-    | '/'
-    | '/files'
-    | '/search'
-    | '/connections'
-    | '/subscriptions'
-    | '/connect'
-    | '/admin';
+  to: '/' | '/files' | '/search' | '/connections' | '/connect' | '/admin';
   label: NavLabelKey;
   adminOnly?: true;
 }
@@ -27,7 +19,6 @@ export const navItems: NavItem[] = [
   { to: '/files', label: 'nav.myFiles' },
   { to: '/search', label: 'nav.search' },
   { to: '/connections', label: 'nav.connections' },
-  { to: '/subscriptions', label: 'nav.subscriptions' },
   { to: '/connect', label: 'nav.connect' },
   { to: '/admin', label: 'nav.admin', adminOnly: true },
 ];

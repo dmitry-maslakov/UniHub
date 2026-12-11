@@ -9,7 +9,6 @@ export default {
     myFiles: 'Moji fajlovi',
     search: 'Pretraga',
     connections: 'Veze',
-    subscriptions: 'Pretplate',
     connect: 'Poveži AI',
     admin: 'Administracija',
     open: 'Otvori navigaciju',

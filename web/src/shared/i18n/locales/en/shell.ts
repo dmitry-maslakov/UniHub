@@ -6,7 +6,6 @@ export default {
     myFiles: 'My files',
     search: 'Search',
     connections: 'Connections',
-    subscriptions: 'Subscriptions',
     connect: 'Connect AI',
     admin: 'Admin',
     open: 'Open navigation',

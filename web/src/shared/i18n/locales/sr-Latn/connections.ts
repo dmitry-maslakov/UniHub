@@ -4,7 +4,7 @@ import type { Messages } from '../../messages';
 export default {
   title: 'Veze',
   description:
-    'Odakle UniHub čita tvoje predmete. Poveži svoj nalog nekog izvora i UniHub čita ono što tamo vidiš; zajednički izvori koje je škola podesila su pod Pretplatama.',
+    'Odakle UniHub čita tvoje predmete. Poveži svoj nalog nekog izvora i UniHub čita ono što tamo vidiš; zajednički izvori koje je škola podesila za tvoje grupe su u pozadini u Mojim predmetima.',
   list: { aria: 'Tvoje veze' },
   loading: 'Učitavaju se tvoje veze',
   empty: {
@@ -76,20 +76,5 @@ export default {
       'Previše pokušaja u kratkom roku. Sačekaj minut, pa pokušaj ponovo.',
     unavailable: 'Izvor nije dostupan. Pokušaj ponovo za malo.',
     other: 'Nešto nije u redu. Pokušaj ponovo.',
-  },
-  subscriptions: {
-    title: 'Pretplate',
-    description:
-      'Izvori koje škola drži za sve u tvojim grupama. Čitaš ih bez obzira da li si pretplaćen; pretplata znači da ih pretraga podrazumevano obuhvata.',
-    aria: 'Izvori tvojih grupa',
-    loading: 'Učitavaju se izvori tvojih grupa',
-    empty: {
-      title: 'Nema na šta da se pretplatiš',
-      body: 'Nijedna tvoja grupa još nema izvor.',
-    },
-    switchAria: 'Podrazumevano pretraži {{label}}',
-    subscribed: 'U tvojim pretragama',
-    notSubscribed: 'Nije podrazumevano u pretragama',
-    failed: 'Nije moguće promeniti. Pokušaj ponovo.',
   },
 } satisfies Messages<typeof en>;

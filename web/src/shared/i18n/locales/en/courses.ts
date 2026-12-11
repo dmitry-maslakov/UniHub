@@ -8,29 +8,35 @@ export default {
   list: {
     title: 'My courses',
     description:
-      'The courses you follow: those of your connections, of the groups you subscribed to, and the ones an admin gave you. Your AI apps read these, the ones you hide, and every course you may read.',
+      'The courses you keep here, and under them those you keep in search only or in the background. Wherever you keep a course, you can open it, search everywhere finds it, and your AI apps read it.',
     descriptionEmpty:
-      'Nothing to read yet. Connect a source, or subscribe to a group, and its courses show up here.',
+      'Nothing to read yet. Connect a source, and its courses show up here.',
     aria: 'Your courses',
     noSource: 'No source yet',
-    allHidden: 'You hide all of your courses. Show one from the list below.',
-    noneOwn_one:
-      'None of your own yet: {{count}} course from your groups is available. Turn on the switch to see it.',
-    noneOwn_few:
-      'None of your own yet: {{count}} courses from your groups are available. Turn on the switch to see them.',
-    noneOwn_other:
-      'None of your own yet: {{count}} courses from your groups are available. Turn on the switch to see them.',
     loading: 'Loading your courses',
     empty: {
       title: 'No courses yet',
       body: 'Connect a source under Sources, and its courses show up here. An admin can also give you a course.',
       action: 'Connect a source',
     },
-    everything: {
-      label: 'Show everything available',
-      description_one: '{{count}} more course from your groups',
-      description_few: '{{count}} more courses from your groups',
-      description_other: '{{count}} more courses from your groups',
+    noneMain: {
+      title: 'Nothing on My courses yet',
+      background_one:
+        "{{count}} course you read is in the background, as your groups' courses are at first. Move the ones you follow here.",
+      background_few:
+        "{{count}} courses you read are in the background, as your groups' courses are at first. Move the ones you follow here.",
+      background_other:
+        "{{count}} courses you read are in the background, as your groups' courses are at first. Move the ones you follow here.",
+      search_one:
+        '{{count}} course you read is in search only. Move the ones you follow here.',
+      search_few:
+        '{{count}} courses you read are in search only. Move the ones you follow here.',
+      search_other:
+        '{{count}} courses you read are in search only. Move the ones you follow here.',
+      show: {
+        background: 'Show the courses in the background',
+        search: 'Show the courses in search only',
+      },
     },
     runs: {
       title: 'Your sources',
@@ -40,21 +46,45 @@ export default {
       body: 'Your courses show up here in a few minutes. You can leave this page open.',
     },
   },
-  hidden: {
-    title: 'Hidden',
-    description:
-      'Courses you keep out of the list above. You still read them, search can look in them, and your AI apps read them as before.',
-    aria: 'Hidden courses',
+  sections: {
+    search: {
+      title: 'In search only ({{n}})',
+      description:
+        'Not listed above, but a search covers them as it does the courses on My courses.',
+      aria: 'Courses in search only',
+    },
+    background: {
+      title: 'In the background ({{n}})',
+      description:
+        'Out of the way: a search covers them only when you search everywhere. You can still open them, and your AI apps read them.',
+      aria: 'Courses in the background',
+    },
   },
-  hide: {
-    action: 'Hide',
-    aria: 'Hide {{name}} from My courses',
-    show: 'Show',
-    showLong: 'Show in My courses',
-    showAria: 'Show {{name}} in My courses',
-    note: 'Not in My courses.',
-    failed: "Couldn't hide the course. Try again.",
-    showFailed: "Couldn't show the course. Try again.",
+  mode: {
+    title: 'Keep this course',
+    action: 'Move',
+    aria: 'Where to keep {{name}}: now {{mode}}',
+    default: 'Default',
+    reset: 'Back to the default: {{mode}}',
+    failed: "Couldn't move the course. Try again.",
+    main: {
+      label: 'On My courses',
+      hint: 'Listed on My courses, and searched',
+    },
+    search: {
+      label: 'In search only',
+      hint: 'Not listed, but searched',
+    },
+    background: {
+      label: 'In the background',
+      hint: 'Searched only when you search everywhere',
+    },
+    moved: {
+      main: 'Now on My courses',
+      search: 'Now in search only',
+      background: 'Now in the background',
+      reset: 'Back to its default',
+    },
   },
   course: {
     head: 'Course',

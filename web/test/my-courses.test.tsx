@@ -80,6 +80,9 @@ const os = {
   name: 'Operativni sistemi',
   sources: ['canvas', 'git'],
   sourceCourses: [part('canvas', 2026, 'own'), part('git', null, 'granted')],
+  mode: 'main',
+  defaultMode: 'main',
+  modeSet: false,
   hidden: false,
 };
 const algo = {
@@ -87,6 +90,9 @@ const algo = {
   name: 'Algoritmi',
   sources: ['canvas'],
   sourceCourses: [part('canvas', 2025, 'group')],
+  mode: 'background',
+  defaultMode: 'background',
+  modeSet: false,
   hidden: false,
 };
 
@@ -126,92 +132,116 @@ describe('My courses', () => {
     expect(within(row).queryByText('uploads')).toBeNull();
   });
 
-  it('hides a course into a list of its own, and shows it again from there', async () => {
+  it('moves a course to the background, a section that opens, and back to its default from there', async () => {
     signedIn();
-    const hidden = new Set<string>();
+    const set = new Map<string, string>();
     const net = { ...os, slug: 'canvas~15', name: 'Internet mreže' };
     const changed: string[] = [];
     server.use(
       http.get(api('/courses'), () =>
         HttpResponse.json(
-          [os, net].map((c) => ({ ...c, hidden: hidden.has(c.slug) })),
+          [os, net].map((c) => ({
+            ...c,
+            mode: set.get(c.slug) ?? c.defaultMode,
+            modeSet: set.has(c.slug),
+          })),
         ),
       ),
       ...connections(),
-      http.put(api('/courses/:slug/hidden'), ({ params }) => {
-        hidden.add(String(params.slug));
-        changed.push(`hide ${String(params.slug)}`);
+      http.put(api('/courses/:slug/mode'), async ({ params, request }) => {
+        const { mode } = (await request.json()) as { mode: string };
+        set.set(String(params.slug), mode);
+        changed.push(`${mode} ${String(params.slug)}`);
         return new HttpResponse(null, { status: 204 });
       }),
-      http.delete(api('/courses/:slug/hidden'), ({ params }) => {
-        hidden.delete(String(params.slug));
-        changed.push(`show ${String(params.slug)}`);
+      http.delete(api('/courses/:slug/mode'), ({ params }) => {
+        set.delete(String(params.slug));
+        changed.push(`reset ${String(params.slug)}`);
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    renderApp('/');
+    const { router } = renderApp('/');
 
     const list = await screen.findByRole('list', { name: 'Your courses' });
-    expect(screen.queryByRole('heading', { name: 'Hidden' })).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: /In the background/ }),
+    ).toBeNull();
     await userEvent.click(
       within(list).getByRole('button', {
-        name: 'Hide Internet mreže from My courses',
+        name: 'Where to keep Internet mreže: now On My courses',
       }),
     );
-
-    const hiddenList = await screen.findByRole('list', {
-      name: 'Hidden courses',
-    });
     expect(
-      within(hiddenList).getByRole('link', { name: /Internet mreže/ }),
-    ).toHaveAttribute('href', '/courses/canvas~15');
+      screen.getByRole('menuitemradio', { name: /On My courses/ }),
+    ).toHaveAttribute('aria-checked', 'true');
+    expect(screen.queryByRole('menuitem', { name: /Back to/ })).toBeNull();
+    await userEvent.click(
+      screen.getByRole('menuitemradio', { name: /In the background/ }),
+    );
+
+    const toggle = await screen.findByRole('button', {
+      name: 'In the background (1)',
+    });
+    expect(await screen.findByText('Now in the background')).toBeVisible();
     expect(
       within(list).queryByRole('link', { name: /Internet mreže/ }),
     ).toBeNull();
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(router.state.location.search).toEqual({ show: 'background' });
+    const background = await screen.findByRole('list', {
+      name: 'Courses in the background',
+    });
     expect(
-      within(list).getByRole('link', { name: /Operativni/ }),
-    ).toBeVisible();
-    expect(screen.getByText(/your AI apps read them as before/)).toBeVisible();
+      within(background).getByRole('link', { name: /Internet mreže/ }),
+    ).toHaveAttribute('href', '/courses/canvas~15');
+    expect(screen.getByText(/your AI apps read them/)).toBeVisible();
 
     await userEvent.click(
-      within(hiddenList).getByRole('button', {
-        name: 'Show Internet mreže in My courses',
+      within(background).getByRole('button', {
+        name: 'Where to keep Internet mreže: now In the background',
+      }),
+    );
+    await userEvent.click(
+      screen.getByRole('menuitem', {
+        name: 'Back to the default: On My courses',
       }),
     );
     expect(
       await within(list).findByRole('link', { name: /Internet mreže/ }),
     ).toBeVisible();
-    expect(screen.queryByRole('heading', { name: 'Hidden' })).toBeNull();
-    expect(changed).toEqual(['hide canvas~15', 'show canvas~15']);
+    expect(
+      screen.queryByRole('button', { name: /In the background/ }),
+    ).toBeNull();
+    expect(changed).toEqual(['background canvas~15', 'reset canvas~15']);
   });
 
-  it('says so when every course is hidden, and when hiding one fails', async () => {
+  it('says so when moving a course fails', async () => {
     signedIn();
     server.use(
-      http.get(api('/courses'), () =>
-        HttpResponse.json([{ ...os, hidden: true }]),
-      ),
+      http.get(api('/courses'), () => HttpResponse.json([os])),
       ...connections(),
-      http.delete(api('/courses/:slug/hidden'), () =>
+      http.put(api('/courses/:slug/mode'), () =>
         HttpResponse.json({ statusCode: 500 }, { status: 500 }),
       ),
     );
     renderApp('/');
 
-    expect(
-      await screen.findByText(/You hide all of your courses/),
-    ).toBeVisible();
     await userEvent.click(
       await screen.findByRole('button', {
-        name: 'Show Operativni sistemi in My courses',
+        name: /Where to keep Operativni sistemi/,
       }),
     );
+    await userEvent.click(
+      screen.getByRole('menuitemradio', { name: /In search only/ }),
+    );
     expect(
-      await screen.findByText("Couldn't show the course. Try again."),
+      await screen.findByText("Couldn't move the course. Try again."),
     ).toBeVisible();
   });
 
-  it('says what is available, not that all is hidden, when the user has only group courses', async () => {
+  it('points to the courses in the background when none is on My courses', async () => {
     signedIn();
     server.use(
       http.get(api('/courses'), () => HttpResponse.json([algo])),
@@ -219,18 +249,24 @@ describe('My courses', () => {
     );
     renderApp('/');
 
+    expect(await screen.findByText('Nothing on My courses yet')).toBeVisible();
     expect(
-      await screen.findByText(
-        /None of your own yet: 1 course from your groups/,
-      ),
+      screen.getByText(/1 course you read is in the background/),
     ).toBeVisible();
-    expect(screen.queryByText(/You hide all of your courses/)).toBeNull();
     await userEvent.click(
-      screen.getByRole('switch', { name: /Show everything available/ }),
+      screen.getByRole('link', { name: 'Show the courses in the background' }),
     );
+    const background = await screen.findByRole('list', {
+      name: 'Courses in the background',
+    });
     expect(
-      await screen.findByRole('link', { name: /Algoritmi/ }),
+      within(background).getByRole('link', { name: /Algoritmi/ }),
     ).toBeVisible();
+    expect(
+      screen.queryByRole('link', {
+        name: 'Show the courses in the background',
+      }),
+    ).toBeNull();
   });
 
   it('shows a first visit with no course where to connect a source', async () => {
@@ -250,27 +286,34 @@ describe('My courses', () => {
     expect(screen.queryByText(/for the first time/)).toBeNull();
   });
 
-  it('shows the own courses, and everything available when asked', async () => {
+  it('opens the section the address names, the courses on My courses above it', async () => {
     signedIn();
+    const net = {
+      ...algo,
+      slug: 'net',
+      name: 'Mreže',
+      mode: 'search',
+      modeSet: true,
+    };
     server.use(
-      http.get(api('/courses'), () => HttpResponse.json([os, algo])),
+      http.get(api('/courses'), () => HttpResponse.json([os, algo, net])),
       ...connections(),
     );
-    renderApp('/');
+    renderApp('/?show=search');
 
     const list = await screen.findByRole('list', { name: 'Your courses' });
+    expect(within(list).getAllByRole('link')).toHaveLength(1);
     expect(
-      within(list).getByRole('link', { name: /Operativni sistemi/ }),
-    ).toBeVisible();
-    expect(within(list).queryByRole('link', { name: /Algoritmi/ })).toBeNull();
-    expect(screen.getByText('1 more course from your groups')).toBeVisible();
-
-    await userEvent.click(
-      screen.getByRole('switch', { name: /Show everything available/ }),
-    );
+      screen.getByRole('button', { name: 'In search only (1)' }),
+    ).toHaveAttribute('aria-expanded', 'true');
     expect(
-      await within(list).findByRole('link', { name: /Algoritmi/ }),
+      within(
+        screen.getByRole('list', { name: 'Courses in search only' }),
+      ).getByRole('link', { name: /Mreže/ }),
     ).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'In the background (1)' }),
+    ).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('says a connection is read for the first time, in place of the courses, and asks again every 30 s', async () => {
