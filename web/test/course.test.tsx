@@ -1032,3 +1032,302 @@ describe("what's new in a course", () => {
     ).toHaveTextContent('1.4 MB · Nov 5, 2025');
   });
 });
+
+describe('course placement', () => {
+  const WIKI = '55555555-5555-4555-8555-555555555555';
+  const NOTES = '66666666-6666-4666-8666-666666666666';
+  const CANVAS = '77777777-7777-4777-8777-777777777777';
+  const source = (
+    id: string,
+    connector: string,
+    title: string,
+    placedBy: 'admin' | 'you' | null,
+    overridden = false,
+  ) => ({
+    id,
+    space: connector,
+    key: id,
+    title,
+    url: null,
+    year: null,
+    connector,
+    via: 'group',
+    placedBy,
+    overridden,
+  });
+  const course = (slug: string, name: string, sourceCourses: unknown[]) => ({
+    slug,
+    name,
+    sources: [],
+    sourceCourses,
+    mode: 'background',
+    defaultMode: 'background',
+    modeSet: false,
+    hidden: false,
+  });
+  const wiki = course('t~wiki', 'Wiki OS', [
+    source(WIKI, 'pmwiki', 'Wiki OS', null),
+  ]);
+  const os = course('os', 'Operating systems', [
+    source(CANVAS, 'canvas', 'OS 2026', 'admin', true),
+    source(NOTES, 'uploads', 'OS notes', 'you'),
+  ]);
+  const algebra = course('t~alg', 'Algebra', [
+    source('88888888-8888-4888-8888-888888888888', 'git', 'Algebra', null),
+  ]);
+
+  const setUp = () => {
+    signedIn();
+    const writes: { method: string; path: string; body: unknown }[] = [];
+    server.use(
+      http.get(api('/courses'), () => HttpResponse.json([wiki, os, algebra])),
+      http.get(api('/courses/t~wiki'), () =>
+        HttpResponse.json({
+          ...wiki,
+          suggestedInto: { slug: 'os', name: 'Operating systems', shared: 3 },
+        }),
+      ),
+      http.get(api('/courses/:slug/items'), () => HttpResponse.json([])),
+      http.get(api('/courses/:slug/files'), () => HttpResponse.json([])),
+      http.get(api('/courses/:slug/processing'), () =>
+        HttpResponse.json(processing()),
+      ),
+      http.get(api('/connectors'), () => HttpResponse.json([])),
+      http.put(api('/me/placements/:id'), async ({ request }) => {
+        writes.push({
+          method: 'PUT',
+          path: new URL(request.url).pathname,
+          body: await request.json(),
+        });
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.delete(api('/me/placements/:id'), ({ request }) => {
+        writes.push({
+          method: 'DELETE',
+          path: new URL(request.url).pathname,
+          body: undefined,
+        });
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    return writes;
+  };
+
+  it('shows a course of its own inside another, the suggested one first, and goes there', async () => {
+    const writes = setUp();
+    const { router } = renderApp('/courses/t~wiki');
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Show inside a course…' }),
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Show “Wiki OS” inside a course',
+    });
+    // the list waits for the suggestion
+    const field = within(dialog).getByRole('combobox', { name: 'Course' });
+    await waitFor(() => expect(field).toBeEnabled());
+    await userEvent.click(field);
+    expect(within(dialog).getByText('Suggested')).toBeVisible();
+    const options = await within(dialog).findAllByRole('option');
+    // the suggested one first, with what the two share; itself not offered
+    expect(options.map((option) => option.textContent)).toEqual([
+      'Operating systems3 shared files',
+      'Algebra',
+    ]);
+    await userEvent.click(options[0]);
+    const year = within(dialog).getByRole('textbox', {
+      name: 'Academic year',
+    });
+    await userEvent.type(year, '26');
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Show in course' }),
+    );
+    expect(
+      await within(dialog).findByText(
+        'Enter a year from 1901 to 2999, like 2026 for 2026/27.',
+      ),
+    ).toBeVisible();
+    await userEvent.clear(year);
+    await userEvent.type(year, '2026');
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Show in course' }),
+    );
+
+    expect(
+      await screen.findByText('Shown inside Operating systems.'),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/courses/os'),
+    );
+    // focus on the page it went to
+    await waitFor(() =>
+      expect(
+        screen.getByRole('heading', { level: 1, name: 'Operating systems' }),
+      ).toHaveFocus(),
+    );
+    expect(writes).toEqual([
+      {
+        method: 'PUT',
+        path: `/api/me/placements/${WIKI}`,
+        body: { into: 'os', year: 2026 },
+      },
+    ]);
+  });
+
+  it("drops the user's placement of a course an admin put here", async () => {
+    const writes = setUp();
+    renderApp('/courses/os');
+
+    await userEvent.click(
+      await screen.findByRole('button', {
+        name: 'Remove my placement of OS 2026',
+      }),
+    );
+    expect(
+      await screen.findByText(
+        'Your placement is removed. It stays in Operating systems, where an admin put it.',
+      ),
+    ).toBeVisible();
+    expect(writes).toEqual([
+      {
+        method: 'DELETE',
+        path: `/api/me/placements/${CANVAS}`,
+        body: undefined,
+      },
+    ]);
+  });
+
+  it.each([
+    [
+      'INTO_ITSELF',
+      422,
+      "A course can't go inside itself, or inside a course that is inside it.",
+    ],
+    [
+      'ADMIN_LINKED',
+      422,
+      'An admin has put this course in one of their courses, and there it stays.',
+    ],
+    [
+      'TOO_DEEP',
+      422,
+      'Courses go at most 8 deep inside each other. Choose a course further up.',
+    ],
+    [
+      'NOT_READABLE',
+      404,
+      'That course is no longer one you read. Reload the page, then try again.',
+    ],
+  ])('says why it was refused: %s', async (code, status, message) => {
+    setUp();
+    server.use(
+      http.get(api('/courses/t~wiki'), () =>
+        HttpResponse.json({ ...wiki, suggestedInto: null }),
+      ),
+      http.put(api('/me/placements/:id'), () =>
+        HttpResponse.json({ statusCode: status, code }, { status }),
+      ),
+    );
+    const { router } = renderApp('/courses/t~wiki');
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Show inside a course…' }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    const field = within(dialog).getByRole('combobox', { name: 'Course' });
+    await waitFor(() => expect(field).toBeEnabled());
+    await userEvent.click(field);
+    await userEvent.click(
+      await within(dialog).findByRole('option', { name: 'Algebra' }),
+    );
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Show in course' }),
+    );
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(message);
+    expect(router.state.location.pathname).toBe('/courses/t~wiki');
+    // cancelled, focus is back on the button that opened it
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Cancel' }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Show inside a course…' }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("says who put a source course here, and takes out the user's own", async () => {
+    const writes = setUp();
+    let removed = false;
+    server.use(
+      http.get(api('/courses'), () =>
+        HttpResponse.json(
+          removed
+            ? [
+                wiki,
+                { ...os, sourceCourses: [os.sourceCourses[0]] },
+                algebra,
+                course('t~notes', 'OS notes', [
+                  source(NOTES, 'uploads', 'OS notes', null),
+                ]),
+              ]
+            : [wiki, os, algebra],
+        ),
+      ),
+      http.delete(api('/me/placements/:id'), ({ request }) => {
+        removed = true;
+        writes.push({
+          method: 'DELETE',
+          path: new URL(request.url).pathname,
+          body: undefined,
+        });
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderApp('/courses/os');
+
+    const strip = await screen.findByRole('list', { name: 'Sources' });
+    const [canvas, notes] = within(strip).getAllByRole('listitem');
+    expect(
+      within(canvas).getByText(
+        'An admin placed this course here, not where you put it.',
+      ),
+    ).toBeVisible();
+    expect(within(canvas).queryByText('Added by you')).toBeNull();
+    expect(
+      within(canvas).getByRole('button', {
+        name: 'Remove my placement of OS 2026',
+      }),
+    ).toBeVisible();
+    expect(within(notes).getByText('Added by you')).toBeVisible();
+    // an admin's course is no course of the user's own to place
+    expect(
+      screen.queryByRole('button', { name: 'Show inside a course…' }),
+    ).toBeNull();
+
+    await userEvent.click(
+      within(notes).getByRole('button', {
+        name: 'Remove OS notes from this course',
+      }),
+    );
+    expect(
+      await screen.findByText(
+        'Removed from Operating systems. The folder stays in My files.',
+      ),
+    ).toBeVisible();
+    // its row gone, focus on the sources
+    await waitFor(() =>
+      expect(within(strip).getAllByRole('listitem')).toHaveLength(1),
+    );
+    expect(within(strip).queryByText('OS notes')).toBeNull();
+    await waitFor(() => expect(strip).toHaveFocus());
+    expect(writes).toEqual([
+      {
+        method: 'DELETE',
+        path: `/api/me/placements/${NOTES}`,
+        body: undefined,
+      },
+    ]);
+  });
+});

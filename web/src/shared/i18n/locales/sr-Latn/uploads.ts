@@ -76,7 +76,7 @@ export default {
     aria: 'Radnje za {{name}}',
     rename: 'Preimenuj',
     move: 'Premesti',
-    showIn: 'Prikaži u predmetu',
+    showIn: 'Prikaži unutar predmeta…',
     takeOut: 'Ukloni iz predmeta {{course}}',
     delete: 'Obriši',
   },
@@ -94,16 +94,6 @@ export default {
     save: 'Premesti',
     done: 'Premešteno.',
     none: 'Nema drugog foldera u koji bi ovo išlo. Prvo napravi jedan.',
-  },
-  show: {
-    title: 'Prikaži „{{name}}” u predmetu',
-    description:
-      'Prikazuje se u tom predmetu samo tebi, uz materijal predmeta, i ostaje u Mojim fajlovima.',
-    label: 'Predmet',
-    placeholder: 'Izaberi predmet',
-    save: 'Prikaži u predmetu',
-    done: 'Prikazano u predmetu {{course}}.',
-    none: 'Nijedan tvoj predmet nije napravio administrator, pa nema predmeta u kom bi se prikazao.',
   },
   takeOut: {
     done: 'Uklonjeno iz predmeta {{course}}. Folder ostaje u Mojim fajlovima.',

@@ -1,5 +1,5 @@
 import type { Schemas } from '@/shared/api';
-import { isUploadsOnly, ownFoldersOf } from './own';
+import { ownFoldersOf } from './own';
 
 type Course = Schemas['CourseResponse'];
 type Item = Schemas['ItemResponse'];
@@ -7,7 +7,7 @@ type File = Schemas['FileResponse'];
 
 // A folder of the user's uploads: at the top (`parentId` null) or in
 // another; read through the course `slug` it's in, which for a top folder
-// shown in an admin's course is that course (`shownIn`)
+// the user placed in a course is that course (`shownIn`)
 export interface OwnFolder {
   id: string;
   title: string;
@@ -45,16 +45,16 @@ export function myFilesOf(
     const tops = ownFoldersOf(course);
     if (!tops.length) continue;
     const own = new Set(tops.map(({ id }) => id));
-    const shownIn = isUploadsOnly(course)
-      ? null
-      : { slug: course.slug, name: course.name };
     for (const top of tops)
       folders.push({
         id: top.id,
         title: top.title,
         parentId: null,
         slug: course.slug,
-        shownIn,
+        shownIn:
+          top.placedBy === 'you'
+            ? { slug: course.slug, name: course.name }
+            : null,
       });
     for (const item of itemsOf(course.slug))
       if (item.type === 'subfolder' && own.has(item.sourceCourseId))

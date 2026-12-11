@@ -116,9 +116,61 @@ export default {
       placeholder: 'Search its files and posts',
     },
   },
+  place: {
+    action: 'Show inside a course…',
+    title: 'Show “{{name}}” inside a course',
+    description:
+      "It shows inside that course for you alone, after the course's own sources, and you can remove it there again. Nobody else sees the change.",
+    label: 'Course',
+    placeholder: 'Find a course by name',
+    loading: 'Finding your courses…',
+    nothing: 'No course by that name',
+    none: "There's no other course you read to show it in.",
+    suggested: 'Suggested',
+    all: 'Other courses',
+    shared_one: '{{count}} shared file',
+    shared_few: '{{count}} shared files',
+    shared_other: '{{count}} shared files',
+    year: {
+      label: 'Academic year',
+      description: 'Only for that year. Leave it empty for every year.',
+      placeholder: '2026 for 2026/27',
+      invalid: 'Enter a year from 1901 to 2999, like 2026 for 2026/27.',
+    },
+    save: 'Show in course',
+    done: 'Shown inside {{course}}.',
+    removed: {
+      course: "Removed from {{course}}. It's a course of its own again.",
+      folder: 'Removed from {{course}}. The folder stays in My files.',
+      overridden:
+        'Your placement is removed. It stays in {{course}}, where an admin put it.',
+    },
+    error: {
+      notReadable:
+        'That course is no longer one you read. Reload the page, then try again.',
+      adminLinked:
+        'An admin has put this course in one of their courses, and there it stays.',
+      intoItself:
+        "A course can't go inside itself, or inside a course that is inside it.",
+      tooDeep:
+        'Courses go at most 8 deep inside each other. Choose a course further up.',
+      rateLimited:
+        'Too many changes in a short time. Wait a minute, then try again.',
+      offline: 'You seem to be offline. Check your connection, then try again.',
+      other: 'Something went wrong. Try again.',
+    },
+  },
   sources: {
     aria: 'Sources',
     withYear: '{{name}} ({{year}})',
+    placed: {
+      byYou: 'Added by you',
+      remove: 'Remove from this course',
+      removeAria: 'Remove {{name}} from this course',
+      forget: 'Remove my placement',
+      forgetAria: 'Remove my placement of {{name}}',
+      overridden: 'An admin placed this course here, not where you put it.',
+    },
     via: {
       own: 'through your connection',
       group: 'through one of your groups',

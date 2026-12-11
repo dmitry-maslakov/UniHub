@@ -3,7 +3,12 @@ import type { Schemas } from '@/shared/api';
 import { contentsOf, countIn, myFilesOf, pathTo, withinOf } from './my-files';
 import { isOwnIn, isUploadsOnly } from './own';
 
-const source = (id: string, connector: string, title = id) => ({
+const source = (
+  id: string,
+  connector: string,
+  title = id,
+  placedBy: 'admin' | 'you' | null = null,
+) => ({
   id,
   space: connector,
   key: `${connector}-${id}`,
@@ -12,7 +17,7 @@ const source = (id: string, connector: string, title = id) => ({
   year: null,
   connector,
   via: 'own' as const,
-  placedBy: null,
+  placedBy,
   overridden: false,
 });
 const course = (
@@ -59,8 +64,8 @@ const file = (id: string, sourceCourseId: string, parentId: string | null) =>
 
 const mine = course('t~mine', [source('top', 'uploads', 'Notes')]);
 const os = course('os', [
-  source('canvas-os', 'canvas'),
-  source('in-os', 'uploads'),
+  source('canvas-os', 'canvas', 'canvas-os', 'admin'),
+  source('in-os', 'uploads', 'in-os', 'you'),
 ]);
 const items: Record<string, Schemas['ItemResponse'][]> = {
   't~mine': [item('sub', 'top', null), item('deep', 'top', 'sub')],

@@ -73,7 +73,7 @@ export default {
     aria: 'Actions for {{name}}',
     rename: 'Rename',
     move: 'Move',
-    showIn: 'Show in a course',
+    showIn: 'Show inside a course…',
     takeOut: 'Remove from {{course}}',
     delete: 'Delete',
   },
@@ -91,16 +91,6 @@ export default {
     save: 'Move',
     done: 'Moved.',
     none: 'There is no other folder to move it into. Make one first.',
-  },
-  show: {
-    title: 'Show “{{name}}” in a course',
-    description:
-      "It shows in that course for you alone, beside the course's own material, and stays in My files.",
-    label: 'Course',
-    placeholder: 'Choose a course',
-    save: 'Show in course',
-    done: 'Shown in {{course}}.',
-    none: 'None of your courses is one an admin made, so there is no course to show it in.',
   },
   takeOut: {
     done: 'Removed from {{course}}. The folder stays in My files.',
