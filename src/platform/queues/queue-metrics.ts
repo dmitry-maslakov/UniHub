@@ -4,7 +4,14 @@ import type { Meter } from '@opentelemetry/api';
 import type { Queue } from 'bullmq';
 import type { Redis } from 'ioredis';
 
-export const STATES = ['waiting', 'active', 'delayed', 'failed'] as const;
+// prioritized: a reconcile's, waiting after the jobs of changes (job-ids.ts)
+export const STATES = [
+  'waiting',
+  'prioritized',
+  'active',
+  'delayed',
+  'failed',
+] as const;
 
 // well below a scraper's timeout (10 s by default): the exporter has none
 export const READ_TIMEOUT_MS = 2_000;
@@ -26,7 +33,7 @@ export function observeQueues(
 ) {
   const jobs = meter.createObservableGauge('unihub.queue.jobs', {
     description:
-      "a queue's jobs: waiting, active, delayed (a retry's backoff too) and failed (given up for good, kept as long as the queue keeps them)",
+      "a queue's jobs: waiting, prioritized (a reconcile's, waiting after the others), active, delayed (a retry's backoff too) and failed (given up for good, kept as long as the queue keeps them)",
   });
   const limited = meter.createObservableGauge('unihub.queue.rate_limited', {
     description: '1 while the queue waits out an outage, 0 otherwise',

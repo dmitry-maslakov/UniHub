@@ -14,6 +14,7 @@ const queue = (name: string, counts: number[], rateLimitTtl = 0) => ({
 
 const plugins = {
   'unihub.queue.jobs{queue=plugins,state=waiting}': 3,
+  'unihub.queue.jobs{queue=plugins,state=prioritized}': 0,
   'unihub.queue.jobs{queue=plugins,state=active}': 1,
   'unihub.queue.jobs{queue=plugins,state=delayed}': 2,
   'unihub.queue.jobs{queue=plugins,state=failed}': 0,
@@ -26,8 +27,8 @@ describe('observeQueues', () => {
   it("reads each queue's jobs by state, and whether it waits out an outage, when a scrape asks", async () => {
     const { meter, read } = testMeter();
     const queues = [
-      queue('plugins', [3, 1, 2, 0]),
-      queue('search-index', [40, 0, 0, 1], 25_000),
+      queue('plugins', [3, 0, 1, 2, 0]),
+      queue('search-index', [40, 900, 0, 0, 1], 25_000),
     ];
     observeQueues(meter, queues, { status: 'ready' });
     expect(queues[0].getJobCounts).not.toHaveBeenCalled();
@@ -35,6 +36,7 @@ describe('observeQueues', () => {
     expect(await read()).toEqual({
       ...plugins,
       'unihub.queue.jobs{queue=search-index,state=waiting}': 40,
+      'unihub.queue.jobs{queue=search-index,state=prioritized}': 900,
       'unihub.queue.jobs{queue=search-index,state=active}': 0,
       'unihub.queue.jobs{queue=search-index,state=delayed}': 0,
       'unihub.queue.jobs{queue=search-index,state=failed}': 1,
@@ -47,7 +49,7 @@ describe('observeQueues', () => {
   // the exporter keeps serving what it last read
   it('asks nothing while redis is away, saying the counts hold their last reading', async () => {
     const { meter, read } = testMeter();
-    const counted = queue('plugins', [3, 1, 2, 0]);
+    const counted = queue('plugins', [3, 0, 1, 2, 0]);
     const redis = { status: 'ready' as const };
     observeQueues(meter, [counted], redis);
 
@@ -61,7 +63,7 @@ describe('observeQueues', () => {
   it("lets the scrape go on when redis doesn't answer in time, or fails, saying so in a warning", async () => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockReturnValue();
     const { meter, read } = testMeter();
-    const stuck = queue('plugins', [3, 1, 2, 0]);
+    const stuck = queue('plugins', [3, 0, 1, 2, 0]);
     stuck.getJobCounts
       .mockReturnValueOnce(new Promise(() => {}))
       .mockRejectedValueOnce(new Error('READONLY'));
