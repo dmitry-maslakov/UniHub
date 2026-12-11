@@ -16,8 +16,9 @@ import { ConnectorTransport } from './ports.js';
 import { ConnectorKeys } from './keys.js';
 import { Connections } from './connections.js';
 import { Connectors } from './connectors.js';
-import { HiddenCourses } from './hidden-courses.js';
+import { CourseSettings } from './course-settings.js';
 import { OwnConnections } from './own-connections.js';
+import { groupConnectionsView } from './views.js';
 import {
   AccessibleConnectionsQuery,
   AnnounceManifestCommand,
@@ -28,12 +29,13 @@ import {
   ConnectorsQuery,
   EnsureOwnConnectionCommand,
   OwnConnectionQuery,
+  CourseSettingsOfQuery,
+  GroupConnectionsQuery,
   PushRunCommand,
-  HiddenCoursesOfQuery,
-  HideCoursesCommand,
   RejectConnectionCommand,
-  UnhideCoursesCommand,
+  ResetCourseModeCommand,
   RunConnectionQuery,
+  SetCourseModeCommand,
   type AccessibleConnection,
   type ConnectionSummary,
   type RunConnection,
@@ -47,7 +49,7 @@ export class AccessibleConnectionsHandler implements IQueryHandler<AccessibleCon
   async execute({ userId }: AccessibleConnectionsQuery) {
     const now = new Date();
     return (await this.connections.accessible(userId)).map(
-      ({ connection, subscribed }): AccessibleConnection => {
+      (connection): AccessibleConnection => {
         const s = connection.snapshot;
         return {
           id: s.id,
@@ -56,10 +58,18 @@ export class AccessibleConnectionsHandler implements IQueryHandler<AccessibleCon
           ownerType: s.owner.type,
           readable: connection.readableAt(now),
           epoch: s.epoch,
-          subscribed,
         };
       },
     );
+  }
+}
+
+@QueryHandler(GroupConnectionsQuery)
+export class GroupConnectionsHandler implements IQueryHandler<GroupConnectionsQuery> {
+  constructor(private readonly connections: Connections) {}
+
+  async execute({ userId }: GroupConnectionsQuery) {
+    return groupConnectionsView(await this.connections.accessible(userId));
   }
 }
 
@@ -183,46 +193,46 @@ export class RejectConnectionHandler implements ICommandHandler<RejectConnection
   }
 }
 
-@QueryHandler(HiddenCoursesOfQuery)
-export class HiddenCoursesOfHandler implements IQueryHandler<HiddenCoursesOfQuery> {
-  constructor(private readonly hidden: HiddenCourses) {}
+@QueryHandler(CourseSettingsOfQuery)
+export class CourseSettingsOfHandler implements IQueryHandler<CourseSettingsOfQuery> {
+  constructor(private readonly settings: CourseSettings) {}
 
-  execute({ userId }: HiddenCoursesOfQuery) {
-    return this.hidden.of(userId);
+  execute({ userId }: CourseSettingsOfQuery) {
+    return this.settings.of(userId);
   }
 }
 
-@CommandHandler(HideCoursesCommand)
-export class HideCoursesHandler implements ICommandHandler<HideCoursesCommand> {
-  constructor(private readonly hidden: HiddenCourses) {}
+@CommandHandler(SetCourseModeCommand)
+export class SetCourseModeHandler implements ICommandHandler<SetCourseModeCommand> {
+  constructor(private readonly settings: CourseSettings) {}
 
-  execute({ userId, courses }: HideCoursesCommand) {
-    return this.hidden.hide(userId, courses);
+  execute({ userId, courses, mode }: SetCourseModeCommand) {
+    return this.settings.set(userId, courses, mode);
   }
 }
 
-@CommandHandler(UnhideCoursesCommand)
-export class UnhideCoursesHandler implements ICommandHandler<UnhideCoursesCommand> {
-  constructor(private readonly hidden: HiddenCourses) {}
+@CommandHandler(ResetCourseModeCommand)
+export class ResetCourseModeHandler implements ICommandHandler<ResetCourseModeCommand> {
+  constructor(private readonly settings: CourseSettings) {}
 
-  execute({ userId, courses }: UnhideCoursesCommand) {
-    return this.hidden.unhide(userId, courses);
+  execute({ userId, courses }: ResetCourseModeCommand) {
+    return this.settings.reset(userId, courses);
   }
 }
 
-// A deleted user's connections go with them, their subscriptions, personal
-// connectors and hidden courses too. The bus logs a failure; nothing reads
-// a deleted user's connections meanwhile, no session being theirs.
+// A deleted user's connections go with them, their personal connectors and
+// course settings too. The bus logs a failure; nothing reads a deleted
+// user's connections meanwhile, no session being theirs.
 @EventsHandler(UserDeletedEvent)
 export class UserDeletedHandler implements IEventHandler<UserDeletedEvent> {
   constructor(
     private readonly connections: Connections,
-    private readonly hidden: HiddenCourses,
+    private readonly settings: CourseSettings,
   ) {}
 
   async handle({ userId }: UserDeletedEvent) {
     await this.connections.removeAllOf(userId);
-    await this.hidden.removeAllOf(userId);
+    await this.settings.removeAllOf(userId);
   }
 }
 

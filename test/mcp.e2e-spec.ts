@@ -239,9 +239,10 @@ describe('MCP', { timeout: 20_000 }, () => {
 
   it("reads the user's courses, items and files", async () => {
     const courses = await call('list_courses');
-    expect(JSON.parse(courses.content[0].text)).toEqual([
-      expect.objectContaining({ slug: 'alg', name: 'Algoritmi' }),
-    ]);
+    const [alg] = JSON.parse(courses.content[0].text);
+    expect(alg).toMatchObject({ slug: 'alg', name: 'Algoritmi' });
+    expect(alg.mode).toMatch(/^(main|search|background)$/);
+    expect(alg).not.toHaveProperty('hidden');
 
     const items = await call('list_items', { course: 'alg' });
     const listed = JSON.parse(items.content[0].text);

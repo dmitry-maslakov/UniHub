@@ -19,9 +19,8 @@ import { ALL_GROUP, StandingQuery } from '../../identity/contracts.js';
 // uses; and, under the top items of the courses granted them by hand, a
 // link of a group's connection (catalog's read/access.ts). An admin reads
 // everything but other users' own connections (what someone connected is
-// theirs alone), a banned user nothing. A subscription to a group's connection
-// gives no access: it only says what a search covers by default, with the
-// user's own connections.
+// theirs alone), a banned user nothing. A course's mode (README, Course
+// modes) gives no access: it only says where a user finds it.
 
 // A connection as far as reading through it goes: its owner's kind, whether
 // it is on, until when its credential holds, and its epoch, which goes up
@@ -48,7 +47,7 @@ export abstract class UserGroups {
   abstract groupIdsOf(userId: string): Promise<readonly string[]>;
 }
 
-// Connections by their owners, and a user's subscriptions (connections')
+// Connections by their owners (connections')
 export abstract class OwnedConnections {
   // the user's own connections and their groups', whatever their status
   abstract ownedBy(owners: {
@@ -56,11 +55,8 @@ export abstract class OwnedConnections {
     groupIds: readonly string[];
   }): Promise<ConnectionStanding[]>;
 
-  // the connections the user subscribed to
-  abstract subscribedBy(userId: string): Promise<readonly string[]>;
-
-  // these connections, whoever owns them (those a grant reads through, an
-  // admin's subscriptions), whatever their status
+  // these connections, whoever owns them (those a grant reads through),
+  // whatever their status
   abstract standingsOf(ids: readonly string[]): Promise<ConnectionStanding[]>;
 }
 
@@ -71,8 +67,8 @@ const stampOf = (connection: ConnectionStanding, at: Date) =>
 
 const EMPTY: readonly never[] = [];
 
-// A user's scope at a time: what they read (links()), what a search covers
-// by default (searchedByDefault()), and a fingerprint of either for caches
+// A user's scope at a time: what they read (links(), or through one
+// connection alone, through()), and a fingerprint of either for caches
 export class AccessScope {
   private constructor(
     readonly userId: string,
@@ -86,8 +82,6 @@ export class AccessScope {
     readonly grantRoots: readonly string[],
     // what the grants read through now, a line each for the cache key
     private readonly granting: readonly string[],
-    // the user's own connections and those subscribed to that they read
-    readonly subscribedOrOwn: readonly string[],
     // the user's own connections they read
     private readonly own: readonly string[],
     readonly at: Date,
@@ -104,7 +98,6 @@ export class AccessScope {
       [],
       [],
       [],
-      [],
       at,
     );
   }
@@ -113,7 +106,6 @@ export class AccessScope {
     userId,
     admin,
     connections,
-    subscribed,
     sets,
     grantRoots,
     grantSources = EMPTY,
@@ -124,14 +116,12 @@ export class AccessScope {
     admin: boolean;
     // the user's own and their groups', whatever their status
     connections: readonly ConnectionStanding[];
-    subscribed: readonly string[];
     // the sets the connections read through use
     sets: readonly SetInUse[];
     grantRoots: readonly string[];
     // what the grants of grantRoots would read through
     grantSources?: readonly GrantSource[];
-    // the other connections the scope depends on: those of grantSources,
-    // an admin's subscriptions
+    // the other connections the scope depends on: those of grantSources
     others?: readonly ConnectionStanding[];
     at: Date;
   }) {
@@ -158,10 +148,6 @@ export class AccessScope {
           ),
         ].sort();
     const own = read.filter((c) => c.ownerType === 'user').map((c) => c.id);
-    // an admin reads every group's connection, so any they subscribed to
-    const followed = admin
-      ? subscribed
-      : subscribed.filter((id) => epochs.has(id));
     return new AccessScope(
       userId,
       admin,
@@ -171,7 +157,6 @@ export class AccessScope {
       sets.filter(({ connectionId }) => epochs.has(connectionId) || admin),
       admin ? EMPTY : grantRoots,
       granting,
-      [...new Set([...own, ...followed])].sort(),
       own.sort(),
       at,
     );
@@ -202,28 +187,24 @@ export class AccessScope {
     return this.scope(this.connectionIds, this.setIds);
   }
 
-  // the links a search covers when it doesn't say otherwise: of the user's
-  // own connections, those subscribed to and the courses granted them.
-  // Never more than links()
-  searchedByDefault(): LinkScope {
-    return this.scope(
-      this.subscribedOrOwn,
-      this.setsOf(new Set(this.subscribedOrOwn)),
-    );
+  // The links of one connection the user reads through, with the sets it
+  // uses and no grant: what its top items are, as the user reads them.
+  // None for one they don't read through now
+  through(connectionId: string): LinkScope {
+    const ids = this.epochs.has(connectionId) ? [connectionId] : EMPTY;
+    return this.scope(ids, this.setsOf(new Set(ids)), EMPTY);
   }
 
   // Which of the links the user reads an item's metadata comes from, first
-  // to last (catalog's Reader): their own connections', those they
-  // subscribed to, their groups' others, each with the sets it uses; then
-  // anything else (a grant's, or for an admin any group's or set's)
+  // to last (catalog's Reader): their own connections', their groups', each
+  // with the sets it uses; then anything else (a grant's, or for an admin
+  // any group's or set's). Its tiers are how a top item is read
+  // (grouping.ts's Via)
   preference(): LinkTier[] {
     if (this.banned) return [];
     const own = new Set(this.own);
-    const followed = new Set(this.subscribedOrOwn.filter((id) => !own.has(id)));
-    const groups = new Set(
-      this.connectionIds.filter((id) => !own.has(id) && !followed.has(id)),
-    );
-    return [own, followed, groups].map((ids) => ({
+    const groups = new Set(this.connectionIds.filter((id) => !own.has(id)));
+    return [own, groups].map((ids) => ({
       connectionIds: [...ids].sort(),
       setIds: this.setsOf(ids),
     }));
@@ -264,6 +245,7 @@ export class AccessScope {
   private scope(
     connectionIds: readonly string[],
     setIds: readonly string[],
+    grantRoots = this.grantRoots,
   ): LinkScope {
     if (this.banned)
       return {
@@ -277,7 +259,7 @@ export class AccessScope {
       all: false,
       connectionIds,
       setIds,
-      grantRoots: [...this.grantRoots].sort(),
+      grantRoots: [...grantRoots].sort(),
       at: this.at,
     };
   }
@@ -303,19 +285,12 @@ export class AccessScopes {
     const groupIds = [
       ...new Set([ALL_GROUP, ...(await this.groups.groupIdsOf(userId))]),
     ];
-    const [connections, subscribed] = await Promise.all([
-      this.connections.ownedBy({ userId, groupIds }),
-      this.connections.subscribedBy(userId),
-    ]);
+    const connections = await this.connections.ownedBy({ userId, groupIds });
     const admin = standing.kind === 'admin';
     const read = connections.filter((c) => readableAt(c, at)).map((c) => c.id);
     const courses = standing.kind === 'reader' ? standing.courses : [];
     const [sets, grantRoots] = await Promise.all([
-      this.queries.execute(
-        new SetsInUseQuery([
-          ...new Set([...read, ...(admin ? subscribed : [])]),
-        ]),
-      ),
+      this.queries.execute(new SetsInUseQuery(read)),
       courses.length
         ? this.queries.execute(new CourseRootsQuery(courses))
         : Promise.resolve([]),
@@ -326,10 +301,7 @@ export class AccessScopes {
         : [];
     const owned = new Set(connections.map((c) => c.id));
     const otherIds = [
-      ...new Set([
-        ...grantSources.map((s) => s.connectionId),
-        ...(admin ? subscribed : []),
-      ]),
+      ...new Set(grantSources.map((s) => s.connectionId)),
     ].filter((id) => !owned.has(id));
     const others = otherIds.length
       ? await this.connections.standingsOf(otherIds.sort())
@@ -338,7 +310,6 @@ export class AccessScopes {
       userId,
       admin,
       connections,
-      subscribed,
       sets,
       grantRoots,
       grantSources,

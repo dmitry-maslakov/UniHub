@@ -9,6 +9,12 @@ import {
   TextInfo,
   TextPage,
 } from '../../../processing/contracts.js';
+import {
+  COURSE_MODES,
+  type CourseMode,
+  type ConnectionStatus,
+} from '../../../connections/contracts.js';
+import type { SubscriptionView } from '../../application/connection-modes.js';
 import type { Via } from '../../application/grouping.js';
 import type {
   HubCourseView,
@@ -60,9 +66,9 @@ export class SourceCourseResponse implements SourceCourseView {
   })
   connector!: string | null;
   @ApiProperty({
-    enum: ['own', 'subscribed', 'group', 'other'],
+    enum: ['own', 'group', 'granted', 'admin'],
     description:
-      "how you read it: own, through a connection of yours; subscribed, through a group's you subscribed to; group, through another of your groups'; other, through a course an admin granted you",
+      "how you read it: own, through a connection of yours; group, through one of your groups'; granted, through a course an admin granted you; admin, as an admin. Own and granted ones are on My courses by default, the others in the background",
   })
   via!: Via;
 }
@@ -87,7 +93,21 @@ export class CourseResponse implements CourseView {
   })
   sourceCourses!: SourceCourseResponse[];
   @ApiProperty({
-    description: 'not shown among your courses: you hid it. Read as any other',
+    enum: [...COURSE_MODES],
+    description:
+      "where you find it: main, on My courses; search, searched by default, not listed; background, neither. The highest of its source courses', each as you set it, else by `via`; main for one with none. Read as any other",
+  })
+  mode!: CourseMode;
+  @ApiProperty({
+    enum: [...COURSE_MODES],
+    description: 'its mode with none of its source courses set',
+  })
+  defaultMode!: CourseMode;
+  @ApiProperty({ description: 'you set some source course of it' })
+  modeSet!: boolean;
+  @ApiProperty({
+    description:
+      'set to the background (`modeSet` and `mode` background): `mode` replaces it',
   })
   hidden!: boolean;
 }
@@ -346,4 +366,18 @@ export class LinkableResponse implements LinkableView {
   total!: number;
   @ApiProperty({ type: [LinkableTopItemResponse], description: 'by title' })
   topItems!: LinkableTopItemResponse[];
+}
+
+export class GroupConnectionResponse implements SubscriptionView {
+  @ApiProperty() id!: string;
+  @ApiProperty({ example: 'canvas' }) connector!: string;
+  @ApiProperty() kind!: string;
+  @ApiProperty() label!: string;
+  @ApiProperty({ enum: ['active', 'rejected', 'disabled'] })
+  status!: ConnectionStatus;
+  @ApiProperty({
+    description:
+      'every course you read through it is on My courses (README, Course modes)',
+  })
+  subscribed!: boolean;
 }

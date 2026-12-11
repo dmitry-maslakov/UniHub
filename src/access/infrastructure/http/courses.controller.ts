@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Delete,
   Get,
@@ -15,12 +16,13 @@ import {
   ApiOkResponse,
   ApiTooManyRequestsResponse,
   ApiTags,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import { CourseSlug } from '../../../catalog/contracts.js';
 import { CurrentUserId } from '../../../identity/contracts.js';
 import { CourseProcessing } from '../../application/course-processing.js';
 import { CourseReader } from '../../application/course-reader.js';
-import { CourseShowing } from '../../application/course-showing.js';
+import { CourseModes } from '../../application/course-modes.js';
 import {
   courseFilesSchema,
   pageSchema,
@@ -28,6 +30,7 @@ import {
   type Page,
 } from '../../application/page.js';
 import { Limited } from '../../../platform/throttle/throttle.module.js';
+import { courseModeBody, type CourseModeBody } from './requests.js';
 import {
   CourseProcessingResponse,
   CourseResponse,
@@ -42,7 +45,7 @@ export class CoursesController {
   constructor(
     private readonly reader: CourseReader,
     private readonly processing: CourseProcessing,
-    private readonly showing: CourseShowing,
+    private readonly modes: CourseModes,
   ) {}
 
   @Get()
@@ -50,7 +53,7 @@ export class CoursesController {
   @ApiOkResponse({
     type: [CourseResponse],
     description:
-      "the courses you read, those you hide too (`hidden`): your connections' sources' courses, your groups', and those granted you",
+      "the courses you read, in every mode (`mode`): your connections' sources' courses, your groups', and those granted you",
   })
   list(@CurrentUserId() userId: string): Promise<CourseResponse[]> {
     return this.reader.courses(userId);
@@ -60,7 +63,7 @@ export class CoursesController {
   @Limited('api')
   @ApiOkResponse({
     type: CourseResponse,
-    description: 'one course you read, hidden or not',
+    description: 'one course you read, in whatever mode',
   })
   @ApiNotFoundResponse()
   course(
@@ -70,33 +73,69 @@ export class CoursesController {
     return this.reader.course(userId, slug);
   }
 
-  @Put(':slug/hidden')
+  @Put(':slug/mode')
   @Limited('picks')
   @ApiTooManyRequestsResponse({ description: '30 a minute' })
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiNoContentResponse({
     description:
-      'hidden: marked `hidden` among your courses, and read as before by every route, search and MCP',
+      'every source course of it set to the mode: `main`, on My courses; `search`, searched by default, not listed; `background`, neither. Read as before by every route, search and MCP',
+  })
+  @ApiNotFoundResponse()
+  @ApiUnprocessableEntityResponse({
+    description: 'NOTHING_TO_SET: a course with no source course',
+  })
+  async setMode(
+    @CurrentUserId() userId: string,
+    @Param('slug', { schema: CourseSlug }) slug: CourseSlug,
+    @Body({ schema: courseModeBody }) { mode }: CourseModeBody,
+  ) {
+    await this.modes.set(userId, slug, mode);
+  }
+
+  @Delete(':slug/mode')
+  @Limited('picks')
+  @ApiTooManyRequestsResponse({ description: '30 a minute' })
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiNoContentResponse({
+    description: 'back to `defaultMode`, by how you read each source course',
+  })
+  @ApiNotFoundResponse()
+  async resetMode(
+    @CurrentUserId() userId: string,
+    @Param('slug', { schema: CourseSlug }) slug: CourseSlug,
+  ) {
+    await this.modes.reset(userId, slug);
+  }
+
+  @Put(':slug/hidden')
+  @Limited('picks')
+  @ApiTooManyRequestsResponse({ description: '30 a minute' })
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiNoContentResponse({
+    description: 'the same as `PUT /mode` with `background`, which replaces it',
   })
   @ApiNotFoundResponse()
   async hide(
     @CurrentUserId() userId: string,
     @Param('slug', { schema: CourseSlug }) slug: CourseSlug,
   ) {
-    await this.showing.hide(userId, slug);
+    await this.modes.hide(userId, slug);
   }
 
   @Delete(':slug/hidden')
   @Limited('picks')
   @ApiTooManyRequestsResponse({ description: '30 a minute' })
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiNoContentResponse({ description: 'shown among your courses again' })
+  @ApiNoContentResponse({
+    description: 'the same as `DELETE /mode`, which replaces it',
+  })
   @ApiNotFoundResponse()
   async show(
     @CurrentUserId() userId: string,
     @Param('slug', { schema: CourseSlug }) slug: CourseSlug,
   ) {
-    await this.showing.show(userId, slug);
+    await this.modes.show(userId, slug);
   }
 
   @Get(':slug/processing')

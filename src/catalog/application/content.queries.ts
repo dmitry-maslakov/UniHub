@@ -104,15 +104,13 @@ export interface FindingDto {
 
 // The links of `scope` holding these hashes (bytes or text), the reader's
 // own connections' first, then groups', then sets', each order kept by
-// link id. `rootIds` keeps those under these top items; `hiddenBy` leaves
-// out those under a top item this user hides
+// link id. `rootIds` keeps those under these top items
 export class ListFindingsQuery extends Query<FindingDto[]> {
   constructor(
     public readonly scope: LinkScope,
     public readonly hashes: readonly ContentHash[],
     public readonly options: {
       rootIds?: readonly string[];
-      hiddenBy?: string;
     } = {},
   ) {
     super();

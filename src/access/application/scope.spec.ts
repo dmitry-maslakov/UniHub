@@ -43,7 +43,6 @@ class World {
   standing = new Map<string, Standing>();
   groups = new Map<string, string[]>();
   connections: Owned[] = [];
-  subscriptions = new Map<string, string[]>();
   sets: SetInUse[] = [];
   // course id to its top items' ids
   roots = new Map<string, string[]>();
@@ -124,10 +123,6 @@ class WorldConnections extends OwnedConnections {
       .filter((c) => ids.includes(c.id))
       .map(standingOf);
   }
-
-  async subscribedBy(userId: string) {
-    return this.world.subscriptions.get(userId) ?? [];
-  }
 }
 
 describe('AccessScope', () => {
@@ -155,9 +150,8 @@ describe('AccessScope', () => {
     });
   });
 
-  it("prefers her own links, then those subscribed to, then her groups' others, each with its sets", async () => {
+  it("prefers her own links, then her groups', each with its sets", async () => {
     world.groups.set('ana', ['g:ftn', 'g:math']);
-    world.subscriptions.set('ana', ['math-wiki']);
     world.sets = [
       { connectionId: 'ana-canvas', setId: 'own-commit' },
       { connectionId: 'ftn-wiki', setId: 'ftn-commit' },
@@ -165,8 +159,7 @@ describe('AccessScope', () => {
     const scope = await world.of('ana');
     expect(scope.preference()).toEqual([
       { connectionIds: ['ana-canvas'], setIds: ['own-commit'] },
-      { connectionIds: ['math-wiki'], setIds: [] },
-      { connectionIds: ['ftn-wiki'], setIds: ['ftn-commit'] },
+      { connectionIds: ['ftn-wiki', 'math-wiki'], setIds: ['ftn-commit'] },
     ]);
     expect(scope.reader()).toEqual({
       scope: scope.links(),
@@ -194,29 +187,27 @@ describe('AccessScope', () => {
     expect((await world.of('ana')).setIds).toEqual(['commit-1']);
   });
 
-  it('reads nothing through a subscription to a connection she cannot read', async () => {
-    world.subscriptions.set('ana', ['math-wiki', 'ftn-wiki']);
-    const scope = await world.of('ana');
-    expect(scope.connectionIds).not.toContain('math-wiki');
-    expect(scope.subscribedOrOwn).toEqual(['ana-canvas', 'ftn-wiki']);
-  });
-
-  it('searches by default her own and what she subscribed to, never more than she reads', async () => {
-    world.groups.set('ana', ['g:ftn', 'g:math']);
-    world.subscriptions.set('ana', ['ftn-wiki']);
+  it('reads one connection alone through it, with its sets and no grant, none she cannot read', async () => {
+    world.standing.set('ana', { kind: 'reader', courses: ['os'] });
+    world.roots.set('os', ['os-2026']);
     world.sets = [
       { connectionId: 'ftn-wiki', setId: 'commit-1' },
-      { connectionId: 'math-wiki', setId: 'commit-2' },
+      { connectionId: 'ana-canvas', setId: 'commit-2' },
     ];
     const scope = await world.of('ana');
-    expect(scope.connectionIds).toEqual([
-      'ana-canvas',
-      'ftn-wiki',
-      'math-wiki',
-    ]);
-    expect(scope.searchedByDefault()).toMatchObject({
-      connectionIds: ['ana-canvas', 'ftn-wiki'],
+    expect(scope.through('ftn-wiki')).toEqual({
+      all: false,
+      connectionIds: ['ftn-wiki'],
       setIds: ['commit-1'],
+      grantRoots: [],
+      at: now,
+    });
+    expect(scope.through('math-wiki')).toEqual({
+      all: false,
+      connectionIds: [],
+      setIds: [],
+      grantRoots: [],
+      at: now,
     });
   });
 
@@ -225,10 +216,6 @@ describe('AccessScope', () => {
     world.roots.set('os', ['os-2025', 'os-2026']);
     const scope = await world.of('ana');
     expect(scope.links()).toMatchObject({ grantRoots: ['os-2025', 'os-2026'] });
-    // a grant isn't a subscription, but a search covers it by default too
-    expect(scope.searchedByDefault()).toMatchObject({
-      grantRoots: ['os-2025', 'os-2026'],
-    });
   });
 
   it('asks for no top items when nothing is granted', async () => {
@@ -239,11 +226,10 @@ describe('AccessScope', () => {
 
   it('reads nothing while banned, and asks nothing more', async () => {
     world.standing.set('ana', { kind: 'banned' });
-    world.subscriptions.set('ana', ['ftn-wiki']);
     const { scopes, bus } = world.scopes();
     const scope = await scopes.of('ana', now);
     expect(scope.readsNothing).toBe(true);
-    for (const links of [scope.links(), scope.searchedByDefault()])
+    for (const links of [scope.links(), scope.through('ftn-wiki')])
       expect(links).toEqual({
         all: false,
         connectionIds: [],
@@ -254,16 +240,15 @@ describe('AccessScope', () => {
     expect(bus.sent).toHaveLength(1);
   });
 
-  it("reads everything but other users' own connections as an admin, and searches by default her own and subscriptions", async () => {
+  it("reads everything but other users' own connections as an admin, her groups' through them alone too", async () => {
     world.standing.set('ana', { kind: 'admin' });
-    world.subscriptions.set('ana', ['math-wiki']);
-    world.sets = [{ connectionId: 'math-wiki', setId: 'commit-2' }];
+    world.sets = [{ connectionId: 'ftn-wiki', setId: 'commit-2' }];
     const scope = await world.of('ana');
     expect(scope.links()).toEqual({ all: true, viewer: 'ana' });
     expect(scope.fingerprint(scope.links())).toBe('all:ana');
     expect(scope.readsNothing).toBe(false);
-    expect(scope.searchedByDefault()).toMatchObject({
-      connectionIds: ['ana-canvas', 'math-wiki'],
+    expect(scope.through('ftn-wiki')).toMatchObject({
+      connectionIds: ['ftn-wiki'],
       setIds: ['commit-2'],
     });
   });
@@ -273,12 +258,10 @@ describe('AccessScope', () => {
       connection('ana-canvas', 'ana', { status: 'rejected' }),
       connection('ftn-wiki', 'g:ftn', { status: 'disabled' }),
     ];
-    world.subscriptions.set('ana', ['ftn-wiki']);
     world.sets = [{ connectionId: 'ftn-wiki', setId: 'commit-1' }];
     const scope = await world.of('ana');
     expect(scope.connectionIds).toEqual([]);
     expect(scope.setIds).toEqual([]);
-    expect(scope.subscribedOrOwn).toEqual([]);
     expect(scope.readsNothing).toBe(true);
   });
 
@@ -396,24 +379,5 @@ describe('AccessScope.fingerprint', () => {
       expect(seen.has(next)).toBe(false);
       seen.add(next);
     }
-  });
-
-  it("changes with an admin's subscriptions, in what a search covers by default", async () => {
-    const world = new World();
-    world.standing.set('ana', { kind: 'admin' });
-    world.subscriptions.set('ana', ['math-wiki']);
-    world.connections = [connection('math-wiki', 'g:math')];
-    const keyOf = async () => {
-      const scope = await world.of('ana');
-      return scope.fingerprint(scope.searchedByDefault());
-    };
-    const first = await keyOf();
-    world.connections = [connection('math-wiki', 'g:math', { epoch: 1 })];
-    const bumped = await keyOf();
-    expect(bumped).not.toBe(first);
-    world.connections = [
-      connection('math-wiki', 'g:math', { epoch: 1, status: 'rejected' }),
-    ];
-    expect(await keyOf()).not.toBe(bumped);
   });
 });

@@ -793,7 +793,7 @@ describe('a course', () => {
                 url: 'javascript:alert(1)',
                 year: null,
                 connector: 'git',
-                via: 'subscribed',
+                via: 'group',
               },
             ],
             hidden: false,
@@ -826,7 +826,7 @@ describe('a course', () => {
     expect(within(picked).getByText('git')).toBeVisible();
     expect(within(picked).queryByRole('link')).toBeNull();
     expect(
-      within(picked).getByText(/through a group you subscribed to/),
+      within(picked).getByText(/through one of your groups/),
     ).toBeVisible();
   });
 

@@ -92,9 +92,9 @@ export default {
     withYear: '{{name}} ({{year}})',
     via: {
       own: 'preko tvoje veze',
-      subscribed: 'preko grupe na koju si pretplaćen',
       group: 'preko jedne od tvojih grupa',
-      other: 'dodelio ti je administrator',
+      granted: 'dodelio ti je administrator',
+      admin: 'kao administrator',
     },
   },
   posts: {

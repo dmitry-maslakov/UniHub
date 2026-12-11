@@ -163,7 +163,7 @@ export class ListFindingsHandler implements IQueryHandler<ListFindingsQuery> {
   async execute({
     scope,
     hashes,
-    options: { rootIds, hiddenBy },
+    options: { rootIds },
   }: ListFindingsQuery): Promise<FindingDto[]> {
     if (!hashes.length) return [];
     // the links holding the bytes and those naming the text, each by its
@@ -174,13 +174,6 @@ export class ListFindingsHandler implements IQueryHandler<ListFindingsQuery> {
       ? Prisma.sql`AND (l."rootId" = ANY(${[...rootIds]}::text[])
           OR l."itemId" = ANY(${[...rootIds]}::text[]))`
       : Prisma.empty;
-    const shown =
-      hiddenBy === undefined
-        ? Prisma.empty
-        : Prisma.sql`AND NOT EXISTS (
-            SELECT FROM "HiddenCourse" hc
-            WHERE hc."userId" = ${hiddenBy}
-              AND hc.space = r.space AND hc.key = r.key)`;
     const rows = await this.txHost.tx.$queryRaw<FindingRow[]>`
       SELECT l.id AS "linkId", l."itemId", l.type, l.title, l.url,
         l."publishedAt", cr.hash AS "contentHash", l."textHash",
@@ -207,7 +200,7 @@ export class ListFindingsHandler implements IQueryHandler<ListFindingsQuery> {
           AND x."setId" IS NOT DISTINCT FROM l."setId"
         LIMIT 1
       ) rl ON true
-      WHERE ${linkVisibleSql(scope, 'l')} ${under} ${shown}
+      WHERE ${linkVisibleSql(scope, 'l')} ${under}
       ORDER BY CASE conn."ownerType" WHEN 'user' THEN 0 WHEN 'group' THEN 1
         ELSE 2 END, l.id`;
     return rows.map(

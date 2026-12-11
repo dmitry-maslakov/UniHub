@@ -212,6 +212,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/courses/{slug}/mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["CoursesController_setMode"];
+        post?: never;
+        delete: operations["CoursesController_resetMode"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/courses/{slug}/hidden": {
         parameters: {
             query?: never;
@@ -484,6 +500,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubscriptionsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/subscriptions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SubscriptionsController_subscribe"];
+        post?: never;
+        delete: operations["SubscriptionsController_unsubscribe"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/search": {
         parameters: {
             query?: never;
@@ -591,38 +639,6 @@ export interface paths {
         put?: never;
         post: operations["ConnectionsController_sync"];
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/me/subscriptions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SubscriptionsController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/me/subscriptions/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["SubscriptionsController_subscribe"];
-        post?: never;
-        delete: operations["SubscriptionsController_unsubscribe"];
         options?: never;
         head?: never;
         patch?: never;
@@ -889,10 +905,10 @@ export interface components {
              */
             connector: string | null;
             /**
-             * @description how you read it: own, through a connection of yours; subscribed, through a group's you subscribed to; group, through another of your groups'; other, through a course an admin granted you
+             * @description how you read it: own, through a connection of yours; group, through one of your groups'; granted, through a course an admin granted you; admin, as an admin. Own and granted ones are on My courses by default, the others in the background
              * @enum {string}
              */
-            via: "own" | "subscribed" | "group" | "other";
+            via: "own" | "group" | "granted" | "admin";
         };
         CourseResponse: {
             /**
@@ -911,7 +927,19 @@ export interface components {
             sources: string[];
             /** @description by year, those that span years last */
             sourceCourses: components["schemas"]["SourceCourseResponse"][];
-            /** @description not shown among your courses: you hid it. Read as any other */
+            /**
+             * @description where you find it: main, on My courses; search, searched by default, not listed; background, neither. The highest of its source courses', each as you set it, else by `via`; main for one with none. Read as any other
+             * @enum {string}
+             */
+            mode: "main" | "search" | "background";
+            /**
+             * @description its mode with none of its source courses set
+             * @enum {string}
+             */
+            defaultMode: "main" | "search" | "background";
+            /** @description you set some source course of it */
+            modeSet: boolean;
+            /** @description set to the background (`modeSet` and `mode` background): `mode` replaces it */
             hidden: boolean;
         };
         WaitingResponse: {
@@ -1124,6 +1152,17 @@ export interface components {
             /** @description by title */
             topItems: components["schemas"]["LinkableTopItemResponse"][];
         };
+        GroupConnectionResponse: {
+            id: string;
+            /** @example canvas */
+            connector: string;
+            kind: string;
+            label: string;
+            /** @enum {string} */
+            status: "active" | "rejected" | "disabled";
+            /** @description every course you read through it is on My courses (README, Course modes) */
+            subscribed: boolean;
+        };
         SnippetResponse: {
             /** @description up to 400 characters of the page as indexed: plain text, whatever HTML the file had included, so render it as text */
             text: string;
@@ -1293,17 +1332,6 @@ export interface components {
             /** @description the connection settled; null while steps remain */
             connection: components["schemas"]["ConnectionResponse"] | null;
         };
-        GroupConnectionResponse: {
-            id: string;
-            /** @example canvas */
-            connector: string;
-            kind: string;
-            label: string;
-            /** @enum {string} */
-            status: "active" | "rejected" | "disabled";
-            /** @description a search covers it by default */
-            subscribed: boolean;
-        };
         AdminConnectorResponse: {
             id: string;
             /** @enum {string} */
@@ -1425,7 +1453,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description the courses you read, those you hide too (`hidden`): your connections' sources' courses, your groups', and those granted you */
+            /** @description the courses you read, in every mode (`mode`): your connections' sources' courses, your groups', and those granted you */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1992,7 +2020,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description one course you read, hidden or not */
+            /** @description one course you read, in whatever mode */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2002,6 +2030,89 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CoursesController_setMode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description main: on My courses; search: searched by default, not listed; background: neither, read and searched when asked for
+                     * @enum {string}
+                     */
+                    mode: "main" | "search" | "background";
+                };
+            };
+        };
+        responses: {
+            /** @description every source course of it set to the mode: `main`, on My courses; `search`, searched by default, not listed; `background`, neither. Read as before by every route, search and MCP */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description NOTHING_TO_SET: a course with no source course */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 30 a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CoursesController_resetMode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description back to `defaultMode`, by how you read each source course */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 30 a minute */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2020,7 +2131,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description hidden: marked `hidden` among your courses, and read as before by every route, search and MCP */
+            /** @description the same as `PUT /mode` with `background`, which replaces it */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -2053,7 +2164,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description shown among your courses again */
+            /** @description the same as `DELETE /mode`, which replaces it */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -2625,6 +2736,73 @@ export interface operations {
             };
         };
     };
+    SubscriptionsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description your groups' connections, and which have all their courses on My courses */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupConnectionResponse"][];
+                };
+            };
+        };
+    };
+    SubscriptionsController_subscribe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description its courses as you read them now set on My courses (`PUT /api/courses/{slug}/mode` with `main`, which replaces it) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description no connection of one of your groups' of that id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubscriptionsController_unsubscribe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description its courses back to their default, the background */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     SearchController_search: {
         parameters: {
             query: {
@@ -2636,7 +2814,9 @@ export interface operations {
                 type?: "files" | "posts";
                 /** @description results, at most */
                 limit?: number;
-                /** @description true: only the courses you show among yours, none you hide nor a public portal's you didn't pick; ignored with `course` */
+                /** @description default: only the courses on My courses or in search; all: every course you read, those in the background too. Ignored with `course` */
+                scope?: "default" | "all";
+                /** @description true: the same as `scope=default`, which replaces it */
                 shown?: string;
             };
             header?: never;
@@ -2935,73 +3115,6 @@ export interface operations {
             };
             /** @description the connector makes its connection itself (your uploads'), and its runs are its writes: it isn't read now (code PER_USER_CONNECTOR) */
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    SubscriptionsController_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description your groups' connections, and which you subscribed to */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GroupConnectionResponse"][];
-                };
-            };
-        };
-    };
-    SubscriptionsController_subscribe: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description subscribed */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description no connection of one of your groups' of that id */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    SubscriptionsController_unsubscribe: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description not subscribed */
-            204: {
                 headers: {
                     [name: string]: unknown;
                 };

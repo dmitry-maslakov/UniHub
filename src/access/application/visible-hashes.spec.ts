@@ -51,7 +51,11 @@ function setUp() {
     [
       VisibleHashesQuery,
       ({ options }: VisibleHashesQuery) =>
-        options.texts ? [...state.hashes, 't1'] : state.hashes,
+        options.rootIds
+          ? options.rootIds.map((id) => `h-${id}`)
+          : options.texts
+            ? [...state.hashes, 't1']
+            : state.hashes,
     ],
     [
       ListContainedQuery,
@@ -72,9 +76,6 @@ function setUp() {
       async ownedBy() {
         return state.connections;
       }
-      async subscribedBy() {
-        return [];
-      }
       async standingsOf() {
         return [state.granting];
       }
@@ -89,7 +90,8 @@ function setUp() {
     cache,
     asked,
     of: async () => hashes.of(await scopes.of('ana')),
-    searchable: async () => hashes.searchable(await scopes.of('ana')),
+    searchable: async (rootIds?: readonly string[]) =>
+      hashes.searchable(await scopes.of('ana'), { rootIds }),
   };
 }
 
@@ -149,5 +151,29 @@ describe('VisibleHashes', () => {
     expect(await of()).toEqual(new Set(['h1']));
     expect(asked()).toBe(2);
     expect(cache.kept.size).toBe(2);
+  });
+
+  // the courses a search covers by default: their top items' alone, kept
+  // apart by which they are, in any order
+  it("keeps the hashes of some top items under a key of their own, an admin's worked out too", async () => {
+    const { searchable, asked, cache, state } = setUp();
+    expect(await searchable(['b', 'a'])).toEqual(new Set(['h-b', 'h-a']));
+    expect(await searchable(['a', 'b'])).toEqual(new Set(['h-b', 'h-a']));
+    expect(asked()).toBe(1);
+    expect(await searchable(['a'])).toEqual(new Set(['h-a']));
+    expect(await searchable()).toEqual(new Set(['h1', 't1', 'm1']));
+    expect(asked()).toBe(3);
+    expect(cache.kept.size).toBe(3);
+
+    state.standing = { kind: 'admin' };
+    expect(await searchable()).toBeNull();
+    expect(await searchable(['a'])).toEqual(new Set(['h-a']));
+    expect(asked()).toBe(4);
+  });
+
+  it('finds nothing among no top items, asking nothing', async () => {
+    const { searchable, asked } = setUp();
+    expect(await searchable([])).toEqual(new Set());
+    expect(asked()).toBe(0);
   });
 });

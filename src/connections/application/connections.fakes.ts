@@ -26,9 +26,11 @@ import {
   UnreadableSecretsError,
 } from '../domain/errors.js';
 import {
-  HiddenCourseRepository,
+  CourseSettingRepository,
   type CourseKey,
-} from '../domain/hidden-courses.js';
+  type CourseMode,
+  type CourseSetting,
+} from '../domain/course-settings.js';
 import { ConnectorKeyRepository, type ConnectorKey } from '../domain/keys.js';
 import { sameOwner, type Owner } from '../domain/owner.js';
 import {
@@ -36,7 +38,6 @@ import {
   type Sealed,
   type SealedFor,
 } from '../domain/secrets-vault.js';
-import { SubscriptionRepository } from '../domain/subscriptions.js';
 import { Configure } from './configure.js';
 import { Connections } from './connections.js';
 import { Connectors } from './connectors.js';
@@ -51,7 +52,6 @@ import {
   type DeclaredGroup,
 } from './ports.js';
 import { Seed } from './seed.js';
-import { Subscriptions } from './subscriptions.js';
 
 // In-memory ports for the application's unit tests.
 
@@ -200,40 +200,19 @@ export class InMemoryConnections extends ConnectionRepository {
   }
 }
 
-export class InMemorySubscriptions extends SubscriptionRepository {
-  readonly rows = new Set<string>();
+// course settings by "user space key"
+export class InMemoryCourseSettings extends CourseSettingRepository {
+  readonly rows = new Map<string, CourseMode>();
 
-  async add(userId: string, connectionId: string) {
-    this.rows.add(`${userId} ${connectionId}`);
-  }
-
-  async remove(userId: string, connectionId: string) {
-    this.rows.delete(`${userId} ${connectionId}`);
-  }
-
-  async ofUser(userId: string) {
-    return new Set(
-      [...this.rows]
-        .filter((r) => r.startsWith(`${userId} `))
-        .map((r) => r.slice(userId.length + 1)),
-    );
-  }
-
-  async removeAllOf(userId: string) {
-    for (const r of this.rows)
-      if (r.startsWith(`${userId} `)) this.rows.delete(r);
-  }
-}
-
-// hidden courses as "user space key" rows
-export class InMemoryHiddenCourses extends HiddenCourseRepository {
-  readonly rows = new Set<string>();
-
-  async ofUser(userId: string) {
+  async ofUser(userId: string): Promise<CourseSetting[]> {
     return [...this.rows]
-      .map((row) => row.split(' '))
+      .map(([row, mode]) => [...row.split(' '), mode])
       .filter(([user]) => user === userId)
-      .map(([, space, key]) => ({ space, key }))
+      .map(([, space, key, mode]) => ({
+        space,
+        key,
+        mode: mode as CourseMode,
+      }))
       .sort((a, b) =>
         a.space === b.space
           ? a.key.localeCompare(b.key)
@@ -241,18 +220,18 @@ export class InMemoryHiddenCourses extends HiddenCourseRepository {
       );
   }
 
-  async hide(userId: string, courses: readonly CourseKey[]) {
+  async set(userId: string, courses: readonly CourseKey[], mode: CourseMode) {
     for (const { space, key } of courses)
-      this.rows.add(`${userId} ${space} ${key}`);
+      this.rows.set(`${userId} ${space} ${key}`, mode);
   }
 
-  async unhide(userId: string, courses: readonly CourseKey[]) {
+  async reset(userId: string, courses: readonly CourseKey[]) {
     for (const { space, key } of courses)
       this.rows.delete(`${userId} ${space} ${key}`);
   }
 
   async removeAllOf(userId: string) {
-    for (const row of this.rows)
+    for (const row of this.rows.keys())
       if (row.startsWith(userId + ' ')) this.rows.delete(row);
   }
 }
@@ -468,7 +447,6 @@ export function setup(
 ) {
   const connectorRows = new InMemoryConnectors(connectors);
   const connections = new InMemoryConnections();
-  const subscriptions = new InMemorySubscriptions();
   const keys = new InMemoryKeys();
   const vault = new FakeVault();
   const transport = new FakeTransport(answer);
@@ -481,7 +459,6 @@ export function setup(
   const owned = new Connections(
     connections,
     connectorRows,
-    subscriptions,
     vault,
     groups,
     adminsPort,
@@ -500,7 +477,6 @@ export function setup(
   return {
     connectorRows,
     connections,
-    subscriptions,
     keyRows: keys,
     vault,
     transport,
@@ -512,7 +488,6 @@ export function setup(
     directory,
     seed: new Seed(directory, registry, configure, owned),
     own: new OwnConnections(connections, registry, configure),
-    subscribing: new Subscriptions(connections, subscriptions, groups),
     keys: new ConnectorKeys(registry, keys),
   };
 }

@@ -40,12 +40,16 @@ export class CourseTools {
   @Tool({
     name: 'list_courses',
     description:
-      "The courses the user reads, each with the sources' courses (a Canvas course, a wiki, a repository...) it is made of and `sources`, the connectors they come from. `via` says how the user reads a source's course: `own`, a connection of their own; `subscribed`, a group's connection they subscribed to; `group`, another of their groups'; `other`, a course an admin granted them. `hidden` marks a course the user keeps out of their own list: read it as any other. `processing`, when present, counts the course's contents the hub has yet to read (`text`, `pictures`): the course isn't fully read yet. When the list is empty, a second text may say why, to tell the user: no source connected yet and where to connect one.",
+      "The courses the user reads, each with the sources' courses (a Canvas course, a wiki, a repository...) it is made of and `sources`, the connectors they come from. `via` says how the user reads a source's course: `own`, a connection of their own; `group`, one of their groups'; `granted`, a course an admin granted them; `admin`, as an admin. `mode` is where the user keeps the course: `main`, on their list of courses; `search`, searched by default but not listed; `background`, neither (by default a group's courses and an admin's reading are, `defaultMode`; `modeSet` when the user chose). Every mode is read alike: the other tools read and search a course in the background as any other. `processing`, when present, counts the course's contents the hub has yet to read (`text`, `pictures`): the course isn't fully read yet. When the list is empty, a second text may say why, to tell the user: no source connected yet and where to connect one.",
     parameters: z.object({}),
     annotations: readOnly,
   })
   async courses(@McpUserId() userId: string) {
-    const courses = await this.processing.listing(userId);
+    // `mode` says what `hidden` did, which the web app's old clients read
+    const courses = (await this.processing.listing(userId)).map((listed) => {
+      const { hidden: _, ...course } = listed;
+      return course;
+    });
     const note = courses.length
       ? null
       : await this.reader.noCourses(userId, this.pages.url('/sources'));

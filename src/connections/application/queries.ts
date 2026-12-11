@@ -3,9 +3,13 @@ import type { JsonObject, JsonValue } from '@bufbuild/protobuf';
 import type { Manifest, RunGrant } from '@app/connector-kit';
 import type { ConnectionStatus } from '../domain/connection.js';
 import type { ConnectorTransportKind } from '../domain/connector.js';
-import type { CourseKey } from '../domain/hidden-courses.js';
+import type {
+  CourseKey,
+  CourseMode,
+  CourseSetting,
+} from '../domain/course-settings.js';
 import type { OwnerType } from '../domain/owner.js';
-import type { ConnectionView } from './views.js';
+import type { ConnectionView, GroupConnectionView } from './views.js';
 
 // What the other modules ask of connections.
 
@@ -19,12 +23,17 @@ export interface AccessibleConnection {
   readable: boolean;
   // goes up whenever who reads through it may have changed
   epoch: number;
-  // a group's the user subscribed to, for a search's default scope
-  subscribed: boolean;
 }
 
 // the user's own connections and their groups' (connectors-v3.md, §3)
 export class AccessibleConnectionsQuery extends Query<AccessibleConnection[]> {
+  constructor(public readonly userId: string) {
+    super();
+  }
+}
+
+// the connections of the user's groups, as a member sees them
+export class GroupConnectionsQuery extends Query<GroupConnectionView[]> {
   constructor(public readonly userId: string) {
     super();
   }
@@ -129,27 +138,30 @@ export class RejectConnectionCommand extends Command<void> {
   }
 }
 
-// The courses a user hides from their own list (HiddenCourses), by their
-// (space, key): which are the user's to hide isn't checked here, access
-// says so. Hiding changes no access.
+// The modes a user set their courses' top items to (CourseSettings), by
+// their (space, key): which are the user's to set isn't checked here,
+// access says so, as it says the default of one with no row. A mode
+// changes no access (README, Course modes).
 
 // sorted by space, then key
-export class HiddenCoursesOfQuery extends Query<CourseKey[]> {
+export class CourseSettingsOfQuery extends Query<CourseSetting[]> {
   constructor(public readonly userId: string) {
     super();
   }
 }
 
-export class HideCoursesCommand extends Command<void> {
+export class SetCourseModeCommand extends Command<void> {
   constructor(
     public readonly userId: string,
     public readonly courses: readonly CourseKey[],
+    public readonly mode: CourseMode,
   ) {
     super();
   }
 }
 
-export class UnhideCoursesCommand extends Command<void> {
+// back to the default of how each is read
+export class ResetCourseModeCommand extends Command<void> {
   constructor(
     public readonly userId: string,
     public readonly courses: readonly CourseKey[],

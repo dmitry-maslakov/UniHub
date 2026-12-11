@@ -30,7 +30,7 @@ const exam = sha256('<p>Exam on Monday</p>');
 const at = new Date('2026-12-01T09:00:00Z');
 const os = { slug: 'os', name: 'Operativni sistemi' };
 
-// ana's own connection, and the group's wiki she subscribed to
+// ana's own connection, and two of her groups'
 const scopeOf = ({
   admin = false,
   banned = false,
@@ -63,7 +63,6 @@ const scopeOf = ({
             epoch: 1,
           },
         ],
-        subscribed: ['wiki'],
         sets: [],
         grantRoots: [],
         at,
@@ -184,6 +183,14 @@ function searching(
         throw new NotReadableError('course');
       return { rootIds: named.rootIds };
     },
+    // her courses, as grouping.ts gives them their modes
+    coursesIn: async () => ({
+      courses: [
+        { mode: 'main', tops: [{ itemId: 'os-root' }] },
+        { mode: 'search', tops: [{ itemId: 'net-root' }, { itemId: 'net-2' }] },
+        { mode: 'background', tops: [{ itemId: 'wiki-root' }] },
+      ],
+    }),
   } as unknown as Readable;
   return {
     queries,
@@ -438,7 +445,6 @@ describe('CourseSearch', () => {
     ]);
     expect(sentOf(queries, ListFindingsQuery)[0].options).toEqual({
       rootIds: ['os-root'],
-      hiddenBy: undefined,
     });
   });
 
@@ -457,21 +463,75 @@ describe('CourseSearch', () => {
     expect(sentOf(queries, SearchTextsQuery)).toEqual([]);
   });
 
-  // the web app's: her own connections and those she subscribed to, none
-  // she hides
-  it('searches what she searches by default, leaving out what she hides, when told to show only those', async () => {
+  // the web app's: the courses on My courses and in search, cut before
+  // anything is ranked
+  it('searches by default the courses she keeps on My courses or in search alone', async () => {
     const { queries, search } = searching([hit(notes)]);
 
-    await search.search('ana', { ...request({ q: 'semafor' }), shown: true });
+    await search.search('ana', {
+      ...request({ q: 'semafor' }),
+      scope: 'default',
+    });
 
-    const byDefault = scopeOf().searchedByDefault();
-    expect(byDefault).toMatchObject({ connectionIds: ['mine', 'wiki'] });
+    const rootIds = ['os-root', 'net-root', 'net-2'];
     expect(sentOf(queries, VisibleHashesQuery)).toEqual([
-      new VisibleHashesQuery(byDefault, { texts: true }),
+      new VisibleHashesQuery(scopeOf().links(), { texts: true, rootIds }),
+    ]);
+    expect(sentOf(queries, SearchTextsQuery)[0].among.hashes).toEqual([
+      notes,
+      labs,
+      code,
     ]);
     expect(sentOf(queries, ListFindingsQuery)[0]).toMatchObject({
-      scope: byDefault,
-      options: { hiddenBy: 'ana' },
+      scope: scopeOf().links(),
+      options: { rootIds },
     });
+  });
+
+  it('searches a course named whatever its mode, and everything she reads when told so', async () => {
+    const all = searching([hit(notes)]);
+    await all.search.search('ana', {
+      ...request({ q: 'semafor' }),
+      scope: 'all',
+    });
+    expect(sentOf(all.queries, ListFindingsQuery)[0].options).toEqual({
+      rootIds: undefined,
+    });
+
+    const one = searching([hit(notes)], {
+      named: { slug: 'wiki', name: 'Wiki', rootIds: ['wiki-root'] },
+    });
+    await one.search.search('ana', {
+      ...request({ q: 'semafor', course: 'wiki' }),
+      scope: 'default',
+    });
+    expect(sentOf(one.queries, ListFindingsQuery)[0].options).toEqual({
+      rootIds: ['wiki-root'],
+    });
+  });
+
+  // an admin looks through every hash, but not by default: there the
+  // hashes of her courses are listed, as anyone's
+  it("lists an admin's hashes for the courses she searches by default", async () => {
+    const { queries, search } = searching([hit(notes)], {
+      scope: scopeOf({ admin: true }),
+    });
+
+    await search.search('ana', {
+      ...request({ q: 'semafor' }),
+      scope: 'default',
+    });
+
+    expect(sentOf(queries, VisibleHashesQuery)).toEqual([
+      new VisibleHashesQuery(
+        { all: true, viewer: 'ana' },
+        { texts: true, rootIds: ['os-root', 'net-root', 'net-2'] },
+      ),
+    ]);
+    expect(sentOf(queries, SearchTextsQuery)[0].among.hashes).toEqual([
+      notes,
+      labs,
+      code,
+    ]);
   });
 });

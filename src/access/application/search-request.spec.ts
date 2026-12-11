@@ -1,4 +1,4 @@
-import { searchRequest } from './search-request.js';
+import { restSearchRequest, scopeOf, searchRequest } from './search-request.js';
 
 // what the request adds to its values (the kernel's StoredText, catalog's
 // Slug): its bounds and defaults
@@ -24,5 +24,20 @@ describe('searchRequest', () => {
       { q: 'semafor', course: 'Not A Slug' },
     ])
       expect(searchRequest.safeParse(request).success).toBe(false);
+  });
+});
+
+describe('restSearchRequest', () => {
+  it('covers every course by default, `shown=true` as `scope=default`', () => {
+    const scope = (query: Record<string, string>) =>
+      scopeOf(restSearchRequest.parse({ q: 'semafor', ...query }));
+    expect(scope({})).toBe('all');
+    expect(scope({ scope: 'default' })).toBe('default');
+    expect(scope({ shown: 'true' })).toBe('default');
+    expect(scope({ shown: 'false', scope: 'default' })).toBe('default');
+    expect(scope({ shown: 'true', scope: 'all' })).toBe('default');
+    expect(
+      restSearchRequest.safeParse({ q: 'semafor', scope: 'mine' }).success,
+    ).toBe(false);
   });
 });

@@ -9,16 +9,8 @@ import {
 import { ConnectionRemovedEvent, RunRequestedEvent } from '../domain/events.js';
 import { groupOwner, userOwner } from '../domain/owner.js';
 import { SecretsVault, secretsFor } from '../domain/secrets-vault.js';
-import { SubscriptionRepository } from '../domain/subscriptions.js';
 import { AdminsPort, GroupsPort } from './ports.js';
 import { connectionView, type ConnectionView } from './views.js';
-
-// a connection someone reads through, and whether they subscribed to it
-export interface Accessible {
-  connection: Connection;
-  // a group's they subscribed to; their own are never subscribed to
-  subscribed: boolean;
-}
 
 // Connections as their owners and admins see them: a user's own are
 // theirs to change and remove, a group's are admins' (connectors-v3.md,
@@ -28,7 +20,6 @@ export class Connections {
   constructor(
     private readonly connections: ConnectionRepository,
     private readonly connectors: ConnectorRepository,
-    private readonly subscriptions: SubscriptionRepository,
     private readonly vault: SecretsVault,
     private readonly groups: GroupsPort,
     private readonly admins: AdminsPort,
@@ -46,17 +37,12 @@ export class Connections {
   // What the user reads through: their own and their groups'
   // (connectors-v3.md, §3), as they stand; whether one is read through now
   // (active, not expired) is the connection's to say
-  async accessible(userId: string): Promise<Accessible[]> {
+  async accessible(userId: string): Promise<Connection[]> {
     const groups = await this.groups.groupsOf(userId);
-    const [connections, subscribed] = await Promise.all([
-      this.connections.ofOwners([userOwner(userId), ...groups.map(groupOwner)]),
-      this.subscriptions.ofUser(userId),
+    return this.connections.ofOwners([
+      userOwner(userId),
+      ...groups.map(groupOwner),
     ]);
-    return connections.map((connection) => ({
-      connection,
-      subscribed:
-        connection.owner.type === 'group' && subscribed.has(connection.id),
-    }));
   }
 
   // The connection, if the one asking may change it: their own, or a
@@ -76,7 +62,7 @@ export class Connections {
     await this.removeConnection(await this.changeableBy(actorId, id));
   }
 
-  // Gone with all that hangs off it (links, sets, subscriptions, runs, by
+  // Gone with all that hangs off it (links, sets, runs, by
   // the database's cascade), and said so
   async removeConnection(connection: Connection) {
     await this.connections.remove(connection.id);
@@ -85,12 +71,11 @@ export class Connections {
     );
   }
 
-  // A deleted user's connections go with them, their subscriptions and
-  // personal connectors too
+  // A deleted user's connections go with them, their personal connectors
+  // too
   async removeAllOf(userId: string) {
     for (const connection of await this.ofUser(userId))
       await this.removeConnection(connection);
-    await this.subscriptions.removeAllOf(userId);
     await this.connectors.removeOwnedBy(userId);
   }
 

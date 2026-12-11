@@ -54,3 +54,13 @@ export class RenderFailedError extends UnavailableError {
     super('the picture could not be drawn', options);
   }
 }
+
+// a course with no top item to set a mode of: it's on My courses, as
+// nothing makes it anything else
+export class NothingToSetError extends UnprocessableError {
+  readonly reason = 'NOTHING_TO_SET';
+
+  constructor() {
+    super('the course has no source course to set');
+  }
+}

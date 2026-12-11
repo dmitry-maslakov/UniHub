@@ -93,7 +93,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "the courses you read, those you hide too (`hidden`): your connections' sources' courses, your groups', and those granted you",
+            "description": "the courses you read, in every mode (`mode`): your connections' sources' courses, your groups', and those granted you",
             "content": {
               "application/json": {
                 "schema": {
@@ -802,7 +802,7 @@
         ],
         "responses": {
           "200": {
-            "description": "one course you read, hidden or not",
+            "description": "one course you read, in whatever mode",
             "content": {
               "application/json": {
                 "schema": {
@@ -813,6 +813,101 @@
           },
           "404": {
             "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "courses"
+        ]
+      }
+    },
+    "/api/courses/{slug}/mode": {
+      "put": {
+        "operationId": "CoursesController_setMode",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|t~[a-z2-7]{16})$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "main",
+                      "search",
+                      "background"
+                    ],
+                    "description": "main: on My courses; search: searched by default, not listed; background: neither, read and searched when asked for"
+                  }
+                },
+                "required": [
+                  "mode"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "every source course of it set to the mode: `main`, on My courses; `search`, searched by default, not listed; `background`, neither. Read as before by every route, search and MCP"
+          },
+          "404": {
+            "description": ""
+          },
+          "422": {
+            "description": "NOTHING_TO_SET: a course with no source course"
+          },
+          "429": {
+            "description": "30 a minute"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "courses"
+        ]
+      },
+      "delete": {
+        "operationId": "CoursesController_resetMode",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|t~[a-z2-7]{16})$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "back to `defaultMode`, by how you read each source course"
+          },
+          "404": {
+            "description": ""
+          },
+          "429": {
+            "description": "30 a minute"
           }
         },
         "security": [
@@ -841,7 +936,7 @@
         ],
         "responses": {
           "204": {
-            "description": "hidden: marked `hidden` among your courses, and read as before by every route, search and MCP"
+            "description": "the same as `PUT /mode` with `background`, which replaces it"
           },
           "404": {
             "description": ""
@@ -874,7 +969,7 @@
         ],
         "responses": {
           "204": {
-            "description": "shown among your courses again"
+            "description": "the same as `DELETE /mode`, which replaces it"
           },
           "404": {
             "description": ""
@@ -1776,6 +1871,96 @@
         ]
       }
     },
+    "/api/me/subscriptions": {
+      "get": {
+        "operationId": "SubscriptionsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "your groups' connections, and which have all their courses on My courses",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GroupConnectionResponse"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "connections"
+        ]
+      }
+    },
+    "/api/me/subscriptions/{id}": {
+      "put": {
+        "operationId": "SubscriptionsController_subscribe",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "its courses as you read them now set on My courses (`PUT /api/courses/{slug}/mode` with `main`, which replaces it)"
+          },
+          "404": {
+            "description": "no connection of one of your groups' of that id"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "connections"
+        ]
+      },
+      "delete": {
+        "operationId": "SubscriptionsController_unsubscribe",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "its courses back to their default, the background"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "connections"
+        ]
+      }
+    },
     "/api/search": {
       "get": {
         "operationId": "SearchController_search",
@@ -1831,12 +2016,27 @@
             }
           },
           {
+            "name": "scope",
+            "required": false,
+            "in": "query",
+            "description": "default: only the courses on My courses or in search; all: every course you read, those in the background too. Ignored with `course`",
+            "schema": {
+              "default": "all",
+              "description": "default: only the courses on My courses or in search; all: every course you read, those in the background too. Ignored with `course`",
+              "type": "string",
+              "enum": [
+                "default",
+                "all"
+              ]
+            }
+          },
+          {
             "name": "shown",
             "required": false,
             "in": "query",
-            "description": "true: only the courses you show among yours, none you hide nor a public portal's you didn't pick; ignored with `course`",
+            "description": "true: the same as `scope=default`, which replaces it",
             "schema": {
-              "description": "true: only the courses you show among yours, none you hide nor a public portal's you didn't pick; ignored with `course`",
+              "description": "true: the same as `scope=default`, which replaces it",
               "type": "string"
             }
           }
@@ -2191,96 +2391,6 @@
           },
           "422": {
             "description": "the connector makes its connection itself (your uploads'), and its runs are its writes: it isn't read now (code PER_USER_CONNECTOR)"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "connections"
-        ]
-      }
-    },
-    "/api/me/subscriptions": {
-      "get": {
-        "operationId": "SubscriptionsController_list",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "your groups' connections, and which you subscribed to",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/GroupConnectionResponse"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "connections"
-        ]
-      }
-    },
-    "/api/me/subscriptions/{id}": {
-      "put": {
-        "operationId": "SubscriptionsController_subscribe",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "subscribed"
-          },
-          "404": {
-            "description": "no connection of one of your groups' of that id"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "connections"
-        ]
-      },
-      "delete": {
-        "operationId": "SubscriptionsController_unsubscribe",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "not subscribed"
           }
         },
         "security": [
@@ -3289,11 +3399,11 @@
             "type": "string",
             "enum": [
               "own",
-              "subscribed",
               "group",
-              "other"
+              "granted",
+              "admin"
             ],
-            "description": "how you read it: own, through a connection of yours; subscribed, through a group's you subscribed to; group, through another of your groups'; other, through a course an admin granted you"
+            "description": "how you read it: own, through a connection of yours; group, through one of your groups'; granted, through a course an admin granted you; admin, as an admin. Own and granted ones are on My courses by default, the others in the background"
           }
         },
         "required": [
@@ -3336,9 +3446,31 @@
               "$ref": "#/components/schemas/SourceCourseResponse"
             }
           },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "main",
+              "search",
+              "background"
+            ],
+            "description": "where you find it: main, on My courses; search, searched by default, not listed; background, neither. The highest of its source courses', each as you set it, else by `via`; main for one with none. Read as any other"
+          },
+          "defaultMode": {
+            "type": "string",
+            "enum": [
+              "main",
+              "search",
+              "background"
+            ],
+            "description": "its mode with none of its source courses set"
+          },
+          "modeSet": {
+            "type": "boolean",
+            "description": "you set some source course of it"
+          },
           "hidden": {
             "type": "boolean",
-            "description": "not shown among your courses: you hid it. Read as any other"
+            "description": "set to the background (`modeSet` and `mode` background): `mode` replaces it"
           }
         },
         "required": [
@@ -3346,6 +3478,9 @@
           "name",
           "sources",
           "sourceCourses",
+          "mode",
+          "defaultMode",
+          "modeSet",
           "hidden"
         ]
       },
@@ -3899,6 +4034,44 @@
           "topItems"
         ]
       },
+      "GroupConnectionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "connector": {
+            "type": "string",
+            "example": "canvas"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "rejected",
+              "disabled"
+            ]
+          },
+          "subscribed": {
+            "type": "boolean",
+            "description": "every course you read through it is on My courses (README, Course modes)"
+          }
+        },
+        "required": [
+          "id",
+          "connector",
+          "kind",
+          "label",
+          "status",
+          "subscribed"
+        ]
+      },
       "SnippetResponse": {
         "type": "object",
         "properties": {
@@ -4389,44 +4562,6 @@
         "required": [
           "form",
           "connection"
-        ]
-      },
-      "GroupConnectionResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "connector": {
-            "type": "string",
-            "example": "canvas"
-          },
-          "kind": {
-            "type": "string"
-          },
-          "label": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "active",
-              "rejected",
-              "disabled"
-            ]
-          },
-          "subscribed": {
-            "type": "boolean",
-            "description": "a search covers it by default"
-          }
-        },
-        "required": [
-          "id",
-          "connector",
-          "kind",
-          "label",
-          "status",
-          "subscribed"
         ]
       },
       "AdminConnectorResponse": {

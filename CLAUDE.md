@@ -23,8 +23,9 @@ Declined:
 - portal courses not linked to a course, of a portal read as shared: nobody reads them through the API, admins included. A portal read with users' own accounts shows its own to whoever's account sees them, and a public one each course to everyone (its content is public), as courses of their own (README, Portal accounts, Public portals)
 - tests of Better Auth's own device flow cases (deny, expiry, reuse)
 - file-level access: files inherit their course's
-- a course turned off, read by no route till it's turned on: a user hides a course (README, Hidden courses), which is a convenience and cuts no read. Keeping a course from one agent is that agent's scope, not the user's reads
-- a hidden course left out of MCP or of a search that doesn't say `shown`: hiding is never access, so an agent reads what the user reads; the web app asks for `shown`
+- a course turned off, read by no route till it's turned on, as a fourth mode: a user keeps a course in the background (README, Course modes), which is where they find it and cuts no read; everything readable stays reachable. Keeping a course from one agent is that agent's scope, not the user's reads
+- a course in the background left out of MCP or of a search that doesn't say `scope=default`: a mode is never access, so an agent reads what the user reads; the web app asks for `scope=default`
+- search vectors (embeddings) only for the courses someone keeps on My courses or in search: the index is shared by content hash, so it'd need a table of what everyone keeps, hours of embedding whenever a course moves up, and would tell that someone keeps a file's course; instead, when it matters, an operator's switch of vectors per connection or connector (words alone) and the `search-index` queue taking own and personal contents first
 - unpicking a public portal's course to hide it: a hidden pick stays picked, so what it's shown with (`into`) comes back with it
 - an app-wide limit per address: a campus behind NAT shares one address, so one script would lock everyone out. Better Auth limits `/api/auth` itself, MCP is limited per user
 - env checked once in `ConfigModule.forRoot({ validationSchema })`: each module's `registerAs` factory checks and shapes its own settings (lists, maps, booleans), which a root check can't hand back to the namespaces
@@ -53,7 +54,11 @@ Put off:
 - MCP tools answer JSON as text, not `structuredContent` with an `outputSchema`
 - device sign-in: shorter device sessions (the approval screen is the web app's `/device`)
 - helmet's `Cross-Origin-Resource-Policy: same-origin` stops another origin embedding file content (`<img>`, `<iframe>`); `same-site` if the web portal lives on a sibling subdomain
-- grants and picks of a deleted course: when catalog can delete courses (an event for identity and accounts). Picks and hidden courses name catalog's portal courses with no foreign key, as accounts name identity's users: modules keep their own tables
+- grants and picks of a deleted course: when catalog can delete courses (an event for identity and accounts). Picks and course settings name catalog's portal courses and top items with no foreign key, as accounts name identity's users: modules keep their own tables
+- dropping `Subscription` and `HiddenCourse`, the triggers that refuse writes to them and the old routes on modes (`/api/courses/{slug}/hidden`, `/api/me/subscriptions`, `shown`, `hidden` in answers), once the web app is on modes and no app from before #232 runs (README, Course modes, Updating)
+- a user's default mode for the courses a source makes later: a subscription was to a whole connection, a mode is per top item, so a new course of a wiki followed before is in the background; an operator's default per connection (`Connection.defaultMode`) first, if asked for
+- course settings of top items the user no longer reads, kept with no foreign key: a sweep against what they read, once the rows pile up
+- `scope` in MCP's `search`: an agent searches everything the user reads, as before
 - a read alias for the search index, moved to a new one (another generation or model) once the reconcile has filled it: until then searches answer from the new one, partly filled (README, Search index)
 - a floor for the meaning part of a search (knn's `min_score`, a radial search): it needs a value measured per model; until then, with an embedder, a search answers up to `limit` files even when none has the words (README, Search)
 - OpenSearch's security plugin, with TLS certificates and users of its own (`OPENSEARCH_USERNAME`, `OPENSEARCH_PASSWORD`): needed once anything past the one compose network reaches it, a second host; until then it's off and its port isn't published (README, Deploying search)
@@ -81,7 +86,7 @@ Put off:
 - the `connector` mode: a user's own connector, with #33's keys bound to the user's account, accounts over gRPC
 - a deleted user's accounts and picks go by an event Better Auth's delete hook sends once the delete has committed, on the in-process bus: a crash in between leaves them, unreachable (no session is the user's); a sweep against identity's users, once something reads with accounts
 - a public portal's catalog is synced whole and read by everyone, picked or not (README, Public portals): right for a directory of dozens of courses. One of thousands would want syncing by what's picked again (`Wanted` answering the picks, with a grace), and reads cut to match
-- an agent kept to some of the user's courses (a key's or an app's scope): MCP reads all the user does, the hidden ones and the public portals' too
+- an agent kept to some of the user's courses (a key's or an app's scope): MCP reads all the user does, the ones in the background and the public portals' too
 - a public portal's catalog is matched and paged in memory, the whole of it read per request (Intl's collator ignores case and diacritics, đ as d too, which postgres' `unaccent` would need an extension for and `lower` a locale for): a directory of hundreds of courses; a portal of many thousands would want it in the database
 - tus' locks in the API's memory (`MemoryLocker`) and unfinished uploads counted by their files' names, so two begun at once may both pass `UPLOADS_MAX_UNFINISHED`: one API process; a second would want a lock in Redis
 - a user's writes to their uploads wait for each other in turn (`RUN_USER_WAIT_SECONDS`, one run per connection) rather than in a queue: a run a crash left going holds them for up to `RUN_LEASE_SECONDS`, till the reaper fails it
