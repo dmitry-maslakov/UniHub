@@ -18,11 +18,19 @@ export class Group {
 
   // The rule: a verified email on one of the group's domains, exactly, so
   // `ftn.uns.ac.rs` takes none of `x.ftn.uns.ac.rs`. An address nobody has
-  // proven theirs could name any domain.
+  // proven theirs could name any domain. The primary email counts once
+  // verified, and so does each school email the user confirmed by a code
+  // (emails.ts): someone signed up with gmail is in their school's group too.
   matches(person: Person) {
-    if (!person.emailVerified) return false;
-    const domain = emailDomainOf(person.email);
-    return domain !== null && this.emailDomains.includes(domain);
+    return verifiedEmailsOf(person).some((email) => {
+      const domain = emailDomainOf(email);
+      return domain !== null && this.emailDomains.includes(domain);
+    });
+  }
+
+  // whether it takes members by their email at all
+  get byEmail() {
+    return this.emailDomains.length > 0;
   }
 }
 
@@ -30,8 +38,15 @@ export class Group {
 export interface Person {
   email: string;
   emailVerified: boolean;
+  // the other addresses the user proved theirs (UserEmail), verified only
+  verifiedEmails: readonly string[];
   ban: Ban | null;
 }
+
+const verifiedEmailsOf = (person: Person) =>
+  person.emailVerified
+    ? [person.email, ...person.verifiedEmails]
+    : person.verifiedEmails;
 
 export const emailDomainOf = (email: string) => {
   const at = email.lastIndexOf('@');
@@ -79,9 +94,11 @@ export function groupIdsOf(
   return [ALL_GROUP, ...own];
 }
 
-// What of a user the groups they are in depend on: the rule reads the email
-// and whether it is verified, a ban empties the list. A change to any of
-// them may change someone's membership, though no group was touched.
+// What of a user's row the groups they are in depend on: the rule reads the
+// email and whether it is verified, a ban empties the list. A change to any
+// of them may change someone's membership, though no group was touched; so
+// does a school email verified or removed (emails.ts), which is no column of
+// the row.
 const MEMBERSHIP_FIELDS = ['email', 'emailVerified', 'banned', 'banExpires'];
 
 // whether an update of a user's row, by the names of what it sets, is one
@@ -132,8 +149,9 @@ export interface GroupMemberView {
 // user's id and the connections' own epochs; it is the whole key for groups,
 // so no live group list goes in it. It goes up (before the change answers)
 // whenever anyone's membership may have changed: a group, its domains or a
-// manual member (the admin commands), and a user's email, verification or
-// ban (Better Auth's user hooks). What the epoch cannot see is time: a ban
+// manual member (the admin commands), a user's email, verification or ban
+// (Better Auth's user hooks), and a school email of theirs verified or
+// removed (the email commands). What the epoch cannot see is time: a ban
 // that lapses (banExpires) moves nothing, so a cached entry is also kept for
 // a short while only.
 export abstract class GroupEpoch {

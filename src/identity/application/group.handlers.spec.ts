@@ -35,6 +35,7 @@ import { InMemoryGroupEpoch, InMemoryGroups } from './identity.fakes.js';
 const person = (email: string, extra: Partial<Person> = {}): Person => ({
   email,
   emailVerified: true,
+  verifiedEmails: [],
   ban: null,
   ...extra,
 });

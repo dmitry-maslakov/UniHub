@@ -15,6 +15,7 @@ import {
 const ana: Person = {
   email: 'ana@ftn.uns.ac.rs',
   emailVerified: true,
+  verifiedEmails: [],
   ban: null,
 };
 const ftn = new Group('ftn', 'ftn', 'FTN', ['ftn.uns.ac.rs']);
@@ -40,6 +41,25 @@ describe('the email rule', () => {
 
   it('takes nobody whose email is not verified', () => {
     expect(ftn.matches({ ...ana, emailVerified: false })).toBe(false);
+  });
+
+  it('takes a verified school email as it takes the primary one', () => {
+    const bo = { ...ana, email: 'bo@gmail.com' };
+    expect(ftn.matches(bo)).toBe(false);
+    expect(ftn.matches({ ...bo, verifiedEmails: ['bo@ftn.uns.ac.rs'] })).toBe(
+      true,
+    );
+    // the school email counts whether or not the primary is verified
+    expect(
+      ftn.matches({
+        ...bo,
+        emailVerified: false,
+        verifiedEmails: ['bo@ftn.uns.ac.rs'],
+      }),
+    ).toBe(true);
+    expect(ftn.matches({ ...bo, verifiedEmails: ['bo@x.ftn.uns.ac.rs'] })).toBe(
+      false,
+    );
   });
 
   it('takes nobody with no domain on it', () => {

@@ -23,7 +23,7 @@ import {
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import type { z } from 'zod';
-import { Limited } from '../../../access/contracts.js';
+import { Limited } from '../../../platform/throttle/throttle.module.js';
 import { CurrentUserId } from '../../../identity/contracts.js';
 import { Uploads } from '../../application/uploads.js';
 import { idParam, inCourse, itemChange, newFolder } from './requests.js';

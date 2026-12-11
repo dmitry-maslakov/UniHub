@@ -10,6 +10,7 @@ import { MetricsModule } from './platform/metrics/metrics.module.js';
 import { QueuesModule } from './platform/queues/queues.module.js';
 import { RedisModule } from './platform/redis/redis.module.js';
 import { roleConfig } from './platform/role/role.config.js';
+import { ThrottleModule } from './platform/throttle/throttle.module.js';
 import { ValidationModule } from './platform/validation/validation.module.js';
 import { AccessModule } from './access/access.module.js';
 import { HealthModule } from './health/health.module.js';
@@ -48,6 +49,8 @@ import { WebModule } from './web/contracts.js';
     }),
     ErrorsModule,
     ValidationModule,
+    // the named limits routes take with @Limited()
+    ThrottleModule,
     CqrsModule.forRoot(),
     // What runs on its own, the crons and what starts once the app is up
     // (@Timeout(0)), runs only with the background work (APP_ROLE)

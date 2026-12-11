@@ -585,6 +585,207 @@
         ]
       }
     },
+    "/api/me/emails": {
+      "get": {
+        "operationId": "OwnEmailsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "waiting for their code and verified, oldest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EmailResponse"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "account"
+        ]
+      },
+      "post": {
+        "operationId": "OwnEmailsController_add",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "maxLength": 254
+                  }
+                },
+                "required": [
+                  "email"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "a 6-digit code is mailed to the address, for 10 minutes; added again, a new one replaces it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "EMAIL_TAKEN (another account's), EMAIL_IS_PRIMARY, EMAIL_ALREADY_ADDED, TOO_MANY_EMAILS (5), CODE_SENT_RECENTLY (one a minute)"
+          },
+          "429": {
+            "description": "10 a minute, with verify"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/api/me/emails/verify": {
+      "post": {
+        "operationId": "OwnEmailsController_verify",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "maxLength": 254
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$"
+                  }
+                },
+                "required": [
+                  "email",
+                  "code"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "verified: it counts for your groups from now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "CODE_WRONG (a try spent), CODE_EXPIRED (expired or 5 tries spent: add it again)"
+          },
+          "404": {
+            "description": "no such email of yours"
+          },
+          "409": {
+            "description": "EMAIL_TAKEN, EMAIL_ALREADY_ADDED"
+          },
+          "429": {
+            "description": "10 a minute, with add"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/api/me/emails/{email}": {
+      "delete": {
+        "operationId": "OwnEmailsController_remove",
+        "parameters": [
+          {
+            "name": "email",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "maxLength": 254
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "removed: it counts for your groups no longer"
+          },
+          "404": {
+            "description": "no such email of yours"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/api/me/groups": {
+      "get": {
+        "operationId": "OwnGroupsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "by name: the groups you are in and those that take members by email; `all` is none of them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OwnGroupResponse"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "account"
+        ]
+      }
+    },
     "/api/courses/{slug}": {
       "get": {
         "operationId": "CoursesController_course",
@@ -2992,6 +3193,59 @@
           "name",
           "email",
           "source"
+        ]
+      },
+      "EmailResponse": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "verifiedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "null while it waits for its code"
+          },
+          "codeExpiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "until when the code sent holds; null when none does"
+          }
+        },
+        "required": [
+          "email",
+          "verifiedAt",
+          "codeExpiresAt"
+        ]
+      },
+      "OwnGroupResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "emailDomains": {
+            "description": "a verified email on one of these, exactly, the primary or a school one, makes a user a member",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "member": {
+            "type": "boolean",
+            "description": "you are in it now"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "emailDomains",
+          "member"
         ]
       },
       "SourceCourseResponse": {

@@ -1,5 +1,6 @@
 import { Query } from '@nestjs/cqrs';
 import type { Standing } from '../domain/standing.js';
+import type { EmailDto } from './commands.js';
 
 // where a user stands now (Standing): admin, banned, or a reader with the
 // courses granted them; UnknownUserError for an id no user has
@@ -80,6 +81,30 @@ export class ListGroupMembersQuery extends Query<GroupMemberDto[]> {
     public readonly limit: number,
     public readonly offset: number,
   ) {
+    super();
+  }
+}
+
+// the user's school emails, waiting and verified, oldest first
+export class ListEmailsQuery extends Query<EmailDto[]> {
+  constructor(public readonly userId: string) {
+    super();
+  }
+}
+
+export interface OwnGroupDto {
+  id: string;
+  name: string;
+  emailDomains: string[];
+  member: boolean;
+}
+
+// The groups that concern a user, by name: the ones they are in, and the
+// ones that take members by email whether they are or not, so the web app
+// can tell someone in none which school email would put them in one. `all`
+// isn't one of them.
+export class OwnGroupsQuery extends Query<OwnGroupDto[]> {
+  constructor(public readonly userId: string) {
     super();
   }
 }

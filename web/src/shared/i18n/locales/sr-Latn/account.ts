@@ -66,6 +66,49 @@ export default {
     },
     failed: 'Odjava tog uređaja nije uspela. Pokušaj ponovo.',
   },
+  schoolEmail: {
+    title: 'Fakultetski imejl',
+    description:
+      'Prijavljuješ se ličnom adresom? Dodaj fakultetski imejl da uđeš u grupu svog fakulteta i čitaš njene materijale. On nikad ne postaje adresa kojom se prijavljuješ.',
+    aria: 'Tvoji fakultetski imejlovi',
+    verified: 'Potvrđen',
+    unverified: 'Nije potvrđen',
+    enterCode: 'Unesi kod',
+    sendAgain: 'Pošalji novi kod',
+    remove: 'Ukloni',
+    removeAria: 'Ukloni {{email}}',
+    removeFailed: 'Uklanjanje imejla nije uspelo. Pokušaj ponovo.',
+    add: {
+      label: 'Fakultetski imejl',
+      help: 'Poslaćemo mu šestocifreni kod.',
+      placeholder: 'ime@uns.ac.rs',
+      action: 'Pošalji kod',
+    },
+    code: {
+      label:
+        'Unesi šestocifreni kod koji smo poslali na {{email}}. Važi 10 minuta.',
+      resend: 'Pošalji novi kod',
+      cancel: 'Otkaži',
+    },
+    notify: {
+      sent: 'Novi kod stiže na {{email}}.',
+      verified: '{{email}} je potvrđen.',
+      removed: '{{email}} je uklonjen.',
+    },
+    error: {
+      EMAIL_TAKEN: 'Ovaj imejl ima drugi nalog.',
+      EMAIL_IS_PRIMARY: 'Ovo je imejl kojim se prijavljuješ: on se već računa.',
+      EMAIL_ALREADY_ADDED: 'Ovaj imejl je već potvrđen.',
+      TOO_MANY_EMAILS: 'Možeš dodati najviše 5 imejlova. Prvo ukloni jedan.',
+      CODE_SENT_RECENTLY:
+        'Kod smo poslali pre manje od minut. Proveri sanduče ili pokušaj ponovo za minut.',
+      CODE_WRONG: 'Kod nije dobar. Proveri ga i pokušaj ponovo.',
+      CODE_EXPIRED:
+        'Kod je istekao ili je isproban previše puta. Pošalji novi.',
+      TOO_MANY: 'Previše pokušaja. Sačekaj minut pa pokušaj ponovo.',
+      FAILED: 'Nije uspelo. Proveri adresu i pokušaj ponovo.',
+    },
+  },
   screen: {
     title: 'Drugi ekran',
     description:
