@@ -283,7 +283,7 @@ export default {
     list: {
       title: 'Veze grupa',
       description:
-        'Ono što administratori povezuju za grupu: njeni članovi to čitaju i mogu da se pretplate da ih pretraga obuhvata.',
+        'Ono što administratori povezuju za grupu: njeni članovi to čitaju; njeni predmeti su svakom članu na početku u pozadini, dok ih ne premesti na Moje predmete ili u pretragu.',
       aria: 'Veze grupa',
       forGroup: 'Za {{group}}',
       empty: {

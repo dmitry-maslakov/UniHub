@@ -1,7 +1,7 @@
 export default {
   title: 'Search',
   description:
-    'Find a word in the posts and files of the courses in My courses, including the text inside slides, documents and archives.',
+    'Find a word in the posts and files of the courses on My courses and in search only, including the text inside slides, documents and archives.',
   field: {
     aria: 'Search your courses',
     placeholder: 'A word, a phrase or a function name',
@@ -15,9 +15,7 @@ export default {
   empty: {
     title: 'Nothing matches “{{q}}”',
     body: 'Try other words, or fewer.',
-    bodyFiltered: 'Try other words, or search everything.',
-    bodyShown:
-      'Try other words, or search your hidden courses and the public sources too.',
+    bodyFiltered: 'Try other words, or remove the filters.',
   },
   error: {
     rateLimited:
@@ -36,7 +34,13 @@ export default {
     files: 'Files',
     posts: 'Posts',
   },
-  everything: 'Hidden courses and public sources too',
+  everything: {
+    label: 'Search everywhere, including courses in the background',
+    left_one: '{{count}} course in the background was left out.',
+    left_few: '{{count}} courses in the background were left out.',
+    left_other: '{{count}} courses in the background were left out.',
+    action: 'Search everywhere',
+  },
   scope: {
     course: 'In {{name}}',
     remove: 'Search all courses',

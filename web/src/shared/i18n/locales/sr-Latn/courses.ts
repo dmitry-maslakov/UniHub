@@ -11,29 +11,35 @@ export default {
   list: {
     title: 'Moji predmeti',
     description:
-      'Predmeti koje pratiš: tvojih veza, grupa na koje si pretplaćen i oni koje ti je dodelio administrator. Tvoje AI aplikacije čitaju njih, one koje sakriješ i sve predmete koje smeš da čitaš.',
+      'Predmeti koje držiš ovde, a ispod njih oni koje držiš samo u pretrazi ili u pozadini. Gde god da držiš predmet, možeš da ga otvoriš, pretraga svuda ga pronalazi, a tvoje AI aplikacije ga čitaju.',
     descriptionEmpty:
-      'Još nema šta da se čita. Poveži izvor ili se pretplati na grupu, i njeni predmeti će se pojaviti ovde.',
+      'Još nema šta da se čita. Poveži izvor, i njegovi predmeti će se pojaviti ovde.',
     aria: 'Tvoji predmeti',
     noSource: 'Još nema izvora',
-    allHidden: 'Svi tvoji predmeti su sakriveni. Prikaži neki sa liste ispod.',
-    noneOwn_one:
-      'Još nemaš svoj predmet: dostupan je {{count}} predmet iz tvojih grupa. Uključi prekidač da ga vidiš.',
-    noneOwn_few:
-      'Još nemaš svoj predmet: dostupna su {{count}} predmeta iz tvojih grupa. Uključi prekidač da ih vidiš.',
-    noneOwn_other:
-      'Još nemaš svoj predmet: dostupno je {{count}} predmeta iz tvojih grupa. Uključi prekidač da ih vidiš.',
     loading: 'Učitavaju se tvoji predmeti',
     empty: {
       title: 'Još nema predmeta',
       body: 'Poveži izvor u Izvorima, i njegovi predmeti će se pojaviti ovde. Administrator ti može i dodeliti predmet.',
       action: 'Poveži izvor',
     },
-    everything: {
-      label: 'Prikaži sve dostupno',
-      description_one: 'Još {{count}} predmet iz tvojih grupa',
-      description_few: 'Još {{count}} predmeta iz tvojih grupa',
-      description_other: 'Još {{count}} predmeta iz tvojih grupa',
+    noneMain: {
+      title: 'Još ništa nije na Mojim predmetima',
+      background_one:
+        '{{count}} predmet koji čitaš je u pozadini, kao što su predmeti tvojih grupa na početku. Premesti ovde one koje pratiš.',
+      background_few:
+        '{{count}} predmeta koja čitaš su u pozadini, kao što su predmeti tvojih grupa na početku. Premesti ovde one koje pratiš.',
+      background_other:
+        '{{count}} predmeta koje čitaš je u pozadini, kao što su predmeti tvojih grupa na početku. Premesti ovde one koje pratiš.',
+      search_one:
+        '{{count}} predmet koji čitaš je samo u pretrazi. Premesti ovde one koje pratiš.',
+      search_few:
+        '{{count}} predmeta koja čitaš su samo u pretrazi. Premesti ovde one koje pratiš.',
+      search_other:
+        '{{count}} predmeta koje čitaš je samo u pretrazi. Premesti ovde one koje pratiš.',
+      show: {
+        background: 'Prikaži predmete u pozadini',
+        search: 'Prikaži predmete samo u pretrazi',
+      },
     },
     runs: {
       title: 'Tvoji izvori',
@@ -43,21 +49,46 @@ export default {
       body: 'Tvoji predmeti će se pojaviti ovde za nekoliko minuta. Možeš da ostaviš ovu stranicu otvorenu.',
     },
   },
-  hidden: {
-    title: 'Sakriveni',
-    description:
-      'Predmeti koje ne držiš na listi iznad. I dalje ih čitaš, pretraga može da gleda u njih, a tvoje AI aplikacije ih čitaju kao i pre.',
-    aria: 'Sakriveni predmeti',
+  sections: {
+    search: {
+      title: 'Samo u pretrazi ({{n}})',
+      description:
+        'Nisu na listi iznad, ali ih pretraga obuhvata kao i predmete na Mojim predmetima.',
+      aria: 'Predmeti samo u pretrazi',
+    },
+    background: {
+      title: 'U pozadini ({{n}})',
+      description:
+        'Sklonjeni su: pretraga ih obuhvata samo kad tražiš svuda. I dalje možeš da ih otvoriš, a tvoje AI aplikacije ih čitaju.',
+      aria: 'Predmeti u pozadini',
+    },
   },
-  hide: {
-    action: 'Sakrij',
-    aria: 'Sakrij {{name}} iz Mojih predmeta',
-    show: 'Prikaži',
-    showLong: 'Prikaži u Mojim predmetima',
-    showAria: 'Prikaži {{name}} u Mojim predmetima',
-    note: 'Nije u Mojim predmetima.',
-    failed: 'Sakrivanje predmeta nije uspelo. Pokušaj ponovo.',
-    showFailed: 'Prikazivanje predmeta nije uspelo. Pokušaj ponovo.',
+  mode: {
+    title: 'Gde držiš predmet',
+    action: 'Premesti',
+    rowAria: 'Premesti {{name}} (sada: {{mode}})',
+    pageAria: '{{mode}}: gde držiš {{name}}',
+    default: 'Podrazumevano',
+    reset: 'Vrati na podrazumevano: {{mode}}',
+    failed: 'Premeštanje predmeta nije uspelo. Pokušaj ponovo.',
+    main: {
+      label: 'Na Mojim predmetima',
+      hint: 'Na listi Mojih predmeta, i u pretrazi',
+    },
+    search: {
+      label: 'Samo u pretrazi',
+      hint: 'Nije na listi, ali se pretražuje',
+    },
+    background: {
+      label: 'U pozadini',
+      hint: 'Pretražuje se samo kad tražiš svuda',
+    },
+    moved: {
+      main: 'Sada je na Mojim predmetima',
+      search: 'Sada je samo u pretrazi',
+      background: 'Sada je u pozadini',
+      reset: 'Vraćen na podrazumevano',
+    },
   },
   course: {
     head: 'Predmet',

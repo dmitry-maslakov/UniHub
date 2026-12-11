@@ -1,8 +1,9 @@
-import { createFileRoute } from '@tanstack/react-router';
-import { SubscriptionsPage } from '@/pages/subscriptions';
-import { i18n, pageHead } from '@/shared/i18n';
+import { createFileRoute, redirect } from '@tanstack/react-router';
 
+// where a group's sources were subscribed to before course modes: their
+// courses start in the background, under My courses
 export const Route = createFileRoute('/_app/subscriptions')({
-  head: pageHead(() => i18n.t('connections:subscriptions.title')),
-  component: SubscriptionsPage,
+  beforeLoad: () => {
+    throw redirect({ to: '/', search: { show: 'background' }, replace: true });
+  },
 });

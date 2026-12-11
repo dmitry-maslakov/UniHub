@@ -58,6 +58,9 @@ const setup = (items: unknown[] = posts, files: unknown[] = [file(1)]) => {
           name: 'Operating systems',
           sources: [],
           sourceCourses: [],
+          mode: 'main',
+          defaultMode: 'main',
+          modeSet: false,
           hidden: false,
         },
       ]),
@@ -796,6 +799,9 @@ describe('a course', () => {
                 via: 'group',
               },
             ],
+            mode: 'main',
+            defaultMode: 'main',
+            modeSet: false,
             hidden: false,
           },
         ]),
@@ -857,9 +863,9 @@ describe('a course', () => {
     expect(router.state.location.search).toEqual({ q: 'stack', course: 'os' });
   });
 
-  it('reads a course she hid by its address, and shows it in My courses from there', async () => {
+  it('reads a course in the background by its address, and moves it to My courses from there', async () => {
     setup();
-    let picked = false;
+    let mode = 'background';
     const net = () => ({
       slug: 'catalog~net',
       name: 'Računarske mreže',
@@ -875,7 +881,10 @@ describe('a course', () => {
           via: 'group',
         },
       ],
-      hidden: !picked,
+      mode,
+      defaultMode: 'background',
+      modeSet: mode !== 'background',
+      hidden: false,
     });
     server.use(
       http.get(api('/courses/catalog~net'), () => HttpResponse.json(net())),
@@ -884,8 +893,8 @@ describe('a course', () => {
       http.get(api('/courses/catalog~net/processing'), () =>
         HttpResponse.json(processing()),
       ),
-      http.delete(api('/courses/catalog~net/hidden'), () => {
-        picked = true;
+      http.put(api('/courses/catalog~net/mode'), async ({ request }) => {
+        ({ mode } = (await request.json()) as { mode: string });
         return new HttpResponse(null, { status: 204 });
       }),
     );
@@ -894,18 +903,22 @@ describe('a course', () => {
     expect(
       await screen.findByRole('heading', { name: 'Računarske mreže' }),
     ).toBeVisible();
-    expect(screen.getByText('Not in My courses.')).toBeVisible();
+    const menu = screen.getByRole('button', {
+      name: 'In the background: where to keep Računarske mreže',
+    });
+    expect(menu).toHaveTextContent('In the background');
+    await userEvent.click(menu);
+    expect(
+      screen.getByRole('menuitemradio', { name: /In the background/ }),
+    ).toHaveTextContent('Default');
     await userEvent.click(
-      screen.getByRole('button', {
-        name: 'Show Računarske mreže in My courses',
-      }),
+      screen.getByRole('menuitemradio', { name: /On My courses/ }),
     );
     expect(
       await screen.findByRole('button', {
-        name: 'Hide Računarske mreže from My courses',
+        name: 'On My courses: where to keep Računarske mreže',
       }),
     ).toBeVisible();
-    expect(screen.queryByText('Not in My courses.')).toBeNull();
   });
 
   it('says the course is not found when it is neither in the list nor hers to read', async () => {

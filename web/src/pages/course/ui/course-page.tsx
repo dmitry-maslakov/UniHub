@@ -1,4 +1,4 @@
-import { Box, Group, Stack, Tabs, Text } from '@mantine/core';
+import { Box, Group, Stack, Tabs } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
 import { useMemo } from 'react';
@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { useCourse } from '@/entities/course';
 import { canHoldUploads } from '@/entities/upload';
 import { SelectionBar, useSelection } from '@/features/download-selection';
-import { HideCourseButton } from '@/features/hide-course';
+import { CourseModeMenu } from '@/features/course-mode';
 import {
   AnchorLink,
   ListSkeleton,
@@ -27,7 +27,7 @@ import { SourcesStrip } from './sources-strip';
 
 const route = getRouteApi('/_app/courses/$slug/');
 
-// A course: where it comes from, whether it shows in My courses, a search
+// A course: where it comes from, where the user keeps it (its mode), a search
 // of it, and its files and posts in tabs. Its name and sources come from
 // the list, or from the course itself when it isn't in it (a public
 // site's the user didn't pick), which also says whether the user may read
@@ -70,18 +70,8 @@ export function CoursePage() {
           <Stack gap="lg">
             <SourcesStrip sourceCourses={course.sourceCourses} />
             {course.sourceCourses.length > 0 && (
-              <Group gap="xs" align="baseline">
-                {course.hidden && (
-                  <Text size="sm" c="dimmed">
-                    {t('hide.note')}
-                  </Text>
-                )}
-                <HideCourseButton
-                  slug={slug}
-                  name={course.name}
-                  hidden={course.hidden}
-                  long
-                />
+              <Group gap="xs">
+                <CourseModeMenu course={course} />
               </Group>
             )}
             <CourseSearch slug={slug} />

@@ -1,35 +1,39 @@
 import type { Schemas } from '@/shared/api';
 
 type Course = Schemas['CourseResponse'];
+type Mode = Course['mode'];
 
 const byName = new Intl.Collator('und', { numeric: true });
-
-// A course of the user's own: read through a connection of theirs, a group
-// they subscribed to, or a course an admin gave them; one with no source
-// course yet is theirs too. What only another of their groups lets them read
-// is available, but not theirs until they subscribe.
-export const isMine = ({ sourceCourses }: Course) =>
-  sourceCourses.length === 0 ||
-  sourceCourses.some(({ via }) => via !== 'group');
 
 export const sortedByName = (courses: readonly Course[]) =>
   courses.toSorted((a, b) => byName.compare(a.name, b.name));
 
-// The courses the list shows, by name: the user's own, or with `everything`
-// all they may read, the ones they hide apart in both
-export const shownOf = (courses: readonly Course[], everything: boolean) =>
-  sortedByName(
-    courses.filter(
-      (course) => !course.hidden && (everything || isMine(course)),
-    ),
-  );
+// The courses by where the user keeps them (README, Course modes), each list
+// by name: `main` the list of My courses, `search` and `background` the
+// sections under it. A course with no source course yet is `main`, as the
+// hub says
+export const byMode = (
+  courses: readonly Course[],
+): Record<Mode, readonly Course[]> => {
+  const sorted = sortedByName(courses);
+  return {
+    main: sorted.filter(({ mode }) => mode === 'main'),
+    search: sorted.filter(({ mode }) => mode === 'search'),
+    background: sorted.filter(({ mode }) => mode === 'background'),
+  };
+};
 
-export const hiddenOf = (courses: readonly Course[]) =>
-  sortedByName(courses.filter(({ hidden }) => hidden));
-
-// how many more courses `everything` would show
-export const extraCount = (courses: readonly Course[]) =>
-  courses.filter((course) => !course.hidden && !isMine(course)).length;
+// the section to point to when none is on My courses: the background,
+// where a group's courses are by default, else search only; none when both
+// are empty
+export const sectionToShow = (
+  modes: Record<Mode, readonly Course[]>,
+): 'search' | 'background' | null =>
+  modes.background.length > 0
+    ? 'background'
+    : modes.search.length > 0
+      ? 'search'
+      : null;
 
 // the years a course's source courses are for, oldest first
 export const yearsOf = (sourceCourses: readonly { year: number | null }[]) =>

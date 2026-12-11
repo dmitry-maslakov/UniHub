@@ -12,6 +12,10 @@ const os = {
   name: 'Operating systems',
   sources: [],
   sourceCourses: [],
+  mode: 'main',
+  defaultMode: 'main',
+  modeSet: false,
+  hidden: false,
 };
 
 const hub = () => {
@@ -59,7 +63,7 @@ describe('the shell', () => {
     expect(router.state.location.pathname).toBe('/connect');
   });
 
-  it('has My courses, My files, Search, Connections, Subscriptions and Connect AI in the navigation, and nothing of the account', async () => {
+  it('has My courses, My files, Search, Connections and Connect AI in the navigation, and nothing of the account', async () => {
     hub();
     renderApp('/');
 
@@ -73,7 +77,6 @@ describe('the shell', () => {
       'My files',
       'Search',
       'Connections',
-      'Subscriptions',
       'Connect AI',
     ]);
     expect(

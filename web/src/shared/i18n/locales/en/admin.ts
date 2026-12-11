@@ -280,7 +280,7 @@ export default {
     list: {
       title: "Groups' connections",
       description:
-        'What admins connect for a group: its members read it, and may subscribe to have a search cover it.',
+        'What admins connect for a group: its members read it; its courses start in the background for each member until they move them to My courses or to search.',
       aria: "Groups' connections",
       forGroup: 'For {{group}}',
       empty: {
