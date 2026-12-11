@@ -580,10 +580,18 @@ describe('uploads that go wrong before a byte goes', () => {
   it('asks before leaving while files upload', async () => {
     setUp();
     tus();
+    const ended: string[] = [];
     server.use(
       http.patch(api('/me/uploads/:id'), async () => {
         await delay('infinite');
         return new HttpResponse(null, { status: 204 });
+      }),
+      http.delete(api('/me/uploads/:id'), ({ params }) => {
+        ended.push(String(params.id));
+        return new HttpResponse(null, {
+          status: 204,
+          headers: { 'Tus-Resumable': '1.0.0' },
+        });
       }),
     );
     const { router } = renderApp(`/files?folder=${SUB}`);
@@ -608,6 +616,8 @@ describe('uploads that go wrong before a byte goes', () => {
       ).getByRole('button', { name: 'Leave and cancel' }),
     );
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    // and the hub told to drop what it had of it
+    await waitFor(() => expect(ended).toEqual(['up1']));
   });
 
   it('says when a course holds more of the files than are read', async () => {

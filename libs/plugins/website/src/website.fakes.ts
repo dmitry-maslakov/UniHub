@@ -21,9 +21,8 @@ export class FakeSite {
   routes = new Map<string, Reply>();
   // every request fails, as when the site is down
   down = false;
-  // "GET /path", in order, and when
+  // "GET /path", in order
   asked: string[] = [];
-  times: number[] = [];
   agents = new Set<string | null>();
   // the addresses asked of with HEAD
   heads: string[] = [];
@@ -35,7 +34,6 @@ export class FakeSite {
     http.get(`${SITE}/*`, async ({ request }) => {
       const { pathname } = new URL(request.url);
       this.asked.push(pathname);
-      this.times.push(Date.now());
       this.agents.add(request.headers.get('user-agent'));
       this.onAsk?.(pathname);
       if (this.down) return new HttpResponse(null, { status: 500 });
@@ -87,7 +85,6 @@ export class FakeSite {
       this.routes = new Map();
       this.down = false;
       this.asked = [];
-      this.times = [];
       this.agents = new Set();
       this.heads = [];
       this.onAsk = undefined;

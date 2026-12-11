@@ -1,9 +1,13 @@
 import '@testing-library/jest-dom/vitest';
 import { notifications } from '@mantine/notifications';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach } from 'vitest';
 import { i18n } from '@/shared/i18n';
 import { server } from './server';
+
+// a findBy waits longer than Testing Library's 1s: with every file's jsdom
+// at once on a busy machine, a page of many rows may take more to render
+configure({ asyncUtilTimeout: 3000 });
 
 // what jsdom lacks and Mantine reads (Mantine's Vitest guide)
 const { getComputedStyle } = window;

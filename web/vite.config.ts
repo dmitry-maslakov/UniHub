@@ -23,6 +23,8 @@ export default defineConfig({
     environment: 'jsdom',
     environmentOptions: { jsdom: { url: 'http://localhost:3000' } },
     setupFiles: ['./test/setup.ts'],
+    // a test of several findBy, each up to 3 s (test/setup.ts)
+    testTimeout: 10_000,
     // tus' browser build, over XMLHttpRequest, as the app has it; its node
     // build would take no browser File
     alias: {

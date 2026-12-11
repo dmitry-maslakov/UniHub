@@ -20,9 +20,8 @@ export type Reply =
 // A file's HEAD says its size, and the date it's given.
 export class FakeSite {
   routes = new Map<string, Reply>();
-  // "GET /path?query" and "HEAD /path", in order, and when
+  // "GET /path?query" and "HEAD /path", in order
   asked: string[] = [];
-  times: number[] = [];
   agents = new Set<string | null>();
   // the site is away: it answers every request with a 500
   down = false;
@@ -31,7 +30,6 @@ export class FakeSite {
       const url = new URL(request.url);
       const at = url.pathname + url.search;
       this.asked.push(`${request.method} ${at}`);
-      this.times.push(Date.now());
       this.agents.add(request.headers.get('user-agent'));
       const reply = this.down ? 500 : (this.routes.get(at) ?? 404);
       const head = request.method === 'HEAD';
@@ -78,7 +76,6 @@ export class FakeSite {
     beforeEach(() => {
       this.routes = new Map();
       this.asked = [];
-      this.times = [];
       this.agents = new Set();
       this.down = false;
     });

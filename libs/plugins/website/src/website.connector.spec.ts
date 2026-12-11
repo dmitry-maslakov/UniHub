@@ -7,7 +7,11 @@ import {
   type Json,
   type RunItem,
 } from '@app/plugin-sdk';
-import { FakeHub, type RunRecord } from '@app/plugin-sdk/testing';
+import {
+  FakeHub,
+  RecordedSitePace,
+  type RunRecord,
+} from '@app/plugin-sdk/testing';
 import type { WebsiteConfig } from './website.config.js';
 import { WebsiteConnector } from './website.connector.js';
 import { FakeSite, page, sitemap, SITE, TEXT } from './website.fakes.js';
@@ -389,8 +393,9 @@ describe('WebsiteConnector', () => {
       const a = id;
       open({ name: 'B', sitemap: '/b.xml' });
       const b = id;
-      // the hub's, one for every run
-      const pace = new MemorySitePace();
+      // the hub's, one for every run, keeping when each turn it hands out
+      // starts
+      const pace = new RecordedSitePace();
       const config = { delayMs: 100 };
 
       const records = await Promise.all(
@@ -401,9 +406,9 @@ describe('WebsiteConnector', () => {
 
       expect(records.map((r) => r.status)).toEqual(['succeeded', 'succeeded']);
       expect(site.asked).toHaveLength(8);
-      const times = [...site.times].sort((x, y) => x - y);
-      for (const [i, time] of times.slice(1).entries())
-        expect(time - times[i]).toBeGreaterThanOrEqual(95);
+      // a turn for each request, both runs' at the one host
+      expect(pace.turns).toHaveLength(8);
+      for (const gap of pace.gaps()) expect(gap).toBeGreaterThanOrEqual(100);
     });
 
     it('stops at the budget as a partial run, state saved, and the next goes on from it', async () => {
