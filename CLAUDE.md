@@ -42,7 +42,7 @@ Declined:
 
 Put off:
 
-- failed API key attempts limited per address, counting only failures: each costs a database lookup (caddy has no rate limits without a plugin). Not a limit on all calls per address. The named limits are access's, a route counted against one by `@Limited(name)` while the others skip it (`skipIf`); this one would join them with a tracker of its own
+- failed API key attempts limited per address, counting only failures: each costs a database lookup (caddy has no rate limits without a plugin). Not a limit on all calls per address. The named limits are the platform's (`src/platform/throttle`), a route counted against one by `@Limited(name)` while the others skip it (`skipIf`); this one would join them with a tracker of its own
 - dropping `WantedCourse` in a migration of its own, once no app from before #200 can still run beside the new one (README, Updating)
 - Better Auth's rate limits in Redis (`secondaryStorage`): in memory is right for the one instance there is; with a second one, they'd need sharing
 - Better Auth reads the client's address from `X-Forwarded-For` regardless of `TRUST_PROXY`: right behind caddy, which overwrites it; in production the app runs only behind it. Behind a proxy with a header of its own, `CLIENT_IP_HEADERS` names it (README, Deploy)
