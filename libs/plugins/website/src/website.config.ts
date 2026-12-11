@@ -10,7 +10,8 @@ export const websiteSettings = z
   .object({
     // names neither the hub nor whoever runs it
     WEBSITE_USER_AGENT: z.string().min(1).default('course-sync'),
-    // between any two requests
+    // between any two requests to a site, whichever section's run makes
+    // them (the hub's SitePace)
     WEBSITE_DELAY_MS: z.preprocess(
       unset,
       z.coerce.number().int().min(0).default(1000),

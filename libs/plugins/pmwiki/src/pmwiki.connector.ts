@@ -3,6 +3,7 @@ import type { ConfigType } from '@nestjs/config';
 import {
   Connector,
   SiteClient,
+  SitePace,
   type ConfigureAnswer,
   type ConfigureInput,
   type ConnectsSource,
@@ -14,8 +15,9 @@ import { Sync } from './pmwiki.sync.js';
 
 // One PmWiki site as a connection of a group: each course its Teaching page
 // lists is a course, its page a post and the files it links its files.
-// Read with no account, a request a second at most, and as robots.txt says
-// (README, PmWiki). People subscribe to the wikis they follow.
+// Read with no account, a request a second at most to the host whatever its
+// wikis, and as robots.txt says (README, PmWiki). People subscribe to the
+// wikis they follow.
 @Connector({
   manifest: {
     connector: 'pmwiki',
@@ -51,6 +53,8 @@ export class PmwikiConnector implements ConnectsSource {
   constructor(
     @Inject(pmwikiConfig.KEY)
     private readonly config: ConfigType<typeof pmwikiConfig>,
+    // the hub's: one pace per site, whichever connection's run asks it
+    private readonly pace: SitePace,
   ) {}
 
   async configure({ answers }: ConfigureInput): Promise<ConfigureAnswer> {
@@ -81,6 +85,7 @@ export class PmwikiConnector implements ConnectsSource {
       delayMs,
       maxRequests,
       signal: run.signal,
+      pace: this.pace,
     });
     await new Sync({ wiki, revisitDays, maxRequests, run, client }).execute();
   }

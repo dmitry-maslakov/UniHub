@@ -9,7 +9,8 @@ export const pmwikiSettings = z
   .object({
     // names neither the hub nor whoever runs it
     PMWIKI_USER_AGENT: z.string().min(1).default('course-sync'),
-    // between any two requests to a site
+    // between any two requests to a site, whichever wiki's run makes them
+    // (the hub's SitePace)
     PMWIKI_DELAY_MS: z.preprocess(
       unset,
       z.coerce.number().int().min(0).default(1000),

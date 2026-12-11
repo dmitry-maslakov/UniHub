@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { MemorySitePace } from '@app/plugin-sdk';
 import { connectorContract } from '@app/plugin-sdk/testing';
 import { WebsiteConnector } from './website.connector.js';
 import { FakeSite, page, sitemap, SITE, TEXT } from './website.fakes.js';
@@ -41,12 +42,15 @@ const connection = (name: string, sitemapPath: string) => ({
 connectorContract(
   'the website connector',
   () =>
-    new WebsiteConnector({
-      userAgent: 'course-sync',
-      delayMs: 0,
-      maxRequests: 900,
-      maxMs: 45 * 60_000,
-    }),
+    new WebsiteConnector(
+      {
+        userAgent: 'course-sync',
+        delayMs: 0,
+        maxRequests: 900,
+        maxMs: 45 * 60_000,
+      },
+      new MemorySitePace(),
+    ),
   {
     a: connection('A', '/a.xml'),
     b: connection('B', '/b.xml'),

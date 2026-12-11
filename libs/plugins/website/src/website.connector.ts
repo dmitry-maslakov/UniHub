@@ -5,6 +5,7 @@ import {
   Connector,
   RobotsUnreadableError,
   SiteClient,
+  SitePace,
   SourceDownError,
   type ConfigureAnswer,
   type ConfigureInput,
@@ -23,8 +24,8 @@ import { Crawl } from './website.crawl.js';
 // A public website as a catalog, a section of it to a connection: the
 // section is a course, each page of it a post and the documents the pages
 // link its files. The operator connects it for a group, through the site's
-// sitemap, a request a second at most, and as robots.txt says (README,
-// Website).
+// sitemap, a request a second at most to the site whatever its sections,
+// and as robots.txt says (README, Website).
 @Connector({
   manifest: {
     connector: 'website',
@@ -119,6 +120,8 @@ export class WebsiteConnector implements ConnectsSource {
   constructor(
     @Inject(websiteConfig.KEY)
     private readonly config: ConfigType<typeof websiteConfig>,
+    // the hub's: one pace per site, whichever connection's run asks it
+    private readonly pace: SitePace,
   ) {}
 
   async configure({ answers }: ConfigureInput): Promise<ConfigureAnswer> {
@@ -161,6 +164,7 @@ export class WebsiteConnector implements ConnectsSource {
       delayMs,
       maxRequests,
       signal: run.signal,
+      pace: this.pace,
     });
     // a site that can't say what it allows is left alone
     const robots = await client.robots().catch((error: unknown) => {

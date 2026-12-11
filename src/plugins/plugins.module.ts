@@ -4,7 +4,7 @@ import { ConfigModule } from '@nestjs/config';
 import { PluginCatalog } from './application/plugin-catalog.js';
 import { PluginDiscovery } from './application/plugin-discovery.js';
 import { NestPluginDiscovery } from './infrastructure/nest-plugin-discovery.js';
-import { HubReaderModule } from './infrastructure/sdk/hub-reader.module.js';
+import { PluginSdkModule } from './infrastructure/sdk/plugin-sdk.module.js';
 import { pluginsConfig } from './plugins.config.js';
 
 // Finds the enabled processors, unpackers and aggregators; processing runs
@@ -14,7 +14,7 @@ import { pluginsConfig } from './plugins.config.js';
   imports: [
     ConfigModule.forFeature(pluginsConfig),
     DiscoveryModule,
-    HubReaderModule,
+    PluginSdkModule,
   ],
   providers: [
     PluginCatalog,

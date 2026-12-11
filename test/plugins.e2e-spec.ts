@@ -2,6 +2,7 @@ import { Outbox, OutboxDeadLetters } from '@nestjs/outbox';
 import type { INestApplication } from '@nestjs/common';
 import { getQueueToken } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
+import { SitePace } from '@app/plugin-sdk';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
 import { CONTENT_REFERENCED } from '../src/catalog/contracts.js';
 import { PluginCatalog } from '../src/plugins/contracts.js';
@@ -66,5 +67,26 @@ describe('plugins', { timeout: 20_000 }, () => {
         .processorsFor({ name: 'slides.PDF', mime: null })
         .map(({ processor, matched }) => [processor.spec.name, matched]),
     ).toEqual([['fake-pdf', '.pdf']]);
+  });
+
+  // the rule is the sdk's (site-pace.spec.ts); its Redis script keeps it
+  // for every process
+  it('gives plugins one pace per site, kept in Redis for every run', async () => {
+    const pace = app.get(SitePace);
+    const host = `pace-${Date.now()}.example.edu`;
+
+    expect(await pace.take(host, 60_000)).toBe(0);
+    const second = await pace.take(host, 60_000);
+    expect(second).toBeGreaterThan(59_000);
+    expect(second).toBeLessThanOrEqual(60_000);
+    await pace.ended(host, 200_000);
+    expect(await pace.take(host, 60_000)).toBeGreaterThan(199_000);
+    expect(await pace.take(`other-${host}`, 60_000)).toBe(0);
+
+    // the end of a request never brings the next turn sooner
+    const slow = `slow-${host}`;
+    await pace.take(slow, 60_000);
+    await pace.ended(slow, 1_000);
+    expect(await pace.take(slow, 1_000)).toBeGreaterThan(59_000);
   });
 });

@@ -36,4 +36,5 @@ export * from './run.js';
 export * from './settings.js';
 export * from './site-client.js';
 export * from './site-page.js';
+export { MemorySitePace, SitePace } from './site-pace.js';
 export * from './unpackers.js';

@@ -3,6 +3,7 @@ import type { MockInstance } from 'vitest';
 import {
   describe as describeConnector,
   HubRefusedError,
+  MemorySitePace,
   type Json,
   type RunItem,
 } from '@app/plugin-sdk';
@@ -64,14 +65,20 @@ const later = (ms: number) => {
   vi.setSystemTime(Date.now() + ms);
 };
 
-const connector = (config: Partial<WebsiteConfig> = {}) =>
-  new WebsiteConnector({
-    userAgent: 'course-sync',
-    delayMs: 0,
-    maxRequests: 900,
-    maxMs: 45 * 60_000,
-    ...config,
-  });
+const connector = (
+  config: Partial<WebsiteConfig> = {},
+  pace = new MemorySitePace(),
+) =>
+  new WebsiteConnector(
+    {
+      userAgent: 'course-sync',
+      delayMs: 0,
+      maxRequests: 900,
+      maxMs: 45 * 60_000,
+      ...config,
+    },
+    pace,
+  );
 const run = (config: Partial<WebsiteConfig> = {}, signal?: AbortSignal) =>
   hub.sync(connector(config), id, { signal });
 
@@ -374,6 +381,31 @@ describe('WebsiteConnector', () => {
   });
 
   describe('request budget and signal', () => {
+    it("asks the site the delay apart across its sections' runs at once, through the pace given", async () => {
+      site.set('/a.xml', sitemap('/p/a1', '/p/a2'));
+      site.set('/b.xml', sitemap('/p/b1', '/p/b2'));
+      for (const p of ['/p/a1', '/p/a2', '/p/b1', '/p/b2']) serve(p);
+      open({ name: 'A', sitemap: '/a.xml' });
+      const a = id;
+      open({ name: 'B', sitemap: '/b.xml' });
+      const b = id;
+      // the hub's, one for every run
+      const pace = new MemorySitePace();
+      const config = { delayMs: 100 };
+
+      const records = await Promise.all(
+        [a, b].map((connection) =>
+          hub.sync(connector(config, pace), connection),
+        ),
+      );
+
+      expect(records.map((r) => r.status)).toEqual(['succeeded', 'succeeded']);
+      expect(site.asked).toHaveLength(8);
+      const times = [...site.times].sort((x, y) => x - y);
+      for (const [i, time] of times.slice(1).entries())
+        expect(time - times[i]).toBeGreaterThanOrEqual(95);
+    });
+
     it('stops at the budget as a partial run, state saved, and the next goes on from it', async () => {
       listed('/p/a', '/p/b', '/p/c');
       for (const p of ['/p/a', '/p/b', '/p/c']) serve(p);
