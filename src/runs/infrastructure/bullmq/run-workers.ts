@@ -11,9 +11,9 @@ import { roleConfig } from '../../../platform/role/role.config.js';
 import { Executor } from '../../application/executor.js';
 import { Runs } from '../../application/runs.js';
 import { RunScheduler } from '../../application/scheduler.js';
-import { RunQueue } from './run-queues.js';
+import { RunQueue } from './run-queue.js';
 import type { RunJob } from '../../application/run-types.js';
-import { BuiltinRunners } from '../in-process/sdk-builtin-runners.js';
+import { BuiltinRunners } from '../in-process/builtin-runners.js';
 
 // how often runs connectors opened and let lapse are looked for
 const REAP_MS = 60_000;

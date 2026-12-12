@@ -2,7 +2,7 @@ import { Injectable, Scope } from '@nestjs/common';
 import { DiscoveryModule } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { Connector, type ConnectsSource } from '@app/plugin-sdk';
-import { BuiltinRunners } from './sdk-builtin-runners.js';
+import { BuiltinRunners } from './builtin-runners.js';
 
 const manifest = (connector: string) => ({
   connector,

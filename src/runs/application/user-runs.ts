@@ -12,10 +12,10 @@ import { Run, runState } from '../domain/run.js';
 import { runsConfig } from '../runs.config.js';
 import { RunSessions, type RunSession } from './run-sessions.js';
 import { ctxOf } from './runs.js';
-import { RunConnections } from '../infrastructure/connections.adapter.js';
-import { RunMetrics } from '../infrastructure/otel-run-metrics.js';
-import { RunRepository } from '../infrastructure/prisma-run.repository.js';
-import { OpenedLeases } from '../infrastructure/redis-opened-leases.js';
+import { RunConnections } from '../infrastructure/run-connections.js';
+import { RunMetrics } from '../infrastructure/run-metrics.js';
+import { RunRepository } from '../infrastructure/run.repository.js';
+import { OpenedLeases } from '../infrastructure/opened-leases.js';
 
 // A user's write to a connection of their own (an upload, a folder
 // renamed), as a run of its own (connectors-v3.md, §8): one row of the Run

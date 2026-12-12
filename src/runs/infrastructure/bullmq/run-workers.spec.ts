@@ -2,10 +2,10 @@ import { EventEmitter } from 'node:events';
 import { DelayedError, type Job, type Worker } from 'bullmq';
 import type { Executor } from '../../application/executor.js';
 import type { RunJob } from '../../application/run-types.js';
-import type { BuiltinRunners } from '../in-process/sdk-builtin-runners.js';
+import type { BuiltinRunners } from '../in-process/builtin-runners.js';
 import type { Runs } from '../../application/runs.js';
 import type { RunScheduler } from '../../application/scheduler.js';
-import type { RunQueue } from './run-queues.js';
+import type { RunQueue } from './run-queue.js';
 import { RunWorkers } from './run-workers.js';
 
 // a worker as RunWorkers uses it: its events, a job it cancels

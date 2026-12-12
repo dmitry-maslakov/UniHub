@@ -18,7 +18,7 @@ import {
 } from '../src/connections/contracts.js';
 import { ErrorsModule } from '../src/platform/errors/errors.module.js';
 import { roleConfig } from '../src/platform/role/role.config.js';
-import type { RunConnection } from '../src/runs/application/run-types.js';
+import type { RunConnection } from '../src/connections/contracts.js';
 import { CallerAuth } from '../src/runs/infrastructure/transport/auth.interceptor.js';
 import { ConnectRouter } from '../src/runs/infrastructure/transport/connect-router.js';
 import { HubService } from '../src/runs/infrastructure/transport/hub.service.js';

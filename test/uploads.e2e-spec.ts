@@ -313,6 +313,27 @@ describe('uploads', { timeout: 60_000 }, () => {
       .expect(404);
     await file(admin, id).expect(404);
     await file(ana, id).expect(200);
+
+    // nor puts anything under ana's folder, nor shows it in a course
+    const anaFolder = await folder(ana, 'Privatno');
+    await http()
+      .post('/api/me/uploads/folders')
+      .set('cookie', bo)
+      .send({ title: 'in', parent: anaFolder })
+      .expect(404);
+    await tus(bo)
+      .begin(4, { name: 'in.txt', sha256: sha256('abcd'), parent: anaFolder })
+      .expect(404);
+    await http()
+      .put(`/api/me/uploads/items/${anaFolder}/course`)
+      .set('cookie', bo)
+      .send({ course: topSlug('uploads-e2e', 'os') })
+      .expect(404);
+    expect(
+      await app
+        .get(PrismaService)
+        .link.count({ where: { parentId: anaFolder } }),
+    ).toBe(0);
   });
 
   it('shows a top folder in a course the user reads, to them alone, as a placement of it', async () => {

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { EventBus } from '@nestjs/cqrs';
 import { getQueueToken } from '@nestjs/bullmq';
@@ -67,6 +68,21 @@ describe('runs', { timeout: 20_000 }, () => {
     expect(
       (await queue.getJobSchedulers()).find((s) => s.key === id),
     ).toMatchObject({ every: 60 * 60_000 });
+    // one of a connection gone goes, when followed or reconciled at start
+    const scheduler = app.get(RunScheduler);
+    const keys = async () => (await queue.getJobSchedulers()).map((s) => s.key);
+    const [gone1, gone2] = [randomUUID(), randomUUID()];
+    for (const gone of [gone1, gone2])
+      await queue.upsertJobScheduler(
+        gone,
+        { every: 60 * 60_000, offset: 60_000 },
+        { name: 'tick', data: { connectionId: gone } },
+      );
+    await scheduler.follow(gone1);
+    expect(await keys()).not.toContain(gone1);
+    await scheduler.reconcile();
+    expect(await keys()).toContain(id);
+    expect(await keys()).not.toContain(gone2);
   });
 
   it('opens a run in the same table for a connector that decides itself', async () => {

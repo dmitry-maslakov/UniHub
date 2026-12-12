@@ -15,25 +15,22 @@ import { RunSessions } from './application/run-sessions.js';
 import { Runs } from './application/runs.js';
 import { RunScheduler } from './application/scheduler.js';
 import { UserRuns } from './application/user-runs.js';
-import { RunQueue } from './infrastructure/bullmq/run-queues.js';
+import { RunQueue } from './infrastructure/bullmq/run-queue.js';
 import {
   RUN_SCHEDULES_QUEUE,
   RunScheduleTicks,
   RunSchedules,
 } from './infrastructure/bullmq/run-schedules.js';
 import { RunWorkers } from './infrastructure/bullmq/run-workers.js';
-import { RunConnections } from './infrastructure/connections.adapter.js';
+import { RunConnections } from './infrastructure/run-connections.js';
 import {
   AdminRunsController,
   RunsController,
 } from './infrastructure/http/runs.controller.js';
-import { BuiltinRunners } from './infrastructure/in-process/sdk-builtin-runners.js';
-import { RunMetrics } from './infrastructure/otel-run-metrics.js';
-import {
-  RunHistory,
-  RunRepository,
-} from './infrastructure/prisma-run.repository.js';
-import { OpenedLeases } from './infrastructure/redis-opened-leases.js';
+import { BuiltinRunners } from './infrastructure/in-process/builtin-runners.js';
+import { RunMetrics } from './infrastructure/run-metrics.js';
+import { RunHistory, RunRepository } from './infrastructure/run.repository.js';
+import { OpenedLeases } from './infrastructure/opened-leases.js';
 import { CallerAuth } from './infrastructure/transport/auth.interceptor.js';
 import { ConnectRouter } from './infrastructure/transport/connect-router.js';
 import { HubService } from './infrastructure/transport/hub.service.js';

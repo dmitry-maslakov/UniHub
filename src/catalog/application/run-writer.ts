@@ -32,7 +32,7 @@ import {
   type ContentAnswer,
 } from '../domain/run/lease.js';
 import type { RunCtx } from '../domain/run/run-ctx.js';
-import { ConnectionFacts, RunLog } from '../infrastructure/run.ports.js';
+import { ConnectionFacts, RunLog } from '../infrastructure/run-facts.js';
 import { RunStore, type LinkRow } from '../infrastructure/run.store.js';
 
 const sha256 = (text: string) =>

@@ -19,11 +19,11 @@ import {
 } from '../domain/run.js';
 import { hubStarts, type Runner } from '../domain/runner.js';
 import { runsConfig } from '../runs.config.js';
-import { RunQueue } from '../infrastructure/bullmq/run-queues.js';
-import { RunConnections } from '../infrastructure/connections.adapter.js';
-import { RunMetrics } from '../infrastructure/otel-run-metrics.js';
-import { RunRepository } from '../infrastructure/prisma-run.repository.js';
-import { OpenedLeases } from '../infrastructure/redis-opened-leases.js';
+import { RunQueue } from '../infrastructure/bullmq/run-queue.js';
+import { RunConnections } from '../infrastructure/run-connections.js';
+import { RunMetrics } from '../infrastructure/run-metrics.js';
+import { RunRepository } from '../infrastructure/run.repository.js';
+import { OpenedLeases } from '../infrastructure/opened-leases.js';
 import type { RunConnection, RunJob } from './run-types.js';
 
 // a run taken: it goes now, for its connection, as the writer writes it

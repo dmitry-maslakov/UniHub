@@ -10,30 +10,28 @@ import { catalogConfig } from '../src/catalog/catalog.config.js';
 import {
   ConnectionFacts,
   RunLog,
-} from '../src/catalog/infrastructure/run.ports.js';
+} from '../src/catalog/infrastructure/run-facts.js';
 import { RunStore } from '../src/catalog/infrastructure/run.store.js';
 import { DatabaseModule } from '../src/platform/database/database.module.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
 import { Executor } from '../src/runs/application/executor.js';
 import { RunViews } from '../src/runs/application/history.js';
 import { RunSessions } from '../src/runs/application/run-sessions.js';
-import type {
-  RunConnection,
-  RunJob,
-} from '../src/runs/application/run-types.js';
+import type { RunConnection } from '../src/connections/contracts.js';
+import type { RunJob } from '../src/runs/application/run-types.js';
 import { Runs } from '../src/runs/application/runs.js';
 import { UserRuns } from '../src/runs/application/user-runs.js';
 import type { RunStatus } from '../src/runs/domain/run.js';
 import type { Runner } from '../src/runs/domain/runner.js';
-import { RunQueue } from '../src/runs/infrastructure/bullmq/run-queues.js';
-import { RunConnections } from '../src/runs/infrastructure/connections.adapter.js';
-import { BuiltinRunners } from '../src/runs/infrastructure/in-process/sdk-builtin-runners.js';
-import { RunMetrics } from '../src/runs/infrastructure/otel-run-metrics.js';
+import { RunQueue } from '../src/runs/infrastructure/bullmq/run-queue.js';
+import { RunConnections } from '../src/runs/infrastructure/run-connections.js';
+import { BuiltinRunners } from '../src/runs/infrastructure/in-process/builtin-runners.js';
+import { RunMetrics } from '../src/runs/infrastructure/run-metrics.js';
 import {
   RunHistory,
   RunRepository,
-} from '../src/runs/infrastructure/prisma-run.repository.js';
-import { OpenedLeases } from '../src/runs/infrastructure/redis-opened-leases.js';
+} from '../src/runs/infrastructure/run.repository.js';
+import { OpenedLeases } from '../src/runs/infrastructure/opened-leases.js';
 import { runsConfig, runsSettings } from '../src/runs/runs.config.js';
 import { BlobStore } from '../src/storage/contracts.js';
 import { InMemoryBlobs } from './in-memory-blobs.js';
@@ -60,7 +58,7 @@ export const runner = (
 });
 
 // each connector's jobs, waiting or with a worker
-export class FakeQueue {
+export class FakeQueue implements Pick<RunQueue, 'add' | 'gone'> {
   readonly waiting = new Map<string, (RunJob & { delayMs: number })[]>();
   readonly active = new Set<string>();
 
@@ -96,7 +94,10 @@ export class FakeQueue {
 }
 
 // leases as Redis keeps them, on a clock the spec moves
-export class FakeLeases {
+export class FakeLeases implements Pick<
+  OpenedLeases,
+  'hold' | 'renew' | 'held' | 'release'
+> {
   readonly expiry = new Map<string, number>();
   now = 0;
 
@@ -127,7 +128,10 @@ export class FakeLeases {
   }
 }
 
-export class FakeConnections {
+export class FakeConnections implements Pick<
+  RunConnections,
+  'runners' | 'runner' | 'connection' | 'connectionsOf' | 'readableBy'
+> {
   readonly connections = new Map<string, RunConnection>();
   readonly runnersById = new Map<string, Runner>();
   readers: Record<string, string[]> = {};
@@ -160,7 +164,7 @@ export class FakeConnections {
   }
 }
 
-export class FakeMetrics {
+export class FakeMetrics implements Pick<RunMetrics, 'ended'> {
   readonly ended_: [string, RunStatus][] = [];
 
   ended(connectorId: string, status: RunStatus) {
@@ -193,7 +197,7 @@ export function fakeWriter() {
     finish: record('finish', (input: { partial?: boolean }) => ({
       partial: input.partial ?? false,
     })),
-  };
+  } satisfies Record<keyof RunWriter, unknown> & { calls: unknown };
 }
 
 export interface RigOptions {
@@ -242,7 +246,7 @@ export async function runsRig(options: RigOptions = {}) {
         useValue: {
           names: () => Object.keys(builtin),
           find: (name: string) => builtin[name] ?? null,
-        },
+        } satisfies Pick<BuiltinRunners, 'names' | 'find'>,
       },
       {
         provide: runsConfig.KEY,
@@ -316,7 +320,9 @@ export async function runsRig(options: RigOptions = {}) {
         connectorId,
         kind: 'site',
         trusted: true,
+        ownerType: 'group',
         status: 'active',
+        expiresAt: null,
         settings: { site: `https://${id}.example.edu` },
         secrets: { token: `secret-${id}` },
         state: {},

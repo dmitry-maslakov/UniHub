@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { NoRunnableConnectionError } from '../domain/errors.js';
 import type { RunStatus } from '../domain/run.js';
-import { RunConnections } from '../infrastructure/connections.adapter.js';
-import { RunHistory } from '../infrastructure/prisma-run.repository.js';
+import { RunConnections } from '../infrastructure/run-connections.js';
+import { RunHistory } from '../infrastructure/run.repository.js';
 
 // What runs a connection had and how they went: its status is its last
 // run's. A user sees the runs of the connections they read through (their

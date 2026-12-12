@@ -1,4 +1,5 @@
 import { once } from 'node:events';
+import { randomUUID } from 'node:crypto';
 import { RunInitiator, stableHash } from '@app/connector-kit';
 import { HubRefusedError, RunContext } from '@app/plugin-sdk';
 import { RunWriter, UnknownParentError } from '../src/catalog/contracts.js';
@@ -11,7 +12,7 @@ import {
 } from '../src/runs/domain/errors.js';
 import { hashOfToken } from '../src/runs/domain/run-token.js';
 import { Run } from '../src/runs/domain/run.js';
-import { RunRepository } from '../src/runs/infrastructure/prisma-run.repository.js';
+import { RunRepository } from '../src/runs/infrastructure/run.repository.js';
 import { runner, runsRig, type RunsRig } from './runs-rig.js';
 import { sha256 } from './sha256.js';
 
@@ -276,6 +277,20 @@ describe('runs on Postgres', () => {
         failMessage: 'over the quota',
       });
       expect(await rig.leases.held(runId)).toBe(false);
+    });
+
+    it('refuse a connection that is gone, or reads nothing now', async () => {
+      rig = await runsRig({ runners });
+      const write = vi.fn();
+      await expect(rig.users.run(randomUUID(), write)).rejects.toThrow(
+        NoRunnableConnectionError,
+      );
+      const off = await rig.connect('uploads', { status: 'disabled' });
+      await expect(rig.users.run(off, write)).rejects.toThrow(
+        ConnectionInactiveError,
+      );
+      expect(write).not.toHaveBeenCalled();
+      expect(await rig.db.run.count({ where: { connectionId: off } })).toBe(0);
     });
 
     it('wait for the run going on the connection to end, and refuse one that outlasts the wait', async () => {

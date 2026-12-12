@@ -5,7 +5,7 @@ import { catalogConfig } from './catalog.config.js';
 import { Lifecycle } from './application/lifecycle.js';
 import { RunWriter } from './application/run-writer.js';
 import { LifecycleSchedule } from './infrastructure/lifecycle.schedule.js';
-import { ConnectionFacts, RunLog } from './infrastructure/run.ports.js';
+import { ConnectionFacts, RunLog } from './infrastructure/run-facts.js';
 import { RunStore } from './infrastructure/run.store.js';
 import {
   SetsInUseHandler,

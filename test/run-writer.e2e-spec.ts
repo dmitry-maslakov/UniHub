@@ -6,12 +6,13 @@ import { RunWriter } from '../src/catalog/application/run-writer.js';
 import { catalogConfig } from '../src/catalog/catalog.config.js';
 import { CONTENT_REFERENCED } from '../src/catalog/domain/events.js';
 import type { ItemInput } from '../src/catalog/domain/run/item.js';
+import { MAX_MESSAGE } from '../src/catalog/domain/run/finish.js';
 import { LEASE_MS } from '../src/catalog/domain/run/lease.js';
 import type { RunCtx } from '../src/catalog/domain/run/run-ctx.js';
 import {
   ConnectionFacts,
   RunLog,
-} from '../src/catalog/infrastructure/run.ports.js';
+} from '../src/catalog/infrastructure/run-facts.js';
 import { RunStore } from '../src/catalog/infrastructure/run.store.js';
 import { DatabaseModule } from '../src/platform/database/database.module.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
@@ -333,5 +334,56 @@ describe('RunWriter on Postgres', () => {
     await expect(
       writer.finish(await runOf(c), { state: big }),
     ).rejects.toMatchObject({ reason: 'STATE_TOO_LARGE' });
+  });
+  it('tells a personal connection nothing of what its space holds, and closes nothing on its not_found', async () => {
+    const trusted = await runOf(await connection());
+    await writer.putBlob(trusted, 'x@1', Readable.from([Buffer.from('pdf')]));
+    await writer.upsert(trusted, tree());
+    await writer.useSet(trusted, 'c1', 'c1@1');
+    await writer.finish(trusted, { state: {} });
+    const c = await connection();
+    const p = { ...(await runOf(c)), trusted: false, space: trusted.space };
+    expect(await writer.have(p, ['x@1'])).toEqual([
+      { contentId: 'x@1', state: 'missing' },
+    ]);
+    expect(await writer.haveSet(p, 'c1@1')).toBe('unknown');
+    await writer.upsert(p, tree().slice(0, 3));
+    await writer.fail(p, { scope: 'c1', code: 'not_found' });
+    await writer.fail(p, { scope: '', code: 'forbidden' });
+    expect(await keysOf(c)).toEqual(['c1', 'c1/t', 'f1']);
+  });
+
+  it("completes a scope of its own connection only, and keeps a failure's message short", async () => {
+    const a = await connection();
+    const b = await connection();
+    const runA = await runOf(a);
+    const runB = { ...(await runOf(b)), space: runA.space };
+    await writer.upsert(runA, tree());
+    await writer.upsert(runB, tree());
+    const next = await runOf(a);
+    await writer.upsert(next, [tree()[2]]);
+    await writer.complete(next, 'c1/t');
+    await writer.fail(next, {
+      scope: 'c1/t',
+      code: 'down',
+      message: 'x'.repeat(MAX_MESSAGE + 50),
+    });
+    await writer.finish(next, { state: {} });
+    expect(await keysOf(a)).toEqual(['c1', 'c1/t', 'f1']);
+    expect(await keysOf(b)).toHaveLength(5);
+    const row = await db.run.findUniqueOrThrow({ where: { id: next.runId } });
+    expect(row.failMessage).toHaveLength(MAX_MESSAGE);
+  });
+
+  it('refuses bytes while another run holds the lease on them', async () => {
+    const a = await runOf(await connection());
+    const b = { ...(await runOf(await connection())), space: a.space };
+    expect((await writer.have(a, ['l@1']))[0].state).toBe('missing');
+    await expect(
+      writer.putBlob(b, 'l@1', Readable.from([Buffer.from('pdf')])),
+    ).rejects.toMatchObject({ reason: 'CONTENT_LEASED' });
+    expect(
+      await writer.putBlob(a, 'l@1', Readable.from([Buffer.from('pdf')])),
+    ).toMatchObject({ stored: true });
   });
 });

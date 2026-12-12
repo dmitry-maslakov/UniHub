@@ -11,7 +11,7 @@ import request from 'supertest';
 import { RunRequestedEvent } from '../src/connections/contracts.js';
 import { PLUGINS_QUEUE } from '../src/processing/infrastructure/plugins.queue.js';
 import { SEARCH_INDEX_QUEUE } from '../src/processing/infrastructure/search/search-index.queue.js';
-import { RunQueue } from '../src/runs/infrastructure/bullmq/run-queues.js';
+import { RunQueue } from '../src/runs/infrastructure/bullmq/run-queue.js';
 import { RUN_SCHEDULES_QUEUE } from '../src/runs/infrastructure/bullmq/run-schedules.js';
 import { bootApp, bootWorker } from './app.js';
 import { testEnv } from './env.js';
