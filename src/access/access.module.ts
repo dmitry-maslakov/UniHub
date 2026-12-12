@@ -3,7 +3,10 @@ import {
   type MiddlewareConsumer,
   type NestModule,
 } from '@nestjs/common';
+import { CatalogModule } from '../catalog/contracts.js';
+import { ConnectionsModule } from '../connections/contracts.js';
 import { IdentityModule } from '../identity/contracts.js';
+import { ProcessingModule } from '../processing/contracts.js';
 import { StorageModule } from '../storage/contracts.js';
 import { CourseProcessing } from './application/course-processing.js';
 import { CourseReader } from './application/course-reader.js';
@@ -37,6 +40,10 @@ import { AccessSearchModule } from './search.module.js';
     // MCP's @McpAuth() guard authenticates through it, and its Origin check
     // takes the hub's trusted origins
     IdentityModule,
+    // what a course holds, the connections it is read through, its texts
+    CatalogModule,
+    ConnectionsModule,
+    ProcessingModule,
     StorageModule,
     // who reads what, for every read
     AccessScopeModule,

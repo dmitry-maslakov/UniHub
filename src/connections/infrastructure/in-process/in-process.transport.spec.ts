@@ -17,7 +17,7 @@ import {
   BuiltinConnector,
   type InProcessConnector,
 } from './builtin-connector.js';
-import { transportConfig } from '../../../runs/infrastructure/transport/transport.config.js';
+import { transportConfig } from '../../transport.config.js';
 import { InProcessTransport } from './in-process.transport.js';
 import { NestBuiltinConnectors } from './nest-builtin-connectors.js';
 

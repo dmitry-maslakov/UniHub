@@ -37,7 +37,7 @@ import { ConnectExpress } from './infrastructure/transport/connect-express.js';
 import { ConnectRouter } from './infrastructure/transport/connect-router.js';
 import { HubService } from './infrastructure/transport/hub.service.js';
 import { KeyThrottle } from './infrastructure/transport/key-throttle.js';
-import { transportConfig } from './infrastructure/transport/transport.config.js';
+import { transportConfig } from '../connections/contracts.js';
 import { runsConfig } from './runs.config.js';
 
 // Runs of connections (connectors-v3.md, §8; the plan's step 6): one Run

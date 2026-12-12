@@ -15,7 +15,7 @@ import { CoursePlacements } from '../src/connections/application/course-placemen
 import { CourseSettings } from '../src/connections/application/course-settings.js';
 import { ConnectorKeys } from '../src/connections/application/keys.js';
 import { OwnConnections } from '../src/connections/application/own-connections.js';
-import { RunConnections } from '../src/connections/application/run-connections.js';
+import { ConnectionReads } from '../src/connections/application/connection-reads.js';
 import {
   BuiltinConnectors,
   ConnectorTransport,
@@ -209,7 +209,7 @@ export async function connectionsRig(
       { provide: EventBus, useValue: events },
       Connectors,
       Connections,
-      RunConnections,
+      ConnectionReads,
       Configure,
       ConnectorKeys,
       CourseSettings,
@@ -247,7 +247,7 @@ export async function connectionsRig(
     vault: module.get(SecretsVault),
     registry: module.get(Connectors),
     owned: module.get(Connections),
-    forRuns: module.get(RunConnections),
+    forRuns: module.get(ConnectionReads),
     configure: module.get(Configure),
     seed: module.get(Seed),
     own: module.get(OwnConnections),

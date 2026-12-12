@@ -2,12 +2,11 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { DiscoveryModule } from '@nestjs/core';
 import { IdentityModule } from '../identity/contracts.js';
-// its own file: runs' barrel loads this module's
-import { transportConfig } from '../runs/infrastructure/transport/transport.config.js';
+import { transportConfig } from './transport.config.js';
 import { Configure } from './application/configure.js';
 import { Connections } from './application/connections.js';
 import { Connectors } from './application/connectors.js';
-import { RunConnections } from './application/run-connections.js';
+import { ConnectionReads } from './application/connection-reads.js';
 import { UserDeletedHandler } from './application/user-deleted.handler.js';
 import { CoursePlacements } from './application/course-placements.js';
 import { CourseSettings } from './application/course-settings.js';
@@ -47,7 +46,7 @@ import { PrismaConnectorRepository } from './infrastructure/prisma-connector.rep
 // (events). Gives access which connections a user reads through and their
 // course settings and placements, runs a connection with its secrets, the
 // connectors there are and their connections, and whose a connector's key
-// is (RunConnections, ConnectorKeys).
+// is (ConnectionReads, ConnectorKeys).
 @Module({
   imports: [
     ConfigModule.forFeature(connectionsConfig),
@@ -82,12 +81,12 @@ import { PrismaConnectorRepository } from './infrastructure/prisma-connector.rep
     CoursePlacements,
     Seed,
     OwnConnections,
-    RunConnections,
+    ConnectionReads,
     UserDeletedHandler,
   ],
   // for access, runs and uploads
   exports: [
-    RunConnections,
+    ConnectionReads,
     Connectors,
     ConnectorKeys,
     CourseSettings,

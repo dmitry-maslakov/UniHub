@@ -12,7 +12,7 @@ import { Run, runState } from '../domain/run.js';
 import { runsConfig } from '../runs.config.js';
 import { RunSessions, type RunSession } from './run-sessions.js';
 import { ctxOf } from './runs.js';
-import { RunConnections } from '../../connections/contracts.js';
+import { ConnectionReads } from '../../connections/contracts.js';
 import { RunMetrics } from '../infrastructure/run-metrics.js';
 import { RunRepository } from '../infrastructure/run.repository.js';
 import { OpenedLeases } from '../infrastructure/opened-leases.js';
@@ -32,7 +32,7 @@ export class UserRuns {
   constructor(
     private readonly runs: RunRepository,
     private readonly leases: OpenedLeases,
-    private readonly connections: RunConnections,
+    private readonly connections: ConnectionReads,
     private readonly sessions: RunSessions,
     private readonly writer: RunWriter,
     private readonly metrics: RunMetrics,

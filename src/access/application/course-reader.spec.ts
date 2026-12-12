@@ -7,7 +7,7 @@ import type {
   CourseReads,
   Reader,
 } from '../../catalog/contracts.js';
-import type { RunConnections } from '../../connections/contracts.js';
+import type { ConnectionReads } from '../../connections/contracts.js';
 import type { MemberReads, TextReads } from '../../processing/contracts.js';
 import { readableOn } from './access.fakes.js';
 import { CourseReader, MAX_WAITING, VIEW_SLOTS } from './course-reader.js';
@@ -64,7 +64,7 @@ function reader(renderer: PageRenderer = new FakeRenderer()) {
     blobs,
     reader: new CourseReader(
       reads as unknown as CourseReads,
-      {} as RunConnections,
+      {} as ConnectionReads,
       {} as TextReads,
       {} as MemberReads,
       readableOn({ reads }),

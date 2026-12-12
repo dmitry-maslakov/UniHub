@@ -33,7 +33,7 @@ A module has up to three layers, and a rule is written once, in the one that own
 
 - `domain/` — the rules. Aggregates keep their own record's invariants and record its events (catalog's `PortalFile`, `Item`); rules over several things are functions or classes of their own (`placeFile`, `PluginSet`, `Reader` with `ReadScope` and `Ban`). It also declares the ports the module needs, as abstract classes. It may import the kernel and plain libraries (zod, `node:crypto`); a lint rule keeps out other modules, application and infrastructure code, the platform, Prisma, the sdk, and all of Nest but `AggregateRoot` from `@nestjs/cqrs`
 - `application/` — the use cases: load an aggregate, call it, save it in one transaction; or ask other modules' services and put their answers together (access's `CourseReader` only orchestrates catalog, connections and processing). No SQL, no queues
-- `infrastructure/` — what the ports are made of: Prisma repositories (a record and its events go to the outbox in the same transaction), queries that read straight into DTOs past the aggregates (`read/`), BullMQ, the file store; and the ways in (HTTP, MCP, gRPC), which only check what comes in against its schema and hand it on
+- `infrastructure/` — what the ports are made of: Prisma repositories (a record and its events go to the outbox in the same transaction), queries that read straight into DTOs past the aggregates (`read/`; a module exports these, and identity its `Groups`, as services that other modules' application code injects as they are, with no port of its own for one implementation), BullMQ, the file store; and the ways in (HTTP, MCP, gRPC), which only check what comes in against its schema and hand it on
 
 ## Tests
 

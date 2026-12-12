@@ -1,6 +1,6 @@
 // The only file other modules import from connections
 export { ConnectionsModule } from './connections.module.js';
-export { RunConnections } from './application/run-connections.js';
+export { ConnectionReads } from './application/connection-reads.js';
 export { Connectors } from './application/connectors.js';
 export { ConnectorKeys } from './application/keys.js';
 export { CourseSettings } from './application/course-settings.js';
@@ -14,6 +14,7 @@ export {
   type RunConnector,
 } from './application/queries.js';
 export { ConnectorTransport } from './application/ports.js';
+export { transportConfig } from './transport.config.js';
 export type { ConnectorEntry } from './domain/connector.js';
 export {
   COURSE_MODES,

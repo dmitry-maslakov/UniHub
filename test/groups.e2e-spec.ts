@@ -1,6 +1,11 @@
 import type { INestApplication } from '@nestjs/common';
 import { topSlug } from '../src/catalog/contracts.js';
-import { ALL_GROUP, Groups } from '../src/identity/contracts.js';
+import {
+  ALL_GROUP,
+  Groups,
+  Standings,
+  UnknownUserError,
+} from '../src/identity/contracts.js';
 import type { Mail } from '../src/identity/domain/mailer.js';
 import { bootApp } from './app.js';
 import { accounts, ORIGIN } from './accounts.js';
@@ -216,6 +221,12 @@ describe('groups', { timeout: 30_000 }, () => {
     await as(student).get('/api/courses').expect(401);
     await post('/admin/unban-user', { userId: id }, adminCookie).expect(200);
     expect(await groupsOf('a@uns.ac.rs')).toEqual([ALL_GROUP, groupId]);
+  });
+
+  it('knows no standing for a user who is not there', async () => {
+    await expect(app.get(Standings).of('nobody')).rejects.toThrow(
+      UnknownUserError,
+    );
   });
 
   it("follows a change of the group's domains at once", async () => {

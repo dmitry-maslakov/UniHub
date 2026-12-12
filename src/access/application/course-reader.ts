@@ -7,7 +7,7 @@ import {
   type CourseSlug,
   type Reader,
 } from '../../catalog/contracts.js';
-import { RunConnections } from '../../connections/contracts.js';
+import { ConnectionReads } from '../../connections/contracts.js';
 import { MemberReads, TextReads } from '../../processing/contracts.js';
 import { BlobStore } from '../../storage/contracts.js';
 import { NotReadableError, NotViewableError, ViewBusyError } from './errors.js';
@@ -37,7 +37,7 @@ export class CourseReader {
 
   constructor(
     private readonly reads: CourseReads,
-    private readonly connections: RunConnections,
+    private readonly connections: ConnectionReads,
     private readonly textReads: TextReads,
     private readonly memberReads: MemberReads,
     private readonly readable: Readable,

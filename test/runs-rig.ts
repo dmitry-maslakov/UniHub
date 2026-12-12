@@ -24,7 +24,7 @@ import { UserRuns } from '../src/runs/application/user-runs.js';
 import type { RunStatus } from '../src/runs/domain/run.js';
 import type { Runner } from '../src/runs/domain/runner.js';
 import { RunQueue } from '../src/runs/infrastructure/bullmq/run-queue.js';
-import { RunConnections } from '../src/connections/contracts.js';
+import { ConnectionReads } from '../src/connections/contracts.js';
 import { BuiltinRunners } from '../src/runs/infrastructure/in-process/builtin-runners.js';
 import { RunMetrics } from '../src/runs/infrastructure/run-metrics.js';
 import {
@@ -38,7 +38,7 @@ import { InMemoryBlobs } from './in-memory-blobs.js';
 
 // Runs' use cases on the test Postgres, their runs in the Run table, with
 // stand-ins for what isn't the database: the queue (BullMQ), the leases of
-// opened runs (Redis), connections (asked over the bus), the metrics and,
+// opened runs (Redis), connections (ConnectionReads, a stand-in), the metrics and,
 // unless a spec takes the real one, the run writer.
 
 export const runner = (
@@ -129,7 +129,7 @@ export class FakeLeases implements Pick<
 }
 
 export class FakeConnections implements Pick<
-  RunConnections,
+  ConnectionReads,
   'runners' | 'runner' | 'connection' | 'connectionsOf' | 'readableBy'
 > {
   readonly connections = new Map<string, RunConnection>();
@@ -239,7 +239,7 @@ export async function runsRig(options: RigOptions = {}) {
       RunHistory,
       { provide: RunQueue, useValue: queue },
       { provide: OpenedLeases, useValue: leases },
-      { provide: RunConnections, useValue: ports },
+      { provide: ConnectionReads, useValue: ports },
       { provide: RunMetrics, useValue: metrics },
       {
         provide: BuiltinRunners,

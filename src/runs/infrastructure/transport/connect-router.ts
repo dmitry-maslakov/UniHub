@@ -15,7 +15,7 @@ import { roleConfig } from '../../../platform/role/role.config.js';
 import { authInterceptor, CallerAuth } from './auth.interceptor.js';
 import { errorsInterceptor } from './errors.js';
 import { HubService } from './hub.service.js';
-import { transportConfig } from './transport.config.js';
+import { transportConfig } from '../../../connections/contracts.js';
 
 // The Hub service as every way in serves it: the refusals it answers by,
 // who the caller is, and the size of a message

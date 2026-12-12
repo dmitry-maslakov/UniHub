@@ -10,7 +10,7 @@ import { RunLostError } from '../domain/errors.js';
 import { hashOfToken, isRunToken } from '../domain/run-token.js';
 import { runState } from '../domain/run.js';
 import { ctxOf } from './runs.js';
-import { RunConnections } from '../../connections/contracts.js';
+import { ConnectionReads } from '../../connections/contracts.js';
 import { RunMetrics } from '../infrastructure/run-metrics.js';
 import { RunRepository } from '../infrastructure/run.repository.js';
 import { OpenedLeases } from '../infrastructure/opened-leases.js';
@@ -45,7 +45,7 @@ export class RunSessions {
   constructor(
     private readonly runs: RunRepository,
     private readonly leases: OpenedLeases,
-    private readonly connections: RunConnections,
+    private readonly connections: ConnectionReads,
     private readonly writer: RunWriter,
     private readonly metrics: RunMetrics,
   ) {}

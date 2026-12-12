@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { blank, settings } from '../../../platform/config/settings.js';
+import { blank, settings } from '../platform/config/settings.js';
 
 const MIB = 1024 * 1024;
 

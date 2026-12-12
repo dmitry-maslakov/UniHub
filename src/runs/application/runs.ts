@@ -20,7 +20,7 @@ import {
 import { hubStarts, type Runner } from '../domain/runner.js';
 import { runsConfig } from '../runs.config.js';
 import { RunQueue } from '../infrastructure/bullmq/run-queue.js';
-import { RunConnections } from '../../connections/contracts.js';
+import { ConnectionReads } from '../../connections/contracts.js';
 import { RunMetrics } from '../infrastructure/run-metrics.js';
 import { RunRepository } from '../infrastructure/run.repository.js';
 import { OpenedLeases } from '../infrastructure/opened-leases.js';
@@ -49,7 +49,7 @@ export class Runs {
     private readonly runs: RunRepository,
     private readonly queue: RunQueue,
     private readonly leases: OpenedLeases,
-    private readonly connections: RunConnections,
+    private readonly connections: ConnectionReads,
     private readonly metrics: RunMetrics,
     @Inject(runsConfig.KEY)
     private readonly config: ConfigType<typeof runsConfig>,

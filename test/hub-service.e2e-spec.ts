@@ -11,7 +11,11 @@ import {
   stableHash,
 } from '@app/connector-kit';
 import type { Manifest } from '@app/connector-kit';
-import { ConnectorKeys, Connectors } from '../src/connections/contracts.js';
+import {
+  ConnectorKeys,
+  Connectors,
+  transportConfig,
+} from '../src/connections/contracts.js';
 import { ErrorsModule } from '../src/platform/errors/errors.module.js';
 import { roleConfig } from '../src/platform/role/role.config.js';
 import type { RunConnection } from '../src/connections/contracts.js';
@@ -19,7 +23,6 @@ import { CallerAuth } from '../src/runs/infrastructure/transport/auth.intercepto
 import { ConnectRouter } from '../src/runs/infrastructure/transport/connect-router.js';
 import { HubService } from '../src/runs/infrastructure/transport/hub.service.js';
 import { KeyThrottle } from '../src/runs/infrastructure/transport/key-throttle.js';
-import { transportConfig } from '../src/runs/infrastructure/transport/transport.config.js';
 import { hashOfToken } from '../src/runs/domain/run-token.js';
 import { runner, runsRig } from './runs-rig.js';
 import { sha256 } from './sha256.js';

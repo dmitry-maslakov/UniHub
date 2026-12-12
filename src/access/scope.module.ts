@@ -14,19 +14,10 @@ import { RedisVisibleHashCache } from './infrastructure/redis-visible-hashes.js'
 
 // Who reads what (AccessScopes), what they read through it (Readable) and
 // the bytes they read (VisibleHashes), for access's reads and for its
-// search, which is a module of its own. Over the modules access reads,
-// which it hands on to both: identity (who stands where, their groups;
-// MCP's @McpAuth() guard and its Origin check), catalog, connections and
-// processing
-const READ = [
-  IdentityModule,
-  CatalogModule,
-  ConnectionsModule,
-  ProcessingModule,
-];
-
+// search, which is a module of its own. Over identity (who stands where,
+// their groups), catalog, connections and processing
 @Module({
-  imports: READ,
+  imports: [IdentityModule, CatalogModule, ConnectionsModule, ProcessingModule],
   providers: [
     AccessScopes,
     Readable,
@@ -34,6 +25,6 @@ const READ = [
     { provide: OwnedConnections, useClass: PrismaOwnedConnections },
     { provide: VisibleHashCache, useClass: RedisVisibleHashCache },
   ],
-  exports: [AccessScopes, Readable, VisibleHashes, ...READ],
+  exports: [AccessScopes, Readable, VisibleHashes],
 })
 export class AccessScopeModule {}

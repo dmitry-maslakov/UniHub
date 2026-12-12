@@ -23,7 +23,7 @@ const runConnector = (c: ConnectorEntry): RunConnector => ({
 // What runs and access read of connections and their connectors, in
 // shapes of their own (queries.ts)
 @Injectable()
-export class RunConnections {
+export class ConnectionReads {
   constructor(
     private readonly connections: Connections,
     private readonly repository: ConnectionRepository,
