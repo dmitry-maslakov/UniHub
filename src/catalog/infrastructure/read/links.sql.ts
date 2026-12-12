@@ -7,7 +7,7 @@ import { linkVisibleSql } from './access.js';
 // item their metadata, and their bytes, come from (queries.ts).
 
 // The tier of the link aliased `l`: the first of `prefer` it is of, the
-// number of them for none (a grant's)
+// number of them for none (an admin's)
 export function tierSql({ prefer }: Reader): Prisma.Sql {
   if (!prefer.length) return Prisma.sql`0`;
   const cases = prefer.map(

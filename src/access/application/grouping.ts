@@ -9,21 +9,18 @@ import {
 
 // How a user reads a top item (a source's course), by the link they read it
 // through (AccessScope.preference): a connection of their own, one of their
-// groups', or neither: a course an admin granted them by hand, or, for an
-// admin, anything else they read by being one
-export type Via = 'own' | 'group' | 'granted' | 'admin';
+// groups', or, for an admin, anything else they read by being one
+export type Via = 'own' | 'group' | 'admin';
 
 const TIERS: readonly Via[] = ['own', 'group'];
 
-export const viaOf = (tier: number, admin: boolean): Via =>
-  TIERS[tier] ?? (admin ? 'admin' : 'granted');
+export const viaOf = (tier: number): Via => TIERS[tier] ?? 'admin';
 
 // A top item's mode with no setting of the user's (README, Course modes):
-// what they connected or were given is on My courses, what they read only
-// as a group's member or an admin is in the background
+// what they connected is on My courses, what they read only as a group's
+// member or an admin is in the background
 export const DEFAULT_MODES: Readonly<Record<Via, CourseMode>> = {
   own: 'main',
-  granted: 'main',
   group: 'background',
   admin: 'background',
 };
@@ -37,25 +34,23 @@ const higher = (a: CourseMode, b: CourseMode) =>
 export const modeOfAll = (modes: readonly CourseMode[]): CourseMode =>
   modes.length ? modes.reduce(higher) : 'main';
 
-// Who put a top item in the course it's in: an admin's link, or the user's
-// own placement (README, Course placement); null for a course of its own
-export type PlacedBy = 'admin' | 'you';
+// Who put a top item in the course it's in: the user's own placement
+// (README, Course placement); null for a course of its own
+export type PlacedBy = 'you';
 
 export interface GroupedTop extends TopItemDto {
   via: Via;
+  // the academic year the user placed it for, null for none
+  year: number | null;
   // its setting, null for none (its default, by `via`)
   set: CourseMode | null;
   placedBy: PlacedBy | null;
-  // the user placed it elsewhere, which an admin's link outdoes
-  overridden: boolean;
   // why its placement wasn't followed to its target, null if it was or it
   // has none
   cut: Cut | null;
 }
 
 export interface GroupedCourse {
-  // the admin's course, null for a top item that is a course of its own
-  id: string | null;
   slug: string;
   name: string;
   // the connectors its top items come from, each once, by name
@@ -79,9 +74,8 @@ export const MAX_STEPS = 8;
 
 const byName = new Intl.Collator('und', { numeric: true });
 
-// as catalog orders a course's top items: by year, those that span years
-// last, then by title
-const byYear = (a: TopItemDto, b: TopItemDto) =>
+// by year, those that span years last, then by title
+const byYear = (a: GroupedTop, b: GroupedTop) =>
   (a.year ?? Infinity) - (b.year ?? Infinity) ||
   byName.compare(a.title, b.title) ||
   (a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : 0);
@@ -96,9 +90,8 @@ interface Placed {
 }
 
 // The course each top item the user placed ends up in (README, Course
-// placement), of catalog's courses: an admin's link comes first, so one an
-// admin linked stays where it is; else its placement's target, an admin's
-// course by its id or the course its anchor ends up in. A target the user
+// placement), of catalog's courses: the course its placement's anchor ends
+// up in. A target the user
 // doesn't read leaves the top item that names it where it was, a course of
 // its own, and what's placed in that comes into it. So does a cycle, each
 // top item in it a course of its own and what leads into it in the course
@@ -115,9 +108,6 @@ function placing(
       course.tops.map((top) => [keyOf(top), course] as const),
     ),
   );
-  const byId = new Map(
-    courses.flatMap((course) => (course.id ? [[course.id, course]] : [])),
-  );
   const placementOf = new Map(placements.map((p) => [keyOf(p), p]));
   const settled = new Map<string, Placed>();
   const settle = (keys: readonly string[], placed: Placed) => {
@@ -133,14 +123,8 @@ function placing(
       chain.push(at);
       const atHome = homeOf.get(at)!;
       const placement = placementOf.get(at);
-      if (atHome.id !== null || !placement)
-        return settle(chain, { host: atHome, cut: null });
-      if ('courseId' in placement.into)
-        return settle(chain, {
-          host: byId.get(placement.into.courseId) ?? atHome,
-          cut: null,
-        });
-      const next = keyOf(placement.into.anchor);
+      if (!placement) return settle(chain, { host: atHome, cut: null });
+      const next = keyOf(placement.into);
       // the anchor not read: `at` stays a course of its own
       if (!homeOf.has(next)) return settle(chain, { host: atHome, cut: null });
       const looped = chain.indexOf(next);
@@ -170,7 +154,6 @@ export function grouped(
   courses: readonly CourseDto[],
   settings: readonly CourseSetting[],
   placements: readonly CoursePlacement[],
-  admin: boolean,
 ): GroupedCourse[] {
   const setOf = new Map(settings.map((s) => [keyOf(s), s.mode]));
   const placed = new Map(placements.map((p) => [keyOf(p), p]));
@@ -178,13 +161,13 @@ export function grouped(
   const read = (
     top: TopItemDto,
     placedBy: PlacedBy | null,
-    overridden = false,
+    year: number | null = null,
   ): GroupedTop => ({
     ...top,
-    via: viaOf(top.tier, admin),
+    via: viaOf(top.tier),
+    year,
     set: setOf.get(keyOf(top)) ?? null,
     placedBy,
-    overridden,
     cut: null,
   });
 
@@ -192,7 +175,6 @@ export function grouped(
   const cuts = new Map<string, Cut | null>();
   const moved = new Set<string>();
   for (const course of courses) {
-    if (course.id !== null) continue;
     for (const top of course.tops) {
       const placement = placed.get(keyOf(top));
       if (!placement) continue;
@@ -204,7 +186,7 @@ export function grouped(
       moved.add(keyOf(top));
       guests.set(host, [
         ...(guests.get(host) ?? []),
-        { ...read({ ...top, year: placement.year }, 'you'), cut },
+        { ...read(top, 'you', placement.year), cut },
       ]);
     }
   }
@@ -214,11 +196,10 @@ export function grouped(
     if (course.tops.length && !own.length) return [];
     return [
       groupedCourse(course, [
-        ...own.map((top) =>
-          course.id === null
-            ? { ...read(top, null), cut: cuts.get(keyOf(top)) ?? null }
-            : read(top, 'admin', placed.has(keyOf(top))),
-        ),
+        ...own.map((top) => ({
+          ...read(top, null),
+          cut: cuts.get(keyOf(top)) ?? null,
+        })),
         ...(guests.get(course) ?? []).sort(byYear),
       ]),
     ];
@@ -228,7 +209,7 @@ export function grouped(
 // a course with its top items as the user reads them, and its mode of
 // theirs
 function groupedCourse(
-  { id, slug, name }: CourseDto,
+  { slug, name }: CourseDto,
   tops: GroupedTop[],
 ): GroupedCourse {
   const mode = modeOfAll(tops.map(({ via, set }) => set ?? DEFAULT_MODES[via]));
@@ -238,7 +219,6 @@ function groupedCourse(
     ({ set, placedBy }) => set !== null && placedBy !== 'you',
   );
   return {
-    id,
     slug,
     name,
     sources: [

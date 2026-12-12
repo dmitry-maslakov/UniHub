@@ -361,9 +361,13 @@ describe('search API', { timeout: 60_000 }, () => {
           .results,
       )[0],
     ).toBe(items.networks);
-    await search(student, { q: 'semafor', course: 'theirs' }).expect(404);
+    await search(student, {
+      q: 'semafor',
+      course: topSlug(CONNECTOR, 'theirs'),
+    }).expect(404);
     expect(
-      (await tool(key, { q: 'semafor', course: 'theirs' })).content[0].text,
+      (await tool(key, { q: 'semafor', course: topSlug(CONNECTOR, 'theirs') }))
+        .content[0].text,
     ).toContain('course not found');
   });
 

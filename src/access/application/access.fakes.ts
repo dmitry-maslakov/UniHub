@@ -27,7 +27,6 @@ const scopes = {
         },
       ],
       sets: [],
-      grantRoots: [],
       at: NOW,
     }),
 } as unknown as AccessScopes;
@@ -49,12 +48,11 @@ export const topItem = (
   url: null,
   connectorId: 'canvas',
   tier: 0,
-  year: null,
   ...more,
 });
 
-export const courseOf = (
-  slug: string,
-  tops: TopItemDto[],
-  id: string | null = null,
-): CourseDto => ({ id, slug, name: slug.toUpperCase(), tops });
+export const courseOf = (slug: string, tops: TopItemDto[]): CourseDto => ({
+  slug,
+  name: slug.toUpperCase(),
+  tops,
+});

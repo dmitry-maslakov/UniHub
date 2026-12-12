@@ -10,9 +10,6 @@ describe('placementErrorKey', () => {
     expect(placementErrorKey(refused(404, 'NOT_READABLE'))).toBe(
       'place.error.notReadable',
     );
-    expect(placementErrorKey(refused(422, 'ADMIN_LINKED'))).toBe(
-      'place.error.adminLinked',
-    );
     expect(placementErrorKey(refused(422, 'INTO_ITSELF'))).toBe(
       'place.error.intoItself',
     );

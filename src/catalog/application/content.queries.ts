@@ -88,7 +88,7 @@ export class ListLinkedTextsQuery extends Query<LinkedTextDto[]> {
 
 // What a search found, as a reader reads it: a link of theirs whose bytes
 // or text are one of the hashes found, with the item it is of and the
-// course it is under (an admin's, or its top item as a course of its own)
+// course it is under (its top item, a course of its own)
 export interface FindingDto {
   linkId: string;
   itemId: string;

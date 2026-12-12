@@ -145,14 +145,10 @@ export default {
       course: 'Uklonjeno iz predmeta {{course}}. Ponovo je zaseban predmet.',
       folder:
         'Uklonjeno iz predmeta {{course}}. Folder ostaje u Mojim fajlovima.',
-      overridden:
-        'Tvoje smeštanje je uklonjeno. Ostaje u predmetu {{course}}, gde ga je stavio administrator.',
     },
     error: {
       notReadable:
         'Taj predmet više ne čitaš. Osveži stranicu, pa pokušaj ponovo.',
-      adminLinked:
-        'Administrator je ovaj predmet stavio u jedan od svojih predmeta i tu ostaje.',
       intoItself:
         'Predmet ne može da bude unutar sebe ni unutar predmeta koji je u njemu.',
       tooDeep:
@@ -170,15 +166,10 @@ export default {
       byYou: 'Dodato po tvom izboru',
       remove: 'Ukloni iz ovog predmeta',
       removeAria: 'Ukloni {{name}} iz ovog predmeta',
-      forget: 'Ukloni svoje smeštanje',
-      forgetAria: 'Ukloni svoje smeštanje predmeta {{name}}',
-      overridden:
-        'Administrator je ovaj predmet smestio ovde, a ne tamo gde ga ti držiš.',
     },
     via: {
       own: 'preko tvoje veze',
       group: 'preko jedne od tvojih grupa',
-      granted: 'dodelio ti je administrator',
       admin: 'kao administrator',
     },
   },

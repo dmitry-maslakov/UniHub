@@ -7,7 +7,7 @@ const source = (
   id: string,
   connector: string,
   title = id,
-  placedBy: 'admin' | 'you' | null = null,
+  placedBy: 'you' | null = null,
 ) => ({
   id,
   space: connector,
@@ -18,7 +18,6 @@ const source = (
   connector,
   via: 'own' as const,
   placedBy,
-  overridden: false,
 });
 const course = (
   slug: string,
@@ -63,7 +62,7 @@ const file = (id: string, sourceCourseId: string, parentId: string | null) =>
 
 const mine = course('t~mine', [source('top', 'uploads', 'Notes')]);
 const os = course('os', [
-  source('canvas-os', 'canvas', 'canvas-os', 'admin'),
+  source('canvas-os', 'canvas', 'canvas-os', null),
   source('in-os', 'uploads', 'in-os', 'you'),
 ]);
 const items: Record<string, Schemas['ItemResponse'][]> = {

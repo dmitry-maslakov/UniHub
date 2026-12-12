@@ -34,7 +34,6 @@ import { ModelsWorker } from './infrastructure/models.worker.js';
 import { MODELS_QUEUE } from './infrastructure/models.queue.js';
 import { PLUGINS_QUEUE } from './infrastructure/plugins.queue.js';
 import { PluginsWorker } from './infrastructure/plugins.worker.js';
-import { QueuesController } from './infrastructure/queues.controller.js';
 import { OutboxReleasedAnnouncer } from './infrastructure/outbox-released.announcer.js';
 import { PrismaRepresentationRepository } from './infrastructure/prisma-representation.repository.js';
 import { PrismaUnpackingRepository } from './infrastructure/prisma-unpacking.repository.js';
@@ -83,7 +82,6 @@ const JOB_OPTIONS: DefaultJobOptions = {
     // SearchTexts answers it's off
     whenSearchOn(TextSearchModule),
   ],
-  controllers: [QueuesController],
   providers: [
     ListTextsHandler,
     GetPageTextsHandler,

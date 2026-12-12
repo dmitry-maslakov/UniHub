@@ -24,9 +24,7 @@ const { bootApp } = await import('./app.js');
 describe('search off', { timeout: 20_000 }, () => {
   let app: INestApplication;
   const mails: Mail[] = [];
-  const { http, post, signUp, makeAdmin } = accounts(() => app, mails);
-  const get = (path: string, cookie: string) =>
-    http().get(path).set('cookie', cookie);
+  const { http, post, signUp } = accounts(() => app, mails);
 
   beforeAll(async () => {
     app = await bootApp({ mails, imports: [FakePluginsModule] });
@@ -60,15 +58,6 @@ describe('search off', { timeout: 20_000 }, () => {
         ).not.toBeNull(),
       { timeout: 10_000, interval: 200 },
     );
-  });
-
-  it('lists no search-index queue to admins', async () => {
-    const admin = await signUp('queues@search.test');
-    await makeAdmin('queues@search.test');
-    const { body } = await get('/api/admin/queues', admin).expect(200);
-    const names = body.map(({ name }: { name: string }) => name);
-    expect(names).toEqual(expect.arrayContaining(['plugins', 'models']));
-    expect(names).not.toContain('search-index');
   });
 
   // its handler is processing's, there with search off too

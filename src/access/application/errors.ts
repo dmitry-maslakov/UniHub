@@ -55,26 +55,6 @@ export class RenderFailedError extends UnavailableError {
   }
 }
 
-// a course with no top item to set a mode of: it's on My courses, as
-// nothing makes it anything else
-export class NothingToSetError extends UnprocessableError {
-  readonly reason = 'NOTHING_TO_SET';
-
-  constructor() {
-    super('the course has no source course to set');
-  }
-}
-
-// a top item an admin linked to a course: it stays there, whatever the
-// user places it in (README, Course placement)
-export class AdminLinkedError extends UnprocessableError {
-  readonly reason = 'ADMIN_LINKED';
-
-  constructor() {
-    super("an admin's course holds it");
-  }
-}
-
 // a course placed in itself, or in a course that is placed in it
 export class IntoItselfError extends UnprocessableError {
   readonly reason = 'INTO_ITSELF';

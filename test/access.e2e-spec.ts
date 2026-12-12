@@ -1,16 +1,9 @@
 import type { INestApplication } from '@nestjs/common';
-import { CommandBus } from '@nestjs/cqrs';
-import {
-  AcademicYear,
-  CourseName,
-  CreateCourseCommand,
-  LinkTopItemCommand,
-  Slug,
-} from '../src/catalog/contracts.js';
+import { topSlug } from '../src/catalog/contracts.js';
 import type { Mail } from '../src/identity/domain/mailer.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
 import { bootApp } from './app.js';
-import { accounts, ORIGIN } from './accounts.js';
+import { accounts } from './accounts.js';
 import { processorsOn } from './fake-plugins.js';
 import { sha256 } from './sha256.js';
 import { noneForEveryone, sources } from './sources.js';
@@ -22,6 +15,8 @@ import { noneForEveryone, sources } from './sources.js';
 // shows it is there.
 
 const SPACE = 'rest-test';
+const SYS = topSlug(SPACE, 'c1');
+const NET = topSlug(SPACE, 'c2');
 
 describe('REST API', { timeout: 20_000 }, () => {
   let app: INestApplication;
@@ -42,7 +37,6 @@ describe('REST API', { timeout: 20_000 }, () => {
   let stranger: string;
   let admin: string;
   const ids: Record<string, string> = {};
-  const courseIds: Record<string, string> = {};
   const slides = Buffer.from('%PDF slides about processes');
 
   beforeAll(async () => {
@@ -51,7 +45,6 @@ describe('REST API', { timeout: 20_000 }, () => {
       imports: [processorsOn('office-text', 'zz-ocr')],
     });
     const prisma = app.get(PrismaService);
-    const commands = app.get(CommandBus);
     await noneForEveryone(app);
     const src = sources(app, SPACE);
 
@@ -166,22 +159,6 @@ describe('REST API', { timeout: 20_000 }, () => {
       await prisma.representation.create({
         data: { hash: sha256(slides), processor, version, parts: [...parts] },
       });
-
-    for (const [slug, name, key] of [
-      ['sys', 'Operativni sistemi', 'c1'],
-      ['net', 'Mreže', 'c2'],
-    ]) {
-      ({ id: courseIds[slug] } = await commands.execute(
-        new CreateCourseCommand(Slug.parse(slug), CourseName.parse(name)),
-      ));
-      await commands.execute(
-        new LinkTopItemCommand(
-          Slug.parse(slug),
-          { space: SPACE, key },
-          AcademicYear.parse(2026),
-        ),
-      );
-    }
   });
 
   afterAll(() => app.close());
@@ -196,8 +173,8 @@ describe('REST API', { timeout: 20_000 }, () => {
     expect(courses.headers['x-ratelimit-limit-api']).toBe('1200');
     expect(courses.body).toEqual([
       {
-        slug: 'sys',
-        name: 'Operativni sistemi',
+        slug: SYS,
+        name: 'OS 2026',
         sources: [SPACE],
         sourceCourses: [
           {
@@ -206,11 +183,10 @@ describe('REST API', { timeout: 20_000 }, () => {
             key: 'c1',
             title: 'OS 2026',
             url: null,
-            year: 2026,
+            year: null,
             connector: SPACE,
             via: 'own',
-            placedBy: 'admin',
-            overridden: false,
+            placedBy: null,
           },
         ],
         mode: 'main',
@@ -220,7 +196,7 @@ describe('REST API', { timeout: 20_000 }, () => {
     ]);
 
     // newest first, a folder too
-    const items = await get('/api/courses/sys/items', student).expect(200);
+    const items = await get(`/api/courses/${SYS}/items`, student).expect(200);
     expect(items.body.map((i: { title: string }) => i.title)).toEqual([
       'post new',
       'post old',
@@ -231,7 +207,7 @@ describe('REST API', { timeout: 20_000 }, () => {
       hasText: true,
     });
 
-    const files = await get('/api/courses/sys/files', student).expect(200);
+    const files = await get(`/api/courses/${SYS}/files`, student).expect(200);
     const byName = Object.fromEntries(
       files.body.map((f: { name: string }) => [f.name, f]),
     );
@@ -255,8 +231,9 @@ describe('REST API', { timeout: 20_000 }, () => {
 
   // as search answers it
   it('opens an item, none that is a file, nor one of a course she does not read', async () => {
-    const [newest] = (await get('/api/courses/sys/items', student).expect(200))
-      .body;
+    const [newest] = (
+      await get(`/api/courses/${SYS}/items`, student).expect(200)
+    ).body;
 
     expect(
       (await get(`/api/items/${newest.id}`, student).expect(200)).body,
@@ -267,8 +244,9 @@ describe('REST API', { timeout: 20_000 }, () => {
   });
 
   it("answers an item's text, as its connector sent it", async () => {
-    const [newest] = (await get('/api/courses/sys/items', student).expect(200))
-      .body;
+    const [newest] = (
+      await get(`/api/courses/${SYS}/items`, student).expect(200)
+    ).body;
 
     expect(
       (await get(`/api/items/${newest.id}/text`, student).expect(200)).body,
@@ -279,11 +257,11 @@ describe('REST API', { timeout: 20_000 }, () => {
 
   it('lists only the files right under the item named', async () => {
     const [newest, oldest] = (
-      await get('/api/courses/sys/items', student).expect(200)
+      await get(`/api/courses/${SYS}/items`, student).expect(200)
     ).body;
 
     const attached = await get(
-      `/api/courses/sys/files?item=${newest.id}`,
+      `/api/courses/${SYS}/files?item=${newest.id}`,
       student,
     ).expect(200);
     expect(attached.body.map((f: { name: string }) => f.name)).toEqual([
@@ -291,30 +269,32 @@ describe('REST API', { timeout: 20_000 }, () => {
     ]);
     expect(
       (
-        await get(`/api/courses/sys/files?item=${oldest.id}`, student).expect(
-          200,
-        )
+        await get(
+          `/api/courses/${SYS}/files?item=${oldest.id}`,
+          student,
+        ).expect(200)
       ).body,
     ).toEqual([]);
-    await get('/api/courses/sys/files?item=not-an-id', student).expect(400);
+    await get(`/api/courses/${SYS}/files?item=not-an-id`, student).expect(400);
   });
 
   it('pages lists', async () => {
     const second = await get(
-      '/api/courses/sys/items?offset=1&limit=1',
+      `/api/courses/${SYS}/items?offset=1&limit=1`,
       student,
     ).expect(200);
     expect(second.body.map((i: { title: string }) => i.title)).toEqual([
       'post old',
     ]);
     expect(
-      (await get('/api/courses/sys/files?offset=4', student).expect(200)).body,
+      (await get(`/api/courses/${SYS}/files?offset=4`, student).expect(200))
+        .body,
     ).toHaveLength(1);
   });
 
   it('checks a request against the schema its route takes', async () => {
     for (const path of [
-      '/api/courses/sys/items?limit=500',
+      `/api/courses/${SYS}/items?limit=500`,
       '/api/courses/Not%20A%20Slug/files',
       `/api/files/${ids.slides}/text?page=0`,
     ])
@@ -399,7 +379,7 @@ describe('REST API', { timeout: 20_000 }, () => {
     await get(`/api/files/${ids.copy}`, student).expect(404);
     expect(
       (await get('/api/courses', stranger).expect(200)).body.filter(
-        (c: { slug: string }) => ['sys', 'net'].includes(c.slug),
+        (c: { slug: string }) => [SYS, NET].some((s) => s === c.slug),
       ),
     ).toEqual([]);
     await get(`/api/files/${ids.slides}`, stranger).expect(404);
@@ -408,42 +388,9 @@ describe('REST API', { timeout: 20_000 }, () => {
   it("lets an admin read every course but what a user's own connection holds", async () => {
     const courses = await get('/api/courses', admin).expect(200);
     const slugs = courses.body.map((c: { slug: string }) => c.slug);
-    expect(slugs).toContain('net');
-    expect(slugs).not.toContain('sys');
+    expect(slugs).toContain(NET);
+    expect(slugs).not.toContain(SYS);
     await get(`/api/files/${ids.copy}`, admin).expect(200);
     await get(`/api/files/${ids.slides}`, admin).expect(404);
-  });
-
-  it('lets admins grant and revoke a course', async () => {
-    const reader = await signUp('reader@rest.test');
-    const id = await userId('reader@rest.test');
-    const as = (cookie: string) => ({
-      put: (path: string) =>
-        http().put(path).set('origin', ORIGIN).set('cookie', cookie),
-      delete: (path: string) =>
-        http().delete(path).set('origin', ORIGIN).set('cookie', cookie),
-    });
-    const grant = `/api/users/${id}/courses/${courseIds.net}`;
-    const slugs = async () =>
-      (await get('/api/courses', reader).expect(200)).body
-        .map((c: { slug: string }) => c.slug)
-        .filter((slug: string) => ['sys', 'net'].includes(slug));
-
-    await http().put(grant).expect(401);
-    await as(student).put(grant).expect(403);
-
-    await as(admin).put(grant).expect(204);
-    expect(await slugs()).toEqual(['net']);
-    await as(admin).delete(grant).expect(204);
-    expect(await slugs()).toEqual([]);
-    // a user Better Auth doesn't have
-    await as(admin)
-      .put(`/api/users/nobody/courses/${courseIds.net}`)
-      .expect(404);
-    // an id postgres can't look up: its schema refuses it, not a 500
-    await as(admin).put(`/api/users/${id}/courses/a%00b`).expect(400);
-    await as(admin)
-      .delete(`/api/users/a%00b/courses/${courseIds.net}`)
-      .expect(400);
   });
 });

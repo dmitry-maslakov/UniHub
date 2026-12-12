@@ -5,16 +5,9 @@ const now = new Date('2026-11-04T12:00:00Z');
 const tomorrow = new Date('2026-11-05T12:00:00Z');
 const yesterday = new Date('2026-11-03T12:00:00Z');
 
-const standing = (reader: Reader, at = now) => reader.standing(['granted'], at);
+const standing = (reader: Reader, at = now) => reader.standing(at);
 
 describe('Reader', () => {
-  it('reads the courses granted to them', () => {
-    expect(standing(new Reader(['user'], null))).toEqual({
-      kind: 'reader',
-      courses: ['granted'],
-    });
-  });
-
   it('reads everything as an admin, among other roles too', () => {
     expect(standing(new Reader(['user', ADMIN_ROLE], null))).toEqual({
       kind: 'admin',

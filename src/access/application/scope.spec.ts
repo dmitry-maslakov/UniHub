@@ -1,11 +1,5 @@
 import { FakeBus } from '../../../test/fake-bus.js';
-import {
-  CourseRootsQuery,
-  GrantSourcesQuery,
-  SetsInUseQuery,
-  type GrantSource,
-  type SetInUse,
-} from '../../catalog/contracts.js';
+import { SetsInUseQuery, type SetInUse } from '../../catalog/contracts.js';
 import {
   ALL_GROUP,
   StandingQuery,
@@ -44,32 +38,18 @@ class World {
   groups = new Map<string, string[]>();
   connections: Owned[] = [];
   sets: SetInUse[] = [];
-  // course id to its top items' ids
-  roots = new Map<string, string[]>();
-  // top item id to what a grant of it reads through
-  grants = new Map<string, GrantSource[]>();
 
   scopes() {
     const bus = new FakeBus([
       [
         StandingQuery,
         ({ userId }: StandingQuery) =>
-          this.standing.get(userId) ?? { kind: 'reader', courses: [] },
+          this.standing.get(userId) ?? { kind: 'reader' },
       ],
       [
         SetsInUseQuery,
         ({ connectionIds }: SetsInUseQuery) =>
           this.sets.filter((s) => connectionIds.includes(s.connectionId)),
-      ],
-      [
-        CourseRootsQuery,
-        ({ courseIds }: CourseRootsQuery) =>
-          courseIds.flatMap((id) => this.roots.get(id) ?? []),
-      ],
-      [
-        GrantSourcesQuery,
-        ({ rootIds }: GrantSourcesQuery) =>
-          rootIds.flatMap((id) => this.grants.get(id) ?? []),
       ],
     ]);
     const groups = new WorldGroups(this);
@@ -117,12 +97,6 @@ class WorldConnections extends OwnedConnections {
       .filter((c) => c.owner === userId || groupIds.includes(c.owner))
       .map(standingOf);
   }
-
-  async standingsOf(ids: readonly string[]) {
-    return this.world.connections
-      .filter((c) => ids.includes(c.id))
-      .map(standingOf);
-  }
 }
 
 describe('AccessScope', () => {
@@ -145,8 +119,6 @@ describe('AccessScope', () => {
       all: false,
       connectionIds: ['ana-canvas', 'ftn-wiki'],
       setIds: [],
-      grantRoots: [],
-      at: now,
     });
   });
 
@@ -187,32 +159,13 @@ describe('AccessScope', () => {
     expect((await world.of('ana')).setIds).toEqual(['commit-1']);
   });
 
-  it("takes the top items of the courses granted her, for groups' connections to grant", async () => {
-    world.standing.set('ana', { kind: 'reader', courses: ['os'] });
-    world.roots.set('os', ['os-2025', 'os-2026']);
-    const scope = await world.of('ana');
-    expect(scope.links()).toMatchObject({ grantRoots: ['os-2025', 'os-2026'] });
-  });
-
-  it('asks for no top items when nothing is granted', async () => {
-    const { scopes, bus } = world.scopes();
-    await scopes.of('ana', now);
-    expect(bus.sent.some((q) => q instanceof CourseRootsQuery)).toBe(false);
-  });
-
   it('reads nothing while banned, and asks nothing more', async () => {
     world.standing.set('ana', { kind: 'banned' });
     const { scopes, bus } = world.scopes();
     const scope = await scopes.of('ana', now);
     expect(scope.readsNothing).toBe(true);
     for (const links of [scope.links()])
-      expect(links).toEqual({
-        all: false,
-        connectionIds: [],
-        setIds: [],
-        grantRoots: [],
-        at: now,
-      });
+      expect(links).toEqual({ all: false, connectionIds: [], setIds: [] });
     expect(bus.sent).toHaveLength(1);
   });
 
@@ -290,58 +243,6 @@ describe('AccessScope.fingerprint', () => {
       // a set replaced
       () => {
         world.sets = [{ connectionId: 'ana-canvas', setId: 'commit-3' }];
-      },
-      // a course granted
-      () => {
-        world.standing.set('ana', { kind: 'reader', courses: ['os'] });
-        world.roots.set('os', ['os-2026']);
-      },
-    ];
-    for (const change of changes) {
-      change();
-      const next = await fingerprintOf(world);
-      expect(seen.has(next)).toBe(false);
-      seen.add(next);
-    }
-  });
-
-  // a reader with a grant alone reads through other groups' connections:
-  // their standing is part of what she reads, as much as her own
-  it("changes with the groups' connections a grant reads through", async () => {
-    const world = new World();
-    world.standing.set('ana', { kind: 'reader', courses: ['os'] });
-    world.roots.set('os', ['os-2026']);
-    world.connections = [
-      connection('math-wiki', 'g:math'),
-      connection('ftn-site', 'g:ftn'),
-    ];
-    world.grants.set('os-2026', [
-      { connectionId: 'math-wiki', setId: null },
-      { connectionId: 'ftn-site', setId: 'commit-1' },
-    ]);
-    const scope = await world.of('ana');
-    expect(scope.connectionIds).toEqual([]);
-    const first = scope.fingerprint(scope.links());
-    expect(await fingerprintOf(world)).toBe(first);
-
-    const seen = new Set([first]);
-    const changes = [
-      // its epoch up (links closed by a Complete, a set replaced)
-      () => {
-        world.connections[0] = connection('math-wiki', 'g:math', { epoch: 1 });
-      },
-      // rejected
-      () => {
-        world.connections[1] = connection('ftn-site', 'g:ftn', {
-          status: 'rejected',
-        });
-      },
-      // its credential expired
-      () => {
-        world.connections[0] = connection('math-wiki', 'g:math', {
-          epoch: 1,
-          expiresAt: earlier,
-        });
       },
     ];
     for (const change of changes) {

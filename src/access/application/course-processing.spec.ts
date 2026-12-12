@@ -6,7 +6,7 @@ import {
   CourseSettingsOfQuery,
 } from '../../connections/contracts.js';
 import {
-  CourseSlug,
+  type CourseSlug,
   ListCourseContentsQuery,
   ListCoursesQuery,
   type CourseContentDto,
@@ -76,7 +76,7 @@ function processing(
 describe('CourseProcessing', () => {
   it("counts a course's distinct contents and what waits, by kind", async () => {
     expect(
-      await processing(['os']).reader.of('ana', CourseSlug.parse('os')),
+      await processing(['os']).reader.of('ana', 'os' as CourseSlug),
     ).toEqual({
       // a.pdf (also as copy.pdf), b.pdf, notes.txt
       total: 3,
@@ -86,7 +86,7 @@ describe('CourseProcessing', () => {
 
   it('reads a course the user may not as one that is not there', async () => {
     await expect(
-      processing(['os']).reader.of('bob', CourseSlug.parse('os')),
+      processing(['os']).reader.of('bob', 'os' as CourseSlug),
     ).rejects.toThrow(NotReadableError);
   });
 
@@ -113,7 +113,7 @@ describe('CourseProcessing', () => {
 
   it('counts a course whose files are all read as nothing waiting', async () => {
     const { reader } = processing(['os'], [file('os', 'a.pdf')], () => []);
-    expect(await reader.of('ana', CourseSlug.parse('os'))).toEqual({
+    expect(await reader.of('ana', 'os' as CourseSlug)).toEqual({
       total: 1,
       waiting: { text: 0, pictures: 0 },
     });

@@ -1,14 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
-import { CommandBus } from '@nestjs/cqrs';
 import { PluginName } from '@app/kernel';
-import {
-  AcademicYear,
-  CourseName,
-  CreateCourseCommand,
-  LinkTopItemCommand,
-  Slug,
-} from '../src/catalog/contracts.js';
-import { GrantCourseAccessCommand } from '../src/identity/contracts.js';
+import { topSlug } from '../src/catalog/contracts.js';
 import type { Mail } from '../src/identity/domain/mailer.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
 import { UnpackingRepository } from '../src/processing/domain/unpacking.js';
@@ -24,6 +16,7 @@ import { sha256 } from './sha256.js';
 // declares which schema it takes, so one bad call each shows it is there.
 
 const SPACE = 'mcp-test';
+const ALG = topSlug(SPACE, 'c1');
 
 describe('MCP', { timeout: 20_000 }, () => {
   let app: INestApplication;
@@ -59,15 +52,14 @@ describe('MCP', { timeout: 20_000 }, () => {
       imports: [processorsOn('office-text', 'ocr')],
     });
     const prisma = app.get(PrismaService);
-    const commands = app.get(CommandBus);
     await noneForEveryone(app);
 
     const src = sources(app, SPACE);
-    // a group's connection nobody is in reads the course; the agent's user
-    // is granted it
+    // a group's connection, the agent's user in the group
+    cookie = await signUp('agent@mcp.test');
     const staff = await src.connection({
       type: 'group',
-      id: await src.group('mcp-staff', []),
+      id: await src.group('mcp-staff', [await userId('agent@mcp.test')]),
     });
     const sorting = Buffer.from('%PDF sorting');
     await src.run(
@@ -174,21 +166,6 @@ describe('MCP', { timeout: 20_000 }, () => {
       },
     });
     fileId = await src.itemId('f1');
-    const { id: courseId } = await commands.execute(
-      new CreateCourseCommand(Slug.parse('alg'), CourseName.parse('Algoritmi')),
-    );
-    await commands.execute(
-      new LinkTopItemCommand(
-        Slug.parse('alg'),
-        { space: SPACE, key: 'c1' },
-        AcademicYear.parse(2026),
-      ),
-    );
-
-    cookie = await signUp('agent@mcp.test');
-    await commands.execute(
-      new GrantCourseAccessCommand(await userId('agent@mcp.test'), courseId),
-    );
     key = (
       await post('/api-key/create', { name: 'claude' }, cookie).expect(200)
     ).body.key;
@@ -240,10 +217,10 @@ describe('MCP', { timeout: 20_000 }, () => {
   it("reads the user's courses, items and files", async () => {
     const courses = await call('list_courses');
     const [alg] = JSON.parse(courses.content[0].text);
-    expect(alg).toMatchObject({ slug: 'alg', name: 'Algoritmi' });
+    expect(alg).toMatchObject({ slug: ALG, name: 'Algorithms 2026' });
     expect(alg.mode).toMatch(/^(main|search|background)$/);
 
-    const items = await call('list_items', { course: 'alg' });
+    const items = await call('list_items', { course: ALG });
     const listed = JSON.parse(items.content[0].text);
     expect(listed).toEqual([
       expect.objectContaining({
@@ -260,7 +237,7 @@ describe('MCP', { timeout: 20_000 }, () => {
     });
 
     // attached to the post, and listed under it
-    const files = await call('list_files', { course: 'alg' });
+    const files = await call('list_files', { course: ALG });
     expect(JSON.parse(files.content[0].text)).toEqual([
       expect.objectContaining({
         id: fileId,
@@ -355,13 +332,15 @@ describe('MCP', { timeout: 20_000 }, () => {
   });
 
   it('answers with an error the model can read', async () => {
-    const missing = await call('list_items', { course: 'nope' });
+    const missing = await call('list_items', {
+      course: topSlug(SPACE, 'nope'),
+    });
     expect(missing.isError).toBe(true);
     expect(missing.content[0].text).toContain('course not found');
 
     // a tool's parameters are checked by its schema
     for (const [tool, args] of [
-      ['list_items', { course: 'alg', limit: 500 }],
+      ['list_items', { course: ALG, limit: 500 }],
       ['list_files', { course: 'Not A Slug' }],
       ['list_members', { file: fileId, limit: 500 }],
       ['read_item', { item: 'not-an-id' }],

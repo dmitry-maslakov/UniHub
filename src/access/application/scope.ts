@@ -2,10 +2,7 @@ import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { QueryBus } from '@nestjs/cqrs';
 import {
-  CourseRootsQuery,
-  GrantSourcesQuery,
   SetsInUseQuery,
-  type GrantSource,
   type LinkScope,
   type LinkTier,
   type Reader,
@@ -16,8 +13,7 @@ import { ALL_GROUP, StandingQuery } from '../../identity/contracts.js';
 // Who reads what (connectors-v3.md, §3), the one rule every read, count and
 // search goes through: a user reads a link of a connection they or one of
 // their groups own, active and not expired, or of a set such a connection
-// uses; and, under the top items of the courses granted them by hand, a
-// link of a group's connection (catalog's read/access.ts). An admin reads
+// uses (catalog's read/access.ts). An admin reads
 // everything but other users' own connections (what someone connected is
 // theirs alone), a banned user nothing. A course's mode (README, Course
 // modes) gives no access: it only says where a user finds it.
@@ -54,10 +50,6 @@ export abstract class OwnedConnections {
     userId: string;
     groupIds: readonly string[];
   }): Promise<ConnectionStanding[]>;
-
-  // these connections, whoever owns them (those a grant reads through),
-  // whatever their status
-  abstract standingsOf(ids: readonly string[]): Promise<ConnectionStanding[]>;
 }
 
 // a connection's part in a cache key: its epoch, and whether it is read
@@ -79,9 +71,6 @@ export class AccessScope {
     // every connection the scope depends on, read through or not, its stamp
     private readonly stamps: ReadonlyMap<string, string>,
     private readonly sets: readonly SetInUse[],
-    readonly grantRoots: readonly string[],
-    // what the grants read through now, a line each for the cache key
-    private readonly granting: readonly string[],
     // the user's own connections they read
     private readonly own: readonly string[],
     readonly at: Date,
@@ -96,8 +85,6 @@ export class AccessScope {
       new Map(),
       [],
       [],
-      [],
-      [],
       at,
     );
   }
@@ -107,9 +94,6 @@ export class AccessScope {
     admin,
     connections,
     sets,
-    grantRoots,
-    grantSources = EMPTY,
-    others = EMPTY,
     at,
   }: {
     userId: string;
@@ -118,35 +102,13 @@ export class AccessScope {
     connections: readonly ConnectionStanding[];
     // the sets the connections read through use
     sets: readonly SetInUse[];
-    grantRoots: readonly string[];
-    // what the grants of grantRoots would read through
-    grantSources?: readonly GrantSource[];
-    // the other connections the scope depends on: those of grantSources
-    others?: readonly ConnectionStanding[];
     at: Date;
   }) {
     const read = connections.filter((c) => readableAt(c, at));
     const epochs = new Map(read.map((c) => [c.id, c.epoch]));
-    const known = new Map(
-      [...others, ...connections].map((c) => [c.id, c] as const),
-    );
     const stamps = new Map(
-      [...known.values()].map((c) => [c.id, stampOf(c, at)] as const),
+      connections.map((c) => [c.id, stampOf(c, at)] as const),
     );
-    // a grant reads through a group's connection only while it is read
-    // through; one rejected, expired or with a new epoch is a line of its own
-    const granting = admin
-      ? EMPTY
-      : [
-          ...new Set(
-            grantSources.flatMap(({ connectionId, setId }) => {
-              const c = known.get(connectionId);
-              return c && c.ownerType === 'group' && readableAt(c, at)
-                ? [`${connectionId}:${c.epoch}:${setId ?? ''}`]
-                : [];
-            }),
-          ),
-        ].sort();
     const own = read.filter((c) => c.ownerType === 'user').map((c) => c.id);
     return new AccessScope(
       userId,
@@ -155,8 +117,6 @@ export class AccessScope {
       epochs,
       stamps,
       sets.filter(({ connectionId }) => epochs.has(connectionId) || admin),
-      admin ? EMPTY : grantRoots,
-      granting,
       own.sort(),
       at,
     );
@@ -172,12 +132,9 @@ export class AccessScope {
     return this.setsOf(new Set(this.epochs.keys()));
   }
 
-  // reads nothing at all: banned, or no connection, set or grant
+  // reads nothing at all: banned, or no connection
   get readsNothing() {
-    return (
-      this.banned ||
-      (!this.admin && !this.epochs.size && !this.grantRoots.length)
-    );
+    return this.banned || (!this.admin && !this.epochs.size);
   }
 
   // the links the user reads; an admin's are every one but other users'
@@ -189,8 +146,7 @@ export class AccessScope {
 
   // Which of the links the user reads an item's metadata comes from, first
   // to last (catalog's Reader): their own connections', their groups', each
-  // with the sets it uses; then anything else (a grant's, or for an admin
-  // any group's or set's). Its tiers are how a top item is read
+  // with the sets it uses; then, for an admin, anything else. Its tiers are how a top item is read
   // (grouping.ts's Via)
   preference(): LinkTier[] {
     if (this.banned) return [];
@@ -208,11 +164,9 @@ export class AccessScope {
   }
 
   // what a scope of this user's reads, as a key for a cache: the
-  // connections with their epochs and status, the sets, the granted top
-  // items and the groups' connections the grants read through, with their
-  // epochs, so any change to who reads what (a group joined or left, a
-  // grant, a connection rejected or expired, its own or one a grant reads
-  // through, a set replaced) is a key of its own
+  // connections with their epochs and status and the sets, so any change
+  // to who reads what (a group joined or left, a connection rejected or
+  // expired, a set replaced) is a key of its own
   fingerprint(scope: LinkScope) {
     // whose own connections an admin doesn't read is the viewer's alone:
     // a connection never changes its owner
@@ -221,9 +175,6 @@ export class AccessScope {
     for (const id of scope.connectionIds)
       hash.update(`c:${id}:${this.stamps.get(id) ?? '?'}\n`);
     for (const id of scope.setIds) hash.update(`s:${id}\n`);
-    for (const id of scope.grantRoots) hash.update(`g:${id}\n`);
-    if (scope.grantRoots.length)
-      for (const line of this.granting) hash.update(`x:${line}\n`);
     return hash.digest('base64url');
   }
 
@@ -238,30 +189,16 @@ export class AccessScope {
     connectionIds: readonly string[],
     setIds: readonly string[],
   ): LinkScope {
-    if (this.banned)
-      return {
-        all: false,
-        connectionIds: EMPTY,
-        setIds: EMPTY,
-        grantRoots: EMPTY,
-        at: this.at,
-      };
-    return {
-      all: false,
-      connectionIds,
-      setIds,
-      grantRoots: [...this.grantRoots].sort(),
-      at: this.at,
-    };
+    if (this.banned) return { all: false, connectionIds: EMPTY, setIds: EMPTY };
+    return { all: false, connectionIds, setIds };
   }
 }
 
 // A user's scope now, worked out afresh each time (nothing of it is cached:
-// a grant taken back, a group left or a connection rejected counts from the
-// next request on). From identity where they stand, their groups (the
-// group of everyone among them), the connections they and the groups own,
-// the sets those use, the top items of the courses granted them and the
-// groups' connections those grants read through.
+// a group left or a connection rejected counts from the next request on).
+// From identity where they stand, their groups (the group of everyone
+// among them), the connections they and the groups own, and the sets those
+// use.
 @Injectable()
 export class AccessScopes {
   constructor(
@@ -277,34 +214,13 @@ export class AccessScopes {
       ...new Set([ALL_GROUP, ...(await this.groups.groupIdsOf(userId))]),
     ];
     const connections = await this.connections.ownedBy({ userId, groupIds });
-    const admin = standing.kind === 'admin';
     const read = connections.filter((c) => readableAt(c, at)).map((c) => c.id);
-    const courses = standing.kind === 'reader' ? standing.courses : [];
-    const [sets, grantRoots] = await Promise.all([
-      this.queries.execute(new SetsInUseQuery(read)),
-      courses.length
-        ? this.queries.execute(new CourseRootsQuery(courses))
-        : Promise.resolve([]),
-    ]);
-    const grantSources =
-      !admin && grantRoots.length
-        ? await this.queries.execute(new GrantSourcesQuery(grantRoots))
-        : [];
-    const owned = new Set(connections.map((c) => c.id));
-    const otherIds = [
-      ...new Set(grantSources.map((s) => s.connectionId)),
-    ].filter((id) => !owned.has(id));
-    const others = otherIds.length
-      ? await this.connections.standingsOf(otherIds.sort())
-      : [];
+    const sets = await this.queries.execute(new SetsInUseQuery(read));
     return AccessScope.of({
       userId,
-      admin,
+      admin: standing.kind === 'admin',
       connections,
       sets,
-      grantRoots,
-      grantSources,
-      others,
       at,
     });
   }

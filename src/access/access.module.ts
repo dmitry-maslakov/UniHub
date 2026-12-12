@@ -6,20 +6,16 @@ import {
 import { IdentityModule } from '../identity/contracts.js';
 import { whenSearchOn } from '../platform/search/opensearch.config.js';
 import { StorageModule } from '../storage/contracts.js';
-import { CourseGrants } from './application/course-grants.js';
 import { CourseProcessing } from './application/course-processing.js';
 import { CourseReader } from './application/course-reader.js';
 import { CourseModes } from './application/course-modes.js';
 import { PlaceCourseHandler } from './application/course-placement.js';
 import { PageRenderer } from './application/renderer.js';
 import { Downloads } from './application/downloads.js';
-import { HubCourses } from './application/hub-courses.js';
 import { DownloadRequests } from './domain/download-requests.js';
-import { CourseAccessController } from './infrastructure/http/course-access.controller.js';
 import { CoursesController } from './infrastructure/http/courses.controller.js';
 import { DownloadsController } from './infrastructure/http/downloads.controller.js';
 import { FilesController } from './infrastructure/http/files.controller.js';
-import { HubCoursesController } from './infrastructure/http/hub-courses.controller.js';
 import { ItemsController } from './infrastructure/http/items.controller.js';
 import { PlacementsController } from './infrastructure/http/placements.controller.js';
 import { CourseTools } from './infrastructure/mcp/course.tools.js';
@@ -30,10 +26,9 @@ import { RedisDownloadRequests } from './infrastructure/redis-download-requests.
 import { AccessScopeModule } from './scope.module.js';
 import { AccessSearchModule } from './search.module.js';
 
-// How users read the hub, the REST API and MCP, and how admins say who reads
-// which course. Over catalog, identity and connections: every read goes
-// through CourseReader, every search through CourseSearch, both cut to the
-// user's AccessScope (Readable), every grant through CourseGrants. A user
+// How users read the hub, the REST API and MCP. Over catalog, identity and
+// connections: every read goes through CourseReader, every search through
+// CourseSearch, both cut to the user's AccessScope (Readable). A user
 // sets where they find a course (README, Course modes) through CourseModes,
 // which connections keeps; and shows a course of their own in another course they
 // read (README, Course placement) by PlaceCourseCommand, which their
@@ -54,8 +49,6 @@ import { AccessSearchModule } from './search.module.js';
     ItemsController,
     FilesController,
     DownloadsController,
-    CourseAccessController,
-    HubCoursesController,
     PlacementsController,
     McpHttpController,
     CourseTools,
@@ -67,8 +60,6 @@ import { AccessSearchModule } from './search.module.js';
     { provide: PageRenderer, useClass: SharpPdfiumRenderer },
     Downloads,
     { provide: DownloadRequests, useClass: RedisDownloadRequests },
-    CourseGrants,
-    HubCourses,
     PlaceCourseHandler,
   ],
 })

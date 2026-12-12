@@ -65,7 +65,7 @@ export class CourseReader {
     const { reader, courses } = await this.readable.courses(userId);
     const course = courses.find((c) => c.slug === slug);
     if (!course) throw new NotReadableError('course');
-    if (course.id !== null || course.mode === 'main')
+    if (course.mode === 'main')
       return { ...courseView(course), suggestedInto: null };
     const candidates = new Map(
       courses

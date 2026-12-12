@@ -125,8 +125,8 @@ export class CourseSearch {
   }
 
   // Findings named by the courses the user sees them in: catalog names a
-  // top item's by its admin's course or as a course of its own, so only
-  // a user with placements has any to rename
+  // top item's as a course of its own, so only a user with placements has
+  // any to rename
   private async placed(read: Read, findings: FindingDto[]) {
     if (!(await read.placements()).length) return findings;
     const { courses } = await read.courses();

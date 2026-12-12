@@ -18,14 +18,11 @@ Declined:
 - swagger CLI plugin via `PluginMetadataGenerator`: explicit `@ApiProperty` instead
 - `protoPath` from `import.meta.dirname`: rspack bundles, so it's `process.cwd()`; Docker WORKDIR must be the repo root
 - connector token mapping to (portal, account): env tokens get replaced by API keys (#33), not extended
-- `actorId` in course access commands: the admin check is `@Roles([ADMIN_ROLE])` on the routes that send them (access's `CourseAccessController`)
-- a `source` column on course access (manual vs. from a portal): when per-user accounts come
 - portal courses not linked to a course, of a portal read as shared: nobody reads them through the API, admins included. A portal read with users' own accounts shows its own to whoever's account sees them, and a public one each course to everyone (its content is public), as courses of their own (README, Portal accounts, Public portals)
 - tests of Better Auth's own device flow cases (deny, expiry, reuse)
 - file-level access: files inherit their course's
 - a course turned off, read by no route till it's turned on, as a fourth mode: a user keeps a course in the background (README, Course modes), which is where they find it and cuts no read; everything readable stays reachable. Keeping a course from one agent is that agent's scope, not the user's reads
 - a course in the background left out of MCP or of a search that doesn't say `scope=default`: a mode is never access, so an agent reads what the user reads; the web app asks for `scope=default`
-- a top item an admin linked moved to another course by a user's own placement: an admin's link comes first, so a course stays the same course for everyone who reads it, and a placement of such a top item is kept unfollowed (`overridden`) for when the link goes (README, Course placement)
 - search vectors (embeddings) only for the courses someone keeps on My courses or in search: the index is shared by content hash, so it'd need a table of what everyone keeps, hours of embedding whenever a course moves up, and would tell that someone keeps a file's course; instead, when it matters, an operator's switch of vectors per connection or connector (words alone) and the `search-index` queue taking own and personal contents first
 - unpicking a public portal's course to hide it: a hidden pick stays picked, so what it's shown with (`into`) comes back with it
 - an app-wide limit per address: a campus behind NAT shares one address, so one script would lock everyone out. Better Auth limits `/api/auth` itself, MCP is limited per user
@@ -55,7 +52,7 @@ Put off:
 - MCP tools answer JSON as text, not `structuredContent` with an `outputSchema`
 - device sign-in: shorter device sessions (the approval screen is the web app's `/device`)
 - helmet's `Cross-Origin-Resource-Policy: same-origin` stops another origin embedding file content (`<img>`, `<iframe>`); `same-site` if the web portal lives on a sibling subdomain
-- grants and picks of a deleted course: when catalog can delete courses (an event for identity and accounts). Picks and course settings name catalog's portal courses and top items with no foreign key, as accounts name identity's users: modules keep their own tables
+- picks of a deleted course: when catalog can delete courses (an event for accounts). Picks and course settings name catalog's portal courses and top items with no foreign key, as accounts name identity's users: modules keep their own tables
 - a user's default mode for the courses a source makes later: a subscription was to a whole connection, a mode is per top item, so a new course of a wiki followed before is in the background; an operator's default per connection (`Connection.defaultMode`) first, if asked for
 - course settings of top items the user no longer reads, kept with no foreign key: a sweep against what they read, once the rows pile up
 - `scope` in MCP's `search`: an agent searches everything the user reads, as before

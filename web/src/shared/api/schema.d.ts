@@ -4,54 +4,6 @@
  */
 
 export interface paths {
-    "/api/admin/queues": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["QueuesController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/courses": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["CoursesController_list"];
-        put?: never;
-        post: operations["CoursesAdminController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/course-links": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["CoursesAdminController_link"];
-        post?: never;
-        delete: operations["CoursesAdminController_unlink"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/sign-in-methods": {
         parameters: {
             query?: never;
@@ -188,6 +140,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["OwnGroupsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/courses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CoursesController_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -412,70 +380,6 @@ export interface paths {
             cookie?: never;
         };
         get: operations["DownloadsController_zip"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/users/{userId}/courses/{courseId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["CourseAccessController_grant"];
-        post?: never;
-        delete: operations["CourseAccessController_revoke"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/courses": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["HubCoursesController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/courses/{courseId}/readers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["HubCoursesController_readers"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/top-items": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["HubCoursesController_linkable"];
         put?: never;
         post?: never;
         delete?: never;
@@ -792,17 +696,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        QueueStatusResponse: {
-            /** @example plugins */
-            name: string;
-            waiting: number;
-            active: number;
-            failed: number;
-        };
-        CourseCreatedResponse: {
-            /** @description the course's id, which the routes of grants name it by */
-            id: string;
-        };
         SignInMethodsResponse: {
             /** @description Google sign-in is set up */
             google: boolean;
@@ -873,22 +766,20 @@ export interface components {
              */
             connector: string | null;
             /**
-             * @description how you read it: own, through a connection of yours; group, through one of your groups'; granted, through a course an admin granted you; admin, as an admin. Own and granted ones are on My courses by default, the others in the background
+             * @description how you read it: own, through a connection of yours; group, through one of your groups'; admin, as an admin. Own ones are on My courses by default, the others in the background
              * @enum {string}
              */
-            via: "own" | "group" | "granted" | "admin";
+            via: "own" | "group" | "admin";
             /**
-             * @description who put it in this course: admin, an admin linked it; you, you placed it here (`PUT /api/me/placements/{id}`), for you alone, after the course's own; null, it is a course of its own
+             * @description who put it in this course: you, you placed it here (`PUT /api/me/placements/{id}`), for you alone, after the course's own; null, it is a course of its own
              * @enum {string|null}
              */
-            placedBy: "admin" | "you" | null;
-            /** @description you placed it in another course, and an admin linked it to this one, which comes first */
-            overridden: boolean;
+            placedBy: "you" | null;
         };
         CourseResponse: {
             /**
-             * @description an admin's course's slug, or t~ and 16 letters for a source's course of its own
-             * @example os
+             * @description t~ and 16 letters: its source course's own slug
+             * @example t~abcdefghijklmnop
              */
             slug: string;
             /** @example Operativni sistemi */
@@ -916,7 +807,7 @@ export interface components {
             modeSet: boolean;
         };
         SuggestedIntoResponse: {
-            /** @example os */
+            /** @example t~abcdefghijklmnop */
             slug: string;
             /** @example Operativni sistemi */
             name: string;
@@ -928,8 +819,8 @@ export interface components {
         };
         CourseDetailsResponse: {
             /**
-             * @description an admin's course's slug, or t~ and 16 letters for a source's course of its own
-             * @example os
+             * @description t~ and 16 letters: its source course's own slug
+             * @example t~abcdefghijklmnop
              */
             slug: string;
             /** @example Operativni sistemi */
@@ -1113,60 +1004,6 @@ export interface components {
              * @example 1048576
              */
             size: number;
-        };
-        HubLinkResponse: {
-            /** @example canvas */
-            space: string;
-            /** @example canvas.example.edu/course:1388 */
-            key: string;
-            /** @example 2026 */
-            year: number | null;
-            /** @description its title as a group's connection reads it; null when none does (what users' own connections hold is theirs), or no connector reported it yet */
-            title: string | null;
-            /** @example canvas */
-            connectorId: string | null;
-        };
-        HubCourseResponse: {
-            id: string;
-            /** @example os */
-            slug: string;
-            /** @example Operativni sistemi */
-            name: string;
-            /** @description how many users are granted the course */
-            readers: number;
-            /** @description the source courses linked to it, by year */
-            links: components["schemas"]["HubLinkResponse"][];
-        };
-        CourseReaderResponse: {
-            userId: string;
-            name: string;
-            email: string;
-            /** @description banned now, for good or until a time to come */
-            banned: boolean;
-        };
-        CourseRefResponse: {
-            id: string;
-            /** @example os */
-            slug: string;
-            /** @example Operativni sistemi */
-            name: string;
-        };
-        LinkableTopItemResponse: {
-            /** @example pmwiki */
-            space: string;
-            /** @example wiki.example.edu/os */
-            key: string;
-            title: string;
-            /** @example pmwiki */
-            connectorId: string | null;
-            /** @description the course it is linked to now, if any */
-            course: components["schemas"]["CourseRefResponse"] | null;
-        };
-        LinkableResponse: {
-            /** @description how many match, on every page */
-            total: number;
-            /** @description by title */
-            topItems: components["schemas"]["LinkableTopItemResponse"][];
         };
         SnippetResponse: {
             /** @description up to 400 characters of the page as indexed: plain text, whatever HTML the file had included, so render it as text */
@@ -1422,171 +1259,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    QueuesController_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description the plugins, models and search index queues */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["QueueStatusResponse"][];
-                };
-            };
-            /** @description for admins only */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    CoursesController_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description the courses you read, in every mode (`mode`): your connections' sources' courses, your groups', and those granted you */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CourseResponse"][];
-                };
-            };
-        };
-    };
-    CoursesAdminController_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    slug: string;
-                    name: string;
-                };
-            };
-        };
-        responses: {
-            /** @description the new course's id */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CourseCreatedResponse"];
-                };
-            };
-            /** @description for admins only */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description another course has the slug */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    CoursesAdminController_link: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    space: string;
-                    key: string;
-                    course: string;
-                    /** @default null */
-                    year?: number | null;
-                };
-            };
-        };
-        responses: {
-            /** @description linked, whether a connector has reported the top item yet or not; one linked elsewhere moves here */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description for admins only */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description no such course */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description `OWN_SPACE`: a space of a user's own connection (their uploads'), whose top items only its user places in a course */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    CoursesAdminController_unlink: {
-        parameters: {
-            query: {
-                space: string;
-                key: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description not linked to any course now */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description for admins only */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     SignInMethodsController_methods: {
         parameters: {
             query?: never;
@@ -2021,6 +1693,26 @@ export interface operations {
             };
         };
     };
+    CoursesController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the courses you read, in every mode (`mode`): your connections' sources' courses and your groups' */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseResponse"][];
+                };
+            };
+        };
+    };
     CoursesController_course: {
         parameters: {
             query?: never;
@@ -2078,13 +1770,6 @@ export interface operations {
                 content?: never;
             };
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description NOTHING_TO_SET: a course with no source course */
-            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2517,171 +2202,6 @@ export interface operations {
             };
         };
     };
-    CourseAccessController_grant: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: string;
-                courseId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description the user reads the course */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description for admins only */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description no such user or course */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    CourseAccessController_revoke: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: string;
-                courseId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description the user doesn't read it now, unless an admin */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description for admins only */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description no such user */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    HubCoursesController_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description every course an admin made, by name, with its links */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HubCourseResponse"][];
-                };
-            };
-            /** @description for admins only */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    HubCoursesController_readers: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                courseId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description the users granted the course, by name */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CourseReaderResponse"][];
-                };
-            };
-            /** @description for admins only */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description no such course */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    HubCoursesController_linkable: {
-        parameters: {
-            query?: {
-                offset?: number;
-                limit?: number;
-                /** @description words in a top item's title, in any case, with or without diacritics */
-                q?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description a page of the sources' courses of groups' connections whose titles have the words, by title: those a course can link (never what users' own connections hold) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LinkableResponse"];
-                };
-            };
-            /** @description for admins only */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     PlacementsController_place: {
         parameters: {
             query?: never;
@@ -2719,7 +2239,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description ADMIN_LINKED: an admin's course holds it, where it stays; INTO_ITSELF: into itself, or a course placed in it; TOO_DEEP: at the end of a chain of more than 8 courses placed in each other */
+            /** @description INTO_ITSELF: into itself, or a course placed in it; TOO_DEEP: at the end of a chain of more than 8 courses placed in each other */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3620,7 +3140,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description not a folder at the top (code NOT_A_TOP_FOLDER); an admin's course holds it, where it stays (ADMIN_LINKED); into itself or a course placed in it (INTO_ITSELF); at the end of a chain of more than 8 courses placed in each other (TOO_DEEP) */
+            /** @description not a folder at the top (code NOT_A_TOP_FOLDER); into itself or a course placed in it (INTO_ITSELF); at the end of a chain of more than 8 courses placed in each other (TOO_DEEP) */
             422: {
                 headers: {
                     [name: string]: unknown;

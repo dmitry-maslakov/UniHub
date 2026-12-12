@@ -36,10 +36,7 @@ export {
   type CourseMode,
   type CourseSetting,
 } from './domain/course-settings.js';
-export type {
-  CoursePlacement,
-  PlacementTarget,
-} from './domain/course-placements.js';
+export type { CoursePlacement } from './domain/course-placements.js';
 export {
   ConnectionRemovedEvent,
   ConnectorAnnouncedEvent,

@@ -93,12 +93,7 @@ export class VisibleHashes {
     const links = scope.links();
     if (rootIds && !rootIds.length) return new Set();
     if (links.all && !rootIds) return null;
-    if (
-      !links.all &&
-      !links.connectionIds.length &&
-      !links.setIds.length &&
-      !links.grantRoots.length
-    )
+    if (!links.all && !links.connectionIds.length && !links.setIds.length)
       return new Set();
     const key = `${scope.fingerprint(links)}${rootIds ? `:${digest([...new Set(rootIds)].sort())}` : ''}${suffix}`;
     const kept = await this.cache.get(scope.userId, key);

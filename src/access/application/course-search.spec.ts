@@ -33,7 +33,7 @@ const labs = sha256('labs.zip');
 const code = sha256('int main;');
 const exam = sha256('<p>Exam on Monday</p>');
 const at = new Date('2026-12-01T09:00:00Z');
-const os = { slug: 'os', name: 'Operativni sistemi' };
+const os = { slug: 't~osososososososos', name: 'Operativni sistemi' };
 
 // ana's own connection, and two of her groups'
 const scopeOf = ({
@@ -54,7 +54,7 @@ const scopeOf = ({
             epoch: 1,
           },
           {
-            id: 'wiki',
+            id: 't~wikiwikiwikiwiki',
             ownerType: 'group',
             status: 'active',
             expiresAt: null,
@@ -69,7 +69,6 @@ const scopeOf = ({
           },
         ],
         sets: [],
-        grantRoots: [],
         at,
       });
 
@@ -212,7 +211,7 @@ function searching(
         tops: [{ itemId: 'net-root' }, { itemId: 'net-2' }],
       },
       {
-        slug: 'wiki',
+        slug: 't~wikiwikiwikiwiki',
         name: 'Wiki',
         mode: 'background',
         tops: [{ itemId: 'wiki-root' }],
@@ -313,7 +312,7 @@ describe('CourseSearch', () => {
           itemId: 's1',
           name: 'l1.pdf',
           member: null,
-          course: 'os',
+          course: 't~osososososososos',
           courseName: 'Operativni sistemi',
           pages: [{ page: 1, processor, snippet: page(1).snippet }],
           matchedName: null,
@@ -389,7 +388,7 @@ describe('CourseSearch', () => {
           title: 'Exam',
           url: 'https://portal.example/p1',
           publishedAt: null,
-          course: 'os',
+          course: 't~osososososososos',
           courseName: 'Operativni sistemi',
           snippet: snippet(exam),
         },
@@ -414,7 +413,7 @@ describe('CourseSearch', () => {
           title: 'Exam',
           url: 'https://portal.example/p1',
           publishedAt: null,
-          course: 'os',
+          course: 't~osososososososos',
           courseName: 'Operativni sistemi',
           snippet: snippet('Exam'),
         },
@@ -468,10 +467,13 @@ describe('CourseSearch', () => {
   it('searches a course by its top items alone, shown by her links under them', async () => {
     const { queries, search, named } = searching([hit(notes)]);
 
-    await search.search('ana', request({ q: 'semafor', course: 'os' }));
+    await search.search(
+      'ana',
+      request({ q: 'semafor', course: 't~osososososososos' }),
+    );
 
     const links = scopeOf().links();
-    expect(named.map(({ slug }) => slug)).toEqual(['os']);
+    expect(named.map(({ slug }) => slug)).toEqual(['t~osososososososos']);
     expect(sentOf(queries, VisibleHashesQuery)).toEqual([
       new VisibleHashesQuery(links, { texts: true, rootIds: ['os-root'] }),
     ]);
@@ -489,12 +491,15 @@ describe('CourseSearch', () => {
     const { queries, search } = searching([hit(notes)], { named: null });
 
     await expect(
-      search.search('ana', request({ q: 'semafor', course: 'nope' })),
+      search.search(
+        'ana',
+        request({ q: 'semafor', course: 't~nopenopenopenope' }),
+      ),
     ).rejects.toEqual(new NotReadableError('course'));
     await expect(
       searching([], { scope: scopeOf({ banned: true }) }).search.search(
         'ana',
-        request({ q: 'semafor', course: 'os' }),
+        request({ q: 'semafor', course: 't~osososososososos' }),
       ),
     ).rejects.toBeInstanceOf(NotReadableError);
     expect(sentOf(queries, SearchTextsQuery)).toEqual([]);
@@ -536,10 +541,14 @@ describe('CourseSearch', () => {
     });
 
     const one = searching([hit(notes)], {
-      named: { slug: 'wiki', name: 'Wiki', rootIds: ['wiki-root'] },
+      named: {
+        slug: 't~wikiwikiwikiwiki',
+        name: 'Wiki',
+        rootIds: ['wiki-root'],
+      },
     });
     await one.search.search('ana', {
-      ...request({ q: 'semafor', course: 'wiki' }),
+      ...request({ q: 'semafor', course: 't~wikiwikiwikiwiki' }),
       scope: 'default',
     });
     expect(sentOf(one.queries, ListFindingsQuery)[0].options).toEqual({
@@ -590,11 +599,11 @@ describe('CourseSearch', () => {
         {
           space: 'p:1',
           key: 'notes',
-          into: { courseId: 'os-id' },
+          into: { space: 'canvas', key: 't~osososososososos' },
           year: null,
         },
       ]),
-    ).toEqual([['n1', 'os', 'Operativni sistemi']]);
+    ).toEqual([['n1', 't~osososososososos', 'Operativni sistemi']]);
   });
 
   it('works out her courses and asks for her placements once a search', async () => {
@@ -603,7 +612,7 @@ describe('CourseSearch', () => {
         {
           space: 'p:1',
           key: 'notes',
-          into: { courseId: 'os-id' },
+          into: { space: 'canvas', key: 't~osososososososos' },
           year: null,
         },
       ],

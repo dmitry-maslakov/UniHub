@@ -50,11 +50,6 @@ function SourceRow({
                 {t(`sources.via.${part.via}`)}
               </Text>
             </Text>
-            {part.overridden && (
-              <Text size="xs" c="dimmed">
-                {t('sources.placed.overridden')}
-              </Text>
-            )}
           </Stack>
           {placed && (
             <Badge color="gray" style={{ flexShrink: 0 }}>
@@ -62,21 +57,16 @@ function SourceRow({
             </Badge>
           )}
         </Group>
-        {(placed || part.overridden) && (
+        {placed && (
           <Button
             variant="subtle"
             size="compact-sm"
             color="gray"
             loading={remove.isPending && remove.variables?.id === part.id}
             onClick={() => remove.mutate(part)}
-            aria-label={t(
-              placed
-                ? 'sources.placed.removeAria'
-                : 'sources.placed.forgetAria',
-              { name: part.title },
-            )}
+            aria-label={t('sources.placed.removeAria', { name: part.title })}
           >
-            {t(placed ? 'sources.placed.remove' : 'sources.placed.forget')}
+            {t('sources.placed.remove')}
           </Button>
         )}
       </Group>

@@ -16,8 +16,16 @@ describe('UserDeletedHandler', () => {
     const settings = new CourseSettings(new InMemoryCourseSettings());
     const placements = new CoursePlacements(new InMemoryCoursePlacements());
     await settings.set('ana', [os], 'search');
-    await placements.set('ana', { ...os, into: { courseId: 'c' }, year: null });
-    await placements.set('bo', { ...os, into: { courseId: 'c' }, year: null });
+    await placements.set('ana', {
+      ...os,
+      into: { space: 'canvas', key: 'net' },
+      year: null,
+    });
+    await placements.set('bo', {
+      ...os,
+      into: { space: 'canvas', key: 'net' },
+      year: null,
+    });
 
     await new UserDeletedHandler(
       connections as unknown as Connections,
