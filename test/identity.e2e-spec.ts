@@ -257,6 +257,12 @@ describe('identity', { timeout: 20_000 }, () => {
 
   it("approves a screen's sign-in only from a session signed in just now", async () => {
     const cookie = await signUp('di@uni.test');
+    // and as an app without cookies sends it: the session token as Bearer
+    const { headers } = await post('/sign-in/email', {
+      email: 'di@uni.test',
+      password: 'correct horse 1',
+    }).expect(200);
+    const token = headers['set-auth-token'] as string;
     // sessions signed in two days ago are still sessions, but approve no
     // screen, which would get a fresh session of its own
     const day = 24 * 60 * 60 * 1000;
@@ -277,13 +283,17 @@ describe('identity', { timeout: 20_000 }, () => {
       .query({ user_code })
       .set('cookie', cookie)
       .expect(200);
-    const approve = await post(
-      '/device/approve',
-      { userCode: user_code },
-      cookie,
-    );
-    expect(approve.status).toBe(403);
-    expect(approve.body.code).toBe('SESSION_NOT_FRESH');
+    for (const approve of [
+      await post('/device/approve', { userCode: user_code }, cookie),
+      await http()
+        .post('/api/auth/device/approve')
+        .set('origin', ORIGIN)
+        .set('authorization', `Bearer ${token}`)
+        .send({ userCode: user_code }),
+    ]) {
+      expect(approve.status).toBe(403);
+      expect(approve.body.code).toBe('SESSION_NOT_FRESH');
+    }
   });
 
   it('says whether Google sign-in is on, to anyone', async () => {

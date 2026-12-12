@@ -4,6 +4,7 @@ import { ConfigModule, type ConfigType } from '@nestjs/config';
 import { EventBus } from '@nestjs/cqrs';
 import { AuthModule } from '@thallesp/nestjs-better-auth';
 import { PrismaService } from '../platform/database/prisma.service.js';
+import { AuthenticateAgent } from './application/authenticate-agent.js';
 import {
   AddMemberHandler,
   CreateGroupHandler,
@@ -100,6 +101,7 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
     ListGroupsHandler,
     ListGroupMembersHandler,
     IsAdminHandler,
+    AuthenticateAgent,
     ...mcpSettings,
     { provide: AccessTokens, useClass: BetterAuthAccessTokens },
     { provide: ReaderRepository, useClass: PrismaReaderRepository },
@@ -107,12 +109,6 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
   ],
   // for AgentGuard and AgentChallengeFilter, wherever a route says
   // @McpAuth(), for MCP's Origin check, and for the pages its tools name
-  exports: [
-    AccessTokens,
-    ReaderRepository,
-    McpResource,
-    TrustedOrigins,
-    HubPages,
-  ],
+  exports: [AuthenticateAgent, McpResource, TrustedOrigins, HubPages],
 })
 export class IdentityModule {}

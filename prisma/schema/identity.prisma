@@ -96,8 +96,10 @@ model DeviceCode {
   @@map("deviceCode")
 }
 
-// Personal API keys, removed (#260): nothing reads or writes them. Kept
-// until no app from before can run beside the new one (README, Updating)
+// Personal API keys, removed (#260): nothing reads them, and a deleted or
+// re-passworded user's go (better-auth.ts). Kept
+// until no app from before can run beside the new one (README, Updating).
+// `npm run auth:generate` no longer writes it: put it back after running it.
 model Apikey {
   id                  String    @id
   configId            String    @default("default")

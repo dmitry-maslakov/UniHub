@@ -1,4 +1,9 @@
 import {
+  AccessTokens,
+  type TokenCheck,
+  type TokenRequest,
+} from '../domain/access-tokens.js';
+import {
   Group,
   GroupRepository,
   GroupSlugTakenError,
@@ -15,6 +20,17 @@ export class InMemoryReaders extends ReaderRepository {
 
   async findById(userId: string) {
     return this.byId.get(userId) ?? null;
+  }
+}
+
+// what each token checks as, by the Authorization it comes in
+export class FakeAccessTokens extends AccessTokens {
+  constructor(readonly byAuthorization = new Map<string, TokenCheck>()) {
+    super();
+  }
+
+  async verify({ authorization }: TokenRequest) {
+    return this.byAuthorization.get(authorization ?? '') ?? null;
   }
 }
 
