@@ -1,10 +1,4 @@
 export default {
-  schoolEmailHint: {
-    title: 'Studying at {{groups}}?',
-    body: "Confirm your school email, an address ending in {{domains}}, to see your faculty's materials.",
-    action: 'Add it on your account',
-    dismiss: 'Hide this tip',
-  },
   list: {
     title: 'My courses',
     description:

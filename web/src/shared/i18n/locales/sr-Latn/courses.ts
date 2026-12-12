@@ -2,12 +2,6 @@ import type en from '../en/courses';
 import type { Messages } from '../../messages';
 
 export default {
-  schoolEmailHint: {
-    title: 'Studiraš na: {{groups}}?',
-    body: 'Potvrdi fakultetski imejl, adresu koja se završava na {{domains}}, da vidiš materijale svog fakulteta.',
-    action: 'Dodaj ga na nalogu',
-    dismiss: 'Sakrij ovaj savet',
-  },
   list: {
     title: 'Moji predmeti',
     description:

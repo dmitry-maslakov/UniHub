@@ -16,7 +16,6 @@ describe('the auth', () => {
       trustedOrigins: [],
       fetchClientMetadata: async () => new Response(null, { status: 404 }),
       onUserDeleted: () => {},
-      onUserStandingChanged: async () => {},
     });
     await auth.$context;
     await expect(betterAuth(auth.options).$context).resolves.toBeDefined();

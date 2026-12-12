@@ -1,42 +1,26 @@
 import type { ClientMetadataResourceFetch } from '@better-auth/oauth-provider';
 import { Module } from '@nestjs/common';
 import { ConfigModule, type ConfigType } from '@nestjs/config';
-import { CommandBus, EventBus } from '@nestjs/cqrs';
+import { EventBus } from '@nestjs/cqrs';
 import { AuthModule } from '@thallesp/nestjs-better-auth';
 import { PrismaService } from '../platform/database/prisma.service.js';
 import { AuthenticateAgent } from './application/authenticate-agent.js';
-import { UserStandingChangedCommand } from './application/commands.js';
 import {
   AddMemberHandler,
   CreateGroupHandler,
   DeleteGroupHandler,
-  GroupEpochHandler,
-  UserStandingChangedHandler,
   GroupsOfUserHandler,
   ListGroupMembersHandler,
   ListGroupsHandler,
-  MembershipChanges,
-  OwnGroupsHandler,
   RemoveMemberHandler,
   UpdateGroupHandler,
 } from './application/group.handlers.js';
-import {
-  AddEmailHandler,
-  ListEmailsHandler,
-  RemoveEmailHandler,
-  VerifyEmailHandler,
-} from './application/email.handlers.js';
 import { IsAdminHandler } from './application/is-admin.handler.js';
 import { StandingHandler } from './application/standing.handler.js';
 import { AccessTokens } from './domain/access-tokens.js';
 import { ApiKeys } from './domain/api-keys.js';
 import { UserDeletedEvent } from './domain/events.js';
-import {
-  AddressLimits,
-  CodeHasher,
-  UserEmailRepository,
-} from './domain/emails.js';
-import { GroupEpoch, GroupRepository } from './domain/groups.js';
+import { GroupRepository } from './domain/groups.js';
 import { Mailer } from './domain/mailer.js';
 import { ReaderRepository } from './domain/reader.js';
 import { identityConfig } from './identity.config.js';
@@ -56,16 +40,8 @@ import {
   TrustedOrigins,
 } from './infrastructure/mcp-settings.js';
 import { PrismaGroupRepository } from './infrastructure/prisma-group.repository.js';
-import { RedisGroupEpoch } from './infrastructure/redis-group-epoch.js';
 import { GroupsController } from './infrastructure/http/groups.controller.js';
 import { PrismaReaderRepository } from './infrastructure/prisma-reader.repository.js';
-import { HmacCodeHasher } from './infrastructure/hmac-code-hasher.js';
-import { RedisAddressLimits } from './infrastructure/redis-address-limits.js';
-import { PrismaUserEmailRepository } from './infrastructure/prisma-user-email.repository.js';
-import {
-  OwnEmailsController,
-  OwnGroupsController,
-} from './infrastructure/http/own-emails.controller.js';
 import { SignInMethodsController } from './infrastructure/http/sign-in-methods.controller.js';
 
 // Users, sign-in and who may read what. Better Auth serves /api/auth/* and
@@ -88,7 +64,6 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
         Mailer,
         CLIENT_METADATA_FETCH,
         EventBus,
-        CommandBus,
       ],
       useFactory: (
         prisma: PrismaService,
@@ -96,7 +71,6 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
         mailer: Mailer,
         fetchClientMetadata: ClientMetadataResourceFetch,
         events: EventBus,
-        commands: CommandBus,
       ) => ({
         auth: createAuth({
           prisma,
@@ -109,8 +83,6 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
           fetchClientMetadata,
           onUserDeleted: (userId) =>
             events.publish(new UserDeletedEvent(userId)),
-          onUserStandingChanged: (userId) =>
-            commands.execute(new UserStandingChangedCommand(userId)),
         }),
         // the hub's own routes take JSON only, which no form on another
         // site can send with the user's cookie (Better Auth checks Origin)
@@ -118,34 +90,18 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
       }),
     }),
     ConfigModule.forFeature(identityConfig),
-    // the school emails' codes
-    MailModule,
   ],
-  controllers: [
-    SignInMethodsController,
-    WellKnownController,
-    GroupsController,
-    OwnEmailsController,
-    OwnGroupsController,
-  ],
+  controllers: [SignInMethodsController, WellKnownController, GroupsController],
   providers: [
     StandingHandler,
-    MembershipChanges,
     CreateGroupHandler,
     UpdateGroupHandler,
     DeleteGroupHandler,
     AddMemberHandler,
     RemoveMemberHandler,
     GroupsOfUserHandler,
-    UserStandingChangedHandler,
-    GroupEpochHandler,
     ListGroupsHandler,
     ListGroupMembersHandler,
-    OwnGroupsHandler,
-    AddEmailHandler,
-    VerifyEmailHandler,
-    RemoveEmailHandler,
-    ListEmailsHandler,
     IsAdminHandler,
     AuthenticateAgent,
     ...mcpSettings,
@@ -153,10 +109,6 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
     { provide: AccessTokens, useClass: BetterAuthAccessTokens },
     { provide: ReaderRepository, useClass: PrismaReaderRepository },
     { provide: GroupRepository, useClass: PrismaGroupRepository },
-    { provide: GroupEpoch, useClass: RedisGroupEpoch },
-    { provide: UserEmailRepository, useClass: PrismaUserEmailRepository },
-    { provide: AddressLimits, useClass: RedisAddressLimits },
-    { provide: CodeHasher, useClass: HmacCodeHasher },
   ],
   // for AgentGuard and AgentChallengeFilter, wherever a route says
   // @McpAuth(), for MCP's Origin check, and for the pages its tools name

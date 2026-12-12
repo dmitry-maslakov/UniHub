@@ -5,17 +5,13 @@ export {
   UpdateGroupCommand,
 } from './application/commands.js';
 export {
-  GroupEpochQuery,
   GroupsOfUserQuery,
   IsAdminQuery,
   ListGroupsQuery,
   StandingQuery,
 } from './application/queries.js';
 export { ALL_GROUP } from './domain/groups.js';
-export {
-  GroupMembershipChangedEvent,
-  UserDeletedEvent,
-} from './domain/events.js';
+export { UserDeletedEvent } from './domain/events.js';
 export type { Standing } from './domain/standing.js';
 export { UnknownUserError } from './domain/errors.js';
 export { ADMIN_ROLE } from './domain/reader.js';

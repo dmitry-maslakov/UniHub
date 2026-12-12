@@ -23,7 +23,6 @@ import { byMode, sectionToShow, yearsOf } from '../lib/course-scope';
 import { useMyCourses } from '../model/use-my-courses';
 import { FirstRunState } from './first-run-state';
 import { ModeSection } from './mode-section';
-import { SchoolEmailHint } from './school-email-hint';
 
 const route = getRouteApi('/_app/');
 
@@ -149,7 +148,6 @@ export function MyCoursesPage() {
         {t('list.title')}
       </PageTitle>
       <Stack gap="xxl">
-        <SchoolEmailHint />
         <QueryState
           query={courses}
           loading={<ListSkeleton rows={4} label={t('list.loading')} />}

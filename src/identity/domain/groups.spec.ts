@@ -1,6 +1,5 @@
 import { Ban } from './ban.js';
 import {
-  affectsMembership,
   ALL_GROUP,
   checkSlug,
   Group,
@@ -15,7 +14,6 @@ import {
 const ana: Person = {
   email: 'ana@ftn.uns.ac.rs',
   emailVerified: true,
-  verifiedEmails: [],
   ban: null,
 };
 const ftn = new Group('ftn', 'ftn', 'FTN', ['ftn.uns.ac.rs']);
@@ -41,25 +39,6 @@ describe('the email rule', () => {
 
   it('takes nobody whose email is not verified', () => {
     expect(ftn.matches({ ...ana, emailVerified: false })).toBe(false);
-  });
-
-  it('takes a verified school email as it takes the primary one', () => {
-    const bo = { ...ana, email: 'bo@gmail.com' };
-    expect(ftn.matches(bo)).toBe(false);
-    expect(ftn.matches({ ...bo, verifiedEmails: ['bo@ftn.uns.ac.rs'] })).toBe(
-      true,
-    );
-    // the school email counts whether or not the primary is verified
-    expect(
-      ftn.matches({
-        ...bo,
-        emailVerified: false,
-        verifiedEmails: ['bo@ftn.uns.ac.rs'],
-      }),
-    ).toBe(true);
-    expect(ftn.matches({ ...bo, verifiedEmails: ['bo@x.ftn.uns.ac.rs'] })).toBe(
-      false,
-    );
   });
 
   it('takes nobody with no domain on it', () => {
@@ -123,19 +102,5 @@ describe('slugs', () => {
   it('refuse `all`, which is everyone', () => {
     expect(() => checkSlug('all')).toThrow(ReservedGroupError);
     expect(checkSlug('ftn')).toBe('ftn');
-  });
-});
-
-describe('what moves a membership', () => {
-  it('is an email, its verification or a ban', () => {
-    for (const field of ['email', 'emailVerified', 'banned', 'banExpires'])
-      expect(affectsMembership({ [field]: null })).toBe(true);
-  });
-
-  it('is not a name, an image or a role', () => {
-    expect(affectsMembership({ name: 'Ana', image: null, role: 'admin' })).toBe(
-      false,
-    );
-    expect(affectsMembership({})).toBe(false);
   });
 });

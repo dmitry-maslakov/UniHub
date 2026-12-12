@@ -1,6 +1,5 @@
 import { Query } from '@nestjs/cqrs';
 import type { Standing } from '../domain/standing.js';
-import type { EmailDto } from './commands.js';
 
 // where a user stands now (Standing): admin, banned, or a reader;
 // UnknownUserError for an id no user has
@@ -27,10 +26,6 @@ export class GroupsOfUserQuery extends Query<string[]> {
   }
 }
 
-// The part of the access cache's key that stands for group membership: it
-// changes with any membership, a ban included (see GroupEpoch)
-export class GroupEpochQuery extends Query<number> {}
-
 export interface GroupDto {
   id: string;
   slug: string;
@@ -55,30 +50,6 @@ export class ListGroupMembersQuery extends Query<GroupMemberDto[]> {
     public readonly limit: number,
     public readonly offset: number,
   ) {
-    super();
-  }
-}
-
-// the user's school emails, waiting and verified, oldest first
-export class ListEmailsQuery extends Query<EmailDto[]> {
-  constructor(public readonly userId: string) {
-    super();
-  }
-}
-
-export interface OwnGroupDto {
-  id: string;
-  name: string;
-  emailDomains: string[];
-  member: boolean;
-}
-
-// The groups that concern a user, by name: the ones they are in; for
-// someone in none, the ones that take members by email instead, so the web
-// app can tell them which school email would put them in one. `all` isn't
-// one of them.
-export class OwnGroupsQuery extends Query<OwnGroupDto[]> {
-  constructor(public readonly userId: string) {
     super();
   }
 }

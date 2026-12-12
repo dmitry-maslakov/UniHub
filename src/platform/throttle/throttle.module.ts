@@ -52,9 +52,6 @@ const LIMITS = {
   // each is a run of their uploads connection (the parts of an upload
   // count under `api`)
   uploads: 120,
-  // adding a school email or entering its code, per user (identity): each
-  // add mails someone, and a code takes five tries before it's dead
-  emails: 10,
 };
 export type Limit = keyof typeof LIMITS;
 
