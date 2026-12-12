@@ -13,8 +13,7 @@ import {
 
 // How OpenSearch's answers are read: what's written in what order, how the
 // keys are paged, and which failures are an outage. The rest runs against a
-// real node
-// (search-index.e2e-spec.ts, search.e2e-spec.ts).
+// real node (search.e2e-spec.ts).
 
 const index = indexName('unihub');
 const records = recordsIndexName('unihub');

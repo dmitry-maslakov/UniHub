@@ -174,11 +174,54 @@ describe('groups', { timeout: 30_000 }, () => {
     });
   });
 
+  it("reads an item her own connection and her group's both reach once, by her own, and an admin's own too", async () => {
+    const src = sources(app, SPACE);
+    const own = await src.connection({
+      type: 'user',
+      id: await userId('a@uns.ac.rs'),
+    });
+    await src.run(own, [
+      { key: 'ftn-course', type: 'course', title: 'FTN (mine)' },
+      {
+        key: 'ftn-post',
+        parent: 'ftn-course',
+        type: 'announcement',
+        title: 'mine, for FTN',
+        text: 'only FTN reads this',
+      },
+    ]);
+    const listed = (await as(student).get('/api/courses').expect(200)).body as {
+      slug: string;
+      name: string;
+    }[];
+    expect(listed.filter(({ slug }) => slug === FTN)).toMatchObject([
+      { name: 'FTN (mine)' },
+    ]);
+    expect(
+      (await as(student).get(`/api/courses/${FTN}/items`).expect(200)).body.map(
+        (i: { title: string }) => i.title,
+      ),
+    ).toEqual(['mine, for FTN']);
+
+    const adminOwn = await src.connection({
+      type: 'user',
+      id: await userId('admin@groups.test'),
+    });
+    await src.run(adminOwn, [
+      { key: 'admin-course', type: 'course', title: 'Mine' },
+    ]);
+    expect(await courses(adminCookie)).toContain(
+      topSlug(SPACE, 'admin-course'),
+    );
+  });
+
   it('counts a ban or its lifting, through Better Auth, from the very next call', async () => {
     const id = await userId('a@uns.ac.rs');
 
     await post('/admin/ban-user', { userId: id }, adminCookie).expect(200);
     expect(await groupsOf('a@uns.ac.rs')).toEqual([]);
+    // her session goes with the ban, so the group's course with it
+    await as(student).get('/api/courses').expect(401);
     await post('/admin/unban-user', { userId: id }, adminCookie).expect(200);
     expect(await groupsOf('a@uns.ac.rs')).toEqual([ALL_GROUP, groupId]);
   });

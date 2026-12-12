@@ -213,6 +213,8 @@ describe('search', { timeout: 120_000 }, () => {
       // OpenSearch marks its parts (camel, Case, Name) one by one
       const [{ pages }] = await search('camelCaseName', [lecture]);
       expect(pages[0].snippet.highlights).toEqual([[27, 40]]);
+      // nothing of the contents not named, however well it matches
+      expect(await search('semafor', [exactWord])).toEqual([]);
     });
 
     it('finds a word with a typo, an exact match first, and an identifier only exactly', async () => {
