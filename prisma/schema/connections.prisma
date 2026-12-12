@@ -2,12 +2,11 @@
 // knows no source: a connector is a name, how it is reached and how far it
 // is trusted; what it reads is in its manifest, opaque here.
 
-// builtin: in the hub's process; grpc: an operator's service; http: someone
-// else's, or a user's own
+// builtin: in the hub's process; grpc: an operator's service, which calls
+// the hub
 enum ConnectorTransport {
   builtin
   grpc
-  http
 }
 
 // trusted: builtin or the operator's, one space for the whole connector;
@@ -19,15 +18,11 @@ enum ConnectorTrust {
 
 // A connector, by its name, the space its trusted connections share. A
 // personal connector is perUser: any user makes one connection of it for
-// themselves. ownerUserId is never set (no connector has an owner) and goes
-// in a later migration, once no app that writes it runs.
+// themselves.
 model Connector {
   id          String             @id
   transport   ConnectorTransport
   trust       ConnectorTrust
-  // where the hub reaches it, for a push connector over grpc or http
-  url         String?
-  ownerUserId String?
   perUser     Boolean            @default(false)
   // false for one with no sync runs to confirm its links: the insurance
   // (closeUnconfirmed) leaves its connections' links alone
@@ -39,8 +34,6 @@ model Connector {
   createdAt   DateTime           @default(now())
   keys        ConnectorKey[]
   connections Connection[]
-
-  @@index([ownerUserId])
 }
 
 // An operator's key for an external connector, by its sha256: the
@@ -145,14 +138,14 @@ model CourseSetting {
 // catalog's, none a foreign key: a target gone or not read leaves it a
 // course of its own again
 model CoursePlacement {
-  userId       String
-  space        String
-  key          String
-  intoSpace    String
-  intoKey      String
+  userId    String
+  space     String
+  key       String
+  intoSpace String
+  intoKey   String
   // the academic year it's shown for in its course, null for none
-  year         Int?
-  createdAt    DateTime @default(now())
+  year      Int?
+  createdAt DateTime @default(now())
 
   @@id([userId, space, key])
 }
