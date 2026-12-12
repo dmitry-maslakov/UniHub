@@ -103,13 +103,9 @@ export function createAuth({
   // consents, so an app let in has to be let in again: a stolen session, or
   // a screen signed in by QR, may have let some in, and none needs a session
   // to work. The plugin has no call for all of a user's; it keeps them in the
-  // database only (no secondaryStorage here), so this is all of them. API
-  // keys are gone (#260), but an app from before may still make one while
-  // the new one rolls out, and they name their user without a relation: they
-  // go here too until their table does.
+  // database only (no secondaryStorage here), so this is all of them.
   const dropAgentCredentials = (userId: string) =>
     prisma.$transaction([
-      prisma.apikey.deleteMany({ where: { referenceId: userId } }),
       prisma.oauthRefreshToken.deleteMany({ where: { userId } }),
       prisma.oauthConsent.deleteMany({ where: { userId } }),
     ]);

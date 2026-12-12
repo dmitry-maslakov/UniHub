@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import {
   InjectTransactionHost,
   Transactional,
@@ -32,19 +32,9 @@ function manifestOf(json: Prisma.JsonValue): Manifest | null {
 const manifestJson = (manifest: Manifest) =>
   toJson(ManifestSchema, manifest) as Prisma.InputJsonValue;
 
-const logger = new Logger('PrismaConnectorRepository');
-
-// No app writes http any longer, and no row should have it: one that does
-// is read as grpc (it calls the hub as acs does), its url unused, and said
-const transportOf = (row: Row) => {
-  if (row.transport === 'http')
-    logger.warn(`connector ${row.id} is http, which the hub no longer calls`);
-  return row.transport === 'builtin' ? 'builtin' : 'grpc';
-};
-
 const toEntry = (row: Row): ConnectorEntry => ({
   id: row.id,
-  transport: transportOf(row),
+  transport: row.transport,
   trust: row.trust,
   perUser: row.perUser,
   confirms: row.confirms,

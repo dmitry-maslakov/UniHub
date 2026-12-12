@@ -1,6 +1,8 @@
 // users and their sign-in data, made by Better Auth: npm run auth:generate
 // adds what new plugins need and keeps the rest. Group and GroupMember
-// are ours
+// are ours. The apikey table (personal API keys, gone since #260) stays in
+// the database without a model until a later migration drops it, so an app
+// from before can run during a rollout: a generated migration must not drop it
 
 model User {
   id            String        @id
@@ -94,40 +96,6 @@ model DeviceCode {
   @@unique([deviceCode], map: "deviceCode_deviceCode_uidx")
   @@unique([userCode], map: "deviceCode_userCode_uidx")
   @@map("deviceCode")
-}
-
-// Personal API keys, removed (#260): nothing reads them, and a deleted or
-// re-passworded user's go (better-auth.ts). Kept
-// until no app from before can run beside the new one (README, Updating).
-// `npm run auth:generate` no longer writes it: put it back after running it.
-model Apikey {
-  id                  String    @id
-  configId            String    @default("default")
-  name                String?
-  start               String?
-  referenceId         String
-  prefix              String?
-  key                 String
-  refillInterval      Int?
-  refillAmount        Int?
-  lastRefillAt        DateTime?
-  enabled             Boolean?  @default(true)
-  rateLimitEnabled    Boolean?  @default(true)
-  rateLimitTimeWindow Int?      @default(86400000)
-  rateLimitMax        Int?      @default(10)
-  requestCount        Int?      @default(0)
-  remaining           Int?
-  lastRequest         DateTime?
-  expiresAt           DateTime?
-  createdAt           DateTime
-  updatedAt           DateTime
-  permissions         String?
-  metadata            String?
-
-  @@index([configId])
-  @@index([referenceId])
-  @@index([key])
-  @@map("apikey")
 }
 
 // A set of people only the hub knows (connectors-v3.md, §2): a group's
