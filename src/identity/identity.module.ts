@@ -7,10 +7,6 @@ import { PrismaService } from '../platform/database/prisma.service.js';
 import { AuthenticateAgent } from './application/authenticate-agent.js';
 import { UserStandingChangedCommand } from './application/commands.js';
 import {
-  GrantCourseAccessHandler,
-  RevokeCourseAccessHandler,
-} from './application/course-access.handlers.js';
-import {
   AddMemberHandler,
   CreateGroupHandler,
   DeleteGroupHandler,
@@ -34,7 +30,6 @@ import { IsAdminHandler } from './application/is-admin.handler.js';
 import { StandingHandler } from './application/standing.handler.js';
 import { AccessTokens } from './domain/access-tokens.js';
 import { ApiKeys } from './domain/api-keys.js';
-import { CourseAccessRepository } from './domain/course-access.js';
 import { UserDeletedEvent } from './domain/events.js';
 import {
   AddressLimits,
@@ -60,11 +55,6 @@ import {
   mcpSettings,
   TrustedOrigins,
 } from './infrastructure/mcp-settings.js';
-import {
-  CountCourseReadersHandler,
-  ListCourseReadersHandler,
-} from './infrastructure/course-readers.read.js';
-import { PrismaCourseAccessRepository } from './infrastructure/prisma-course-access.repository.js';
 import { PrismaGroupRepository } from './infrastructure/prisma-group.repository.js';
 import { RedisGroupEpoch } from './infrastructure/redis-group-epoch.js';
 import { GroupsController } from './infrastructure/http/groups.controller.js';
@@ -82,9 +72,8 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
 // guards every HTTP route; a route that needs no user says @AllowAnonymous().
 // It is the OAuth authorization server for MCP clients too, its discovery
 // documents under /.well-known.
-// Uses no other module: courses are catalog's, known here by id only (access
-// checks a course exists before it grants it), and a user's delete goes out
-// as an event to whichever keeps something of them (accounts).
+// Uses no other module: a user's delete goes out as an event to whichever
+// keeps something of them (accounts).
 @Module({
   imports: [
     AuthModule.forRootAsync({
@@ -140,8 +129,6 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
     OwnGroupsController,
   ],
   providers: [
-    GrantCourseAccessHandler,
-    RevokeCourseAccessHandler,
     StandingHandler,
     MembershipChanges,
     CreateGroupHandler,
@@ -160,8 +147,6 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
     RemoveEmailHandler,
     ListEmailsHandler,
     IsAdminHandler,
-    CountCourseReadersHandler,
-    ListCourseReadersHandler,
     AuthenticateAgent,
     ...mcpSettings,
     { provide: ApiKeys, useClass: BetterAuthApiKeys },
@@ -172,7 +157,6 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
     { provide: UserEmailRepository, useClass: PrismaUserEmailRepository },
     { provide: AddressLimits, useClass: RedisAddressLimits },
     { provide: CodeHasher, useClass: HmacCodeHasher },
-    { provide: CourseAccessRepository, useClass: PrismaCourseAccessRepository },
   ],
   // for AgentGuard and AgentChallengeFilter, wherever a route says
   // @McpAuth(), for MCP's Origin check, and for the pages its tools name

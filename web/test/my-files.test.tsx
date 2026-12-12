@@ -16,7 +16,7 @@ const source = (
   id: string,
   connector: string,
   title: string,
-  placedBy: 'admin' | 'you' | null = null,
+  placedBy: 'you' | null = null,
 ) => ({
   id,
   space: connector,
@@ -27,7 +27,6 @@ const source = (
   connector,
   via: 'own',
   placedBy,
-  overridden: false,
 });
 const notes = {
   slug: 't~notes',
@@ -43,7 +42,7 @@ const os = {
   name: 'Operating systems',
   sources: ['canvas', 'uploads'],
   sourceCourses: [
-    source(CANVAS, 'canvas', 'OS 2026', 'admin'),
+    source(CANVAS, 'canvas', 'OS 2026', null),
     source(SHOWN, 'uploads', 'OS notes', 'you'),
   ],
   mode: 'main',
@@ -83,7 +82,7 @@ const file = (
 });
 
 // the user's uploads: Notes, a course of its own with Labs in it, and OS
-// notes shown in an admin's course beside its own files
+// notes shown in another course beside its own files
 const setUp = () => {
   signedIn();
   const writes: { method: string; path: string; body: unknown }[] = [];

@@ -18,7 +18,6 @@ const source = (
   connector,
   via: 'own',
   placedBy,
-  overridden: false,
 });
 const course = (
   slug: string,
@@ -36,7 +35,7 @@ const course = (
 
 const wiki = course('t~wiki', 'Wiki OS', [source('wiki', 'pmwiki')]);
 const os = course('os', 'Operativni sistemi', [
-  source('canvas', 'canvas', 'admin'),
+  source('canvas', 'canvas', null),
   source('notes', 'uploads', 'you'),
 ]);
 const nets = course('t~nets', 'Računarske mreže', [source('nets', 'git')]);

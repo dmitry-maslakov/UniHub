@@ -11,13 +11,9 @@ type Source = Schemas['SourceCourseResponse'];
 
 // the note once it's out: one the user placed leaves the course (`course`,
 // by name), a course of its own again or, a folder of uploads, in My files
-// alone; one an admin put there stays, the user's placement of it gone
-const doneKey = ({ connector, overridden }: Source) =>
-  overridden
-    ? 'place.removed.overridden'
-    : connector === UPLOADS
-      ? 'place.removed.folder'
-      : 'place.removed.course';
+// alone
+const doneKey = ({ connector }: Source) =>
+  connector === UPLOADS ? 'place.removed.folder' : 'place.removed.course';
 
 // Takes the user's placement of a source course away. `onDone` once what
 // changed is read again (where focus goes, its row gone); a failure is a

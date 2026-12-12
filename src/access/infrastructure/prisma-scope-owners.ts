@@ -25,15 +25,6 @@ export class PrismaOwnedConnections extends OwnedConnections {
     super();
   }
 
-  standingsOf(ids: readonly string[]): Promise<ConnectionStanding[]> {
-    if (!ids.length) return Promise.resolve([]);
-    return this.txHost.tx.connection.findMany({
-      where: { id: { in: [...ids] } },
-      select: STANDING,
-      orderBy: { id: 'asc' },
-    });
-  }
-
   ownedBy({
     userId,
     groupIds,

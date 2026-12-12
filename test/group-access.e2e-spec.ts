@@ -1,12 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import { CommandBus } from '@nestjs/cqrs';
-import {
-  AcademicYear,
-  CourseName,
-  CreateCourseCommand,
-  LinkTopItemCommand,
-  Slug,
-} from '../src/catalog/contracts.js';
+import { topSlug } from '../src/catalog/contracts.js';
 import type { Mail } from '../src/identity/domain/mailer.js';
 import { bootApp } from './app.js';
 import { accounts, ORIGIN } from './accounts.js';
@@ -18,6 +11,7 @@ import { noneForEveryone, sources } from './sources.js';
 // production), and nobody else. The rule itself is groups.spec's.
 
 const SPACE = 'group-access-test';
+const FTN = topSlug(SPACE, 'ftn-course');
 
 describe('group access', { timeout: 30_000 }, () => {
   let app: INestApplication;
@@ -65,37 +59,25 @@ describe('group access', { timeout: 30_000 }, () => {
         text: 'only FTN reads this',
       },
     ]);
-    const commands = app.get(CommandBus);
-    await commands.execute(
-      new CreateCourseCommand(Slug.parse('ftn-only'), CourseName.parse('FTN')),
-    );
-    await commands.execute(
-      new LinkTopItemCommand(
-        Slug.parse('ftn-only'),
-        { space: SPACE, key: 'ftn-course' },
-        AcademicYear.parse(2026),
-      ),
-    );
   });
 
   afterAll(() => app.close());
 
   it("reaches whom the group's email rule takes, though the group came after them", async () => {
-    expect(await courses(student)).toContain('ftn-only');
-    const [post] = (
-      await get('/api/courses/ftn-only/items', student).expect(200)
-    ).body;
+    expect(await courses(student)).toContain(FTN);
+    const [post] = (await get(`/api/courses/${FTN}/items`, student).expect(200))
+      .body;
     await get(`/api/items/${post.id}`, student).expect(200);
     await get(`/api/items/${post.id}`, outsider).expect(404);
   });
 
   it('reaches someone who signs up after it, on one of its domains', async () => {
     const late = await signUp('late@uns.ac.rs');
-    expect(await courses(late)).toContain('ftn-only');
+    expect(await courses(late)).toContain(FTN);
   });
 
   it('reaches no one else, until an admin puts them in, and not after they are taken out', async () => {
-    expect(await courses(outsider)).not.toContain('ftn-only');
+    expect(await courses(outsider)).not.toContain(FTN);
 
     const member = `/api/admin/groups/${groupId}/members/${await userId('b@gmail.com')}`;
     await http()
@@ -103,14 +85,14 @@ describe('group access', { timeout: 30_000 }, () => {
       .set('origin', ORIGIN)
       .set('cookie', admin)
       .expect(204);
-    expect(await courses(outsider)).toContain('ftn-only');
+    expect(await courses(outsider)).toContain(FTN);
 
     await http()
       .delete(member)
       .set('origin', ORIGIN)
       .set('cookie', admin)
       .expect(204);
-    expect(await courses(outsider)).not.toContain('ftn-only');
+    expect(await courses(outsider)).not.toContain(FTN);
   });
 
   // the modes' rules are grouping.spec's and course-modes.spec's: here, the
@@ -118,7 +100,7 @@ describe('group access', { timeout: 30_000 }, () => {
   it("keeps a group's course in the background till its member sets it", async () => {
     const member = await signUp('modes@uns.ac.rs');
     const course = async () =>
-      (await get('/api/courses/ftn-only', member).expect(200)).body as {
+      (await get(`/api/courses/${FTN}`, member).expect(200)).body as {
         mode: string;
         defaultMode: string;
         modeSet: boolean;
@@ -133,19 +115,17 @@ describe('group access', { timeout: 30_000 }, () => {
         modeSet: false,
       }),
     );
-    await send('put', '/api/courses/ftn-only/mode', { mode: 'search' }).expect(
+    await send('put', `/api/courses/${FTN}/mode`, { mode: 'search' }).expect(
       204,
     );
     expect(await course()).toMatchObject({ mode: 'search', modeSet: true });
-    await send('put', '/api/courses/ftn-only/mode', { mode: 'main' }).expect(
-      204,
-    );
+    await send('put', `/api/courses/${FTN}/mode`, { mode: 'main' }).expect(204);
     expect(await course()).toMatchObject({ mode: 'main', modeSet: true });
-    await send('put', '/api/courses/ftn-only/mode', { mode: 'off' }).expect(
-      400,
-    );
-    await send('put', '/api/courses/nope/mode', { mode: 'main' }).expect(404);
-    await send('delete', '/api/courses/ftn-only/mode').expect(204);
+    await send('put', `/api/courses/${FTN}/mode`, { mode: 'off' }).expect(400);
+    await send('put', `/api/courses/${topSlug(SPACE, 'nope')}/mode`, {
+      mode: 'main',
+    }).expect(404);
+    await send('delete', `/api/courses/${FTN}/mode`).expect(204);
     expect(await course()).toMatchObject({
       mode: 'background',
       modeSet: false,
@@ -159,6 +139,6 @@ describe('group access', { timeout: 30_000 }, () => {
       .set('cookie', admin)
       .send({ emailDomains: ['ftn.uns.ac.rs'] })
       .expect(204);
-    expect(await courses(student)).not.toContain('ftn-only');
+    expect(await courses(student)).not.toContain(FTN);
   });
 });

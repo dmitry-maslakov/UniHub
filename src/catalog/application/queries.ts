@@ -10,8 +10,8 @@ import type { LinkScope } from './access.queries.js';
 // here finds only the links their LinkScope reads (read/access.ts), and an
 // item once, however many of them reach it. Its metadata comes from one of
 // those, picked the same way each time: the first of `prefer` that reaches
-// it (their own connections', then their groups'), then any other (a
-// grant's), then by the link's id. Ids are Items': the same whichever link
+// it (their own connections', then their groups'), then any other (an
+// admin's), then by the link's id. Ids are Items': the same whichever link
 // a reader reads an item by, and across runs.
 
 // links of these connections, or of the sets they use
@@ -27,15 +27,9 @@ export interface Reader {
   readonly prefer: readonly LinkTier[];
 }
 
-export interface CourseRef {
-  id: string;
-  slug: string;
-  name: string;
-}
-
 // A top item (a source's course) as a reader reads it, by the link they read
 // it through: `tier` is that link's place in the reader's `prefer`, its
-// length for a link of none of them (a grant's)
+// length for a link of none of them (an admin's)
 export interface TopItemDto {
   itemId: string;
   space: string;
@@ -45,19 +39,13 @@ export interface TopItemDto {
   // the connector of the link's connection, or of a connection using its set
   connectorId: string | null;
   tier: number;
-  // the academic year an admin linked it for, null when it spans years or
-  // isn't linked
-  year: number | null;
 }
 
-// The top items a reader reads, as courses: those an admin linked to a
-// course together, under the course's slug and name (`id` the course's);
-// any other a course of its own, by topSlug and its title (`id` null)
+// The top items a reader reads, as courses: each a course of its own, by
+// topSlug and its title (access groups in what the user placed in it)
 export interface CourseDto {
-  id: string | null;
   slug: string;
   name: string;
-  // by year, those that span years last, then by title
   tops: TopItemDto[];
 }
 
@@ -195,47 +183,6 @@ export class SharedContentQuery extends Query<SharedContentDto[]> {
 // a text items name by its sha256, null for one the hub doesn't keep
 export class GetTextQuery extends Query<string | null> {
   constructor(public readonly hash: string) {
-    super();
-  }
-}
-
-// What admins read: the courses they made and the top items they link.
-// An admin learns nothing of what users' own connections hold: a top item
-// is named by the links of groups' connections (or the sets they use) alone.
-
-// a top item a course links, by its space and key, whether a connector
-// reported it or not; `title` is a group's link's, null without one
-export interface HubLinkDto {
-  space: string;
-  key: string;
-  year: number | null;
-  title: string | null;
-  connectorId: string | null;
-}
-
-export interface HubCourseDto extends CourseRef {
-  // by year, those that span years last
-  links: HubLinkDto[];
-}
-
-// every course an admin made, by slug
-export class ListHubCoursesQuery extends Query<HubCourseDto[]> {}
-
-// a top item of a group's connection, and the course it's linked to
-export interface LinkableTopItemDto {
-  space: string;
-  key: string;
-  title: string;
-  connectorId: string | null;
-  course: CourseRef | null;
-}
-
-// every top item of groups' connections, in no order: those an admin links
-export class ListLinkableTopItemsQuery extends Query<LinkableTopItemDto[]> {}
-
-// an admin's course by the id catalog gave it
-export class FindCourseQuery extends Query<CourseRef | null> {
-  constructor(public readonly by: { id: string }) {
     super();
   }
 }

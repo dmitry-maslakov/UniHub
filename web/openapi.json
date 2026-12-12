@@ -1,228 +1,6 @@
 {
   "openapi": "3.0.0",
   "paths": {
-    "/api/admin/queues": {
-      "get": {
-        "operationId": "QueuesController_list",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "the plugins, models and search index queues",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/QueueStatusResponse"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "for admins only"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "admin"
-        ]
-      }
-    },
-    "/api/courses": {
-      "post": {
-        "operationId": "CoursesAdminController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "slug": {
-                    "type": "string",
-                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
-                  },
-                  "name": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "required": [
-                  "slug",
-                  "name"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "the new course's id",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CourseCreatedResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "for admins only"
-          },
-          "409": {
-            "description": "another course has the slug"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "admin"
-        ]
-      },
-      "get": {
-        "operationId": "CoursesController_list",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "the courses you read, in every mode (`mode`): your connections' sources' courses, your groups', and those granted you",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/CourseResponse"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "courses"
-        ]
-      }
-    },
-    "/api/course-links": {
-      "put": {
-        "operationId": "CoursesAdminController_link",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "space": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
-                  },
-                  "key": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 2048
-                  },
-                  "course": {
-                    "type": "string",
-                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
-                  },
-                  "year": {
-                    "default": null,
-                    "nullable": true,
-                    "type": "integer",
-                    "minimum": 1901,
-                    "maximum": 2999
-                  }
-                },
-                "required": [
-                  "space",
-                  "key",
-                  "course"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": "linked, whether a connector has reported the top item yet or not; one linked elsewhere moves here"
-          },
-          "403": {
-            "description": "for admins only"
-          },
-          "404": {
-            "description": "no such course"
-          },
-          "422": {
-            "description": "`OWN_SPACE`: a space of a user's own connection (their uploads'), whose top items only its user places in a course"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "admin"
-        ]
-      },
-      "delete": {
-        "operationId": "CoursesAdminController_unlink",
-        "parameters": [
-          {
-            "name": "space",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 256
-            }
-          },
-          {
-            "name": "key",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 2048
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "not linked to any course now"
-          },
-          "403": {
-            "description": "for admins only"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "admin"
-        ]
-      }
-    },
     "/api/sign-in-methods": {
       "get": {
         "operationId": "SignInMethodsController_methods",
@@ -789,6 +567,35 @@
         ]
       }
     },
+    "/api/courses": {
+      "get": {
+        "operationId": "CoursesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "the courses you read, in every mode (`mode`): your connections' sources' courses and your groups'",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CourseResponse"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "courses"
+        ]
+      }
+    },
     "/api/courses/{slug}": {
       "get": {
         "operationId": "CoursesController_course",
@@ -799,7 +606,7 @@
             "in": "path",
             "schema": {
               "type": "string",
-              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|t~[a-z2-7]{16})$"
+              "pattern": "^t~[a-z2-7]{16}$"
             }
           }
         ],
@@ -838,7 +645,7 @@
             "in": "path",
             "schema": {
               "type": "string",
-              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|t~[a-z2-7]{16})$"
+              "pattern": "^t~[a-z2-7]{16}$"
             }
           }
         ],
@@ -873,9 +680,6 @@
           "404": {
             "description": ""
           },
-          "422": {
-            "description": "NOTHING_TO_SET: a course with no source course"
-          },
           "429": {
             "description": "30 a minute"
           }
@@ -898,7 +702,7 @@
             "in": "path",
             "schema": {
               "type": "string",
-              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|t~[a-z2-7]{16})$"
+              "pattern": "^t~[a-z2-7]{16}$"
             }
           }
         ],
@@ -933,7 +737,7 @@
             "in": "path",
             "schema": {
               "type": "string",
-              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|t~[a-z2-7]{16})$"
+              "pattern": "^t~[a-z2-7]{16}$"
             }
           }
         ],
@@ -972,7 +776,7 @@
             "in": "path",
             "schema": {
               "type": "string",
-              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|t~[a-z2-7]{16})$"
+              "pattern": "^t~[a-z2-7]{16}$"
             }
           },
           {
@@ -1036,7 +840,7 @@
             "in": "path",
             "schema": {
               "type": "string",
-              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|t~[a-z2-7]{16})$"
+              "pattern": "^t~[a-z2-7]{16}$"
             }
           },
           {
@@ -1580,232 +1384,6 @@
         ]
       }
     },
-    "/api/users/{userId}/courses/{courseId}": {
-      "put": {
-        "operationId": "CourseAccessController_grant",
-        "parameters": [
-          {
-            "name": "userId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          {
-            "name": "courseId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "the user reads the course"
-          },
-          "403": {
-            "description": "for admins only"
-          },
-          "404": {
-            "description": "no such user or course"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "admin"
-        ]
-      },
-      "delete": {
-        "operationId": "CourseAccessController_revoke",
-        "parameters": [
-          {
-            "name": "userId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          {
-            "name": "courseId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "the user doesn't read it now, unless an admin"
-          },
-          "403": {
-            "description": "for admins only"
-          },
-          "404": {
-            "description": "no such user"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "admin"
-        ]
-      }
-    },
-    "/api/admin/courses": {
-      "get": {
-        "operationId": "HubCoursesController_list",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "every course an admin made, by name, with its links",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/HubCourseResponse"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "for admins only"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "admin"
-        ]
-      }
-    },
-    "/api/admin/courses/{courseId}/readers": {
-      "get": {
-        "operationId": "HubCoursesController_readers",
-        "parameters": [
-          {
-            "name": "courseId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "the users granted the course, by name",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/CourseReaderResponse"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "for admins only"
-          },
-          "404": {
-            "description": "no such course"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "admin"
-        ]
-      }
-    },
-    "/api/admin/top-items": {
-      "get": {
-        "operationId": "HubCoursesController_linkable",
-        "parameters": [
-          {
-            "name": "offset",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "default": 0,
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 1000000000
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "default": 50,
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 200
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "words in a top item's title, in any case, with or without diacritics",
-            "schema": {
-              "description": "words in a top item's title, in any case, with or without diacritics",
-              "type": "string",
-              "maxLength": 200
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "a page of the sources' courses of groups' connections whose titles have the words, by title: those a course can link (never what users' own connections hold)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LinkableResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "for admins only"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "admin"
-        ]
-      }
-    },
     "/api/me/placements/{topItemId}": {
       "put": {
         "operationId": "PlacementsController_place",
@@ -1830,7 +1408,7 @@
                 "properties": {
                   "into": {
                     "type": "string",
-                    "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|t~[a-z2-7]{16})$",
+                    "pattern": "^t~[a-z2-7]{16}$",
                     "description": "a course you read, by its slug"
                   },
                   "year": {
@@ -1857,7 +1435,7 @@
             "description": "NOT_READABLE: no source course, or no course `into`, that you read"
           },
           "422": {
-            "description": "ADMIN_LINKED: an admin's course holds it, where it stays; INTO_ITSELF: into itself, or a course placed in it; TOO_DEEP: at the end of a chain of more than 8 courses placed in each other"
+            "description": "INTO_ITSELF: into itself, or a course placed in it; TOO_DEEP: at the end of a chain of more than 8 courses placed in each other"
           },
           "429": {
             "description": "30 a minute"
@@ -1931,7 +1509,7 @@
             "schema": {
               "description": "course slug: search only there",
               "type": "string",
-              "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|t~[a-z2-7]{16})$"
+              "pattern": "^t~[a-z2-7]{16}$"
             }
           },
           {
@@ -3030,7 +2608,7 @@
                 "properties": {
                   "course": {
                     "type": "string",
-                    "pattern": "^(?:[a-z0-9]+(?:-[a-z0-9]+)*|t~[a-z2-7]{16})$",
+                    "pattern": "^t~[a-z2-7]{16}$",
                     "description": "a course you read, by its slug"
                   },
                   "year": {
@@ -3056,7 +2634,7 @@
             "description": "no such item of yours (code NO_SUCH_UPLOAD), or no course you read (NOT_READABLE)"
           },
           "422": {
-            "description": "not a folder at the top (code NOT_A_TOP_FOLDER); an admin's course holds it, where it stays (ADMIN_LINKED); into itself or a course placed in it (INTO_ITSELF); at the end of a chain of more than 8 courses placed in each other (TOO_DEEP)"
+            "description": "not a folder at the top (code NOT_A_TOP_FOLDER); into itself or a course placed in it (INTO_ITSELF); at the end of a chain of more than 8 courses placed in each other (TOO_DEEP)"
           },
           "429": {
             "description": "120 a minute"
@@ -3127,42 +2705,6 @@
       }
     },
     "schemas": {
-      "QueueStatusResponse": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "example": "plugins"
-          },
-          "waiting": {
-            "type": "number"
-          },
-          "active": {
-            "type": "number"
-          },
-          "failed": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "name",
-          "waiting",
-          "active",
-          "failed"
-        ]
-      },
-      "CourseCreatedResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "the course's id, which the routes of grants name it by"
-          }
-        },
-        "required": [
-          "id"
-        ]
-      },
       "SignInMethodsResponse": {
         "type": "object",
         "properties": {
@@ -3336,23 +2878,17 @@
             "enum": [
               "own",
               "group",
-              "granted",
               "admin"
             ],
-            "description": "how you read it: own, through a connection of yours; group, through one of your groups'; granted, through a course an admin granted you; admin, as an admin. Own and granted ones are on My courses by default, the others in the background"
+            "description": "how you read it: own, through a connection of yours; group, through one of your groups'; admin, as an admin. Own ones are on My courses by default, the others in the background"
           },
           "placedBy": {
             "type": "string",
             "enum": [
-              "admin",
               "you"
             ],
             "nullable": true,
-            "description": "who put it in this course: admin, an admin linked it; you, you placed it here (`PUT /api/me/placements/{id}`), for you alone, after the course's own; null, it is a course of its own"
-          },
-          "overridden": {
-            "type": "boolean",
-            "description": "you placed it in another course, and an admin linked it to this one, which comes first"
+            "description": "who put it in this course: you, you placed it here (`PUT /api/me/placements/{id}`), for you alone, after the course's own; null, it is a course of its own"
           }
         },
         "required": [
@@ -3364,8 +2900,7 @@
           "year",
           "connector",
           "via",
-          "placedBy",
-          "overridden"
+          "placedBy"
         ]
       },
       "CourseResponse": {
@@ -3373,8 +2908,8 @@
         "properties": {
           "slug": {
             "type": "string",
-            "example": "os",
-            "description": "an admin's course's slug, or t~ and 16 letters for a source's course of its own"
+            "example": "t~abcdefghijklmnop",
+            "description": "t~ and 16 letters: its source course's own slug"
           },
           "name": {
             "type": "string",
@@ -3435,7 +2970,7 @@
         "properties": {
           "slug": {
             "type": "string",
-            "example": "os"
+            "example": "t~abcdefghijklmnop"
           },
           "name": {
             "type": "string",
@@ -3458,8 +2993,8 @@
         "properties": {
           "slug": {
             "type": "string",
-            "example": "os",
-            "description": "an admin's course's slug, or t~ and 16 letters for a source's course of its own"
+            "example": "t~abcdefghijklmnop",
+            "description": "t~ and 16 letters: its source course's own slug"
           },
           "name": {
             "type": "string",
@@ -3902,178 +3437,6 @@
           "name",
           "count",
           "size"
-        ]
-      },
-      "HubLinkResponse": {
-        "type": "object",
-        "properties": {
-          "space": {
-            "type": "string",
-            "example": "canvas"
-          },
-          "key": {
-            "type": "string",
-            "example": "canvas.example.edu/course:1388"
-          },
-          "year": {
-            "type": "number",
-            "nullable": true,
-            "example": 2026
-          },
-          "title": {
-            "type": "string",
-            "nullable": true,
-            "description": "its title as a group's connection reads it; null when none does (what users' own connections hold is theirs), or no connector reported it yet"
-          },
-          "connectorId": {
-            "type": "string",
-            "nullable": true,
-            "example": "canvas"
-          }
-        },
-        "required": [
-          "space",
-          "key",
-          "year",
-          "title",
-          "connectorId"
-        ]
-      },
-      "HubCourseResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "slug": {
-            "type": "string",
-            "example": "os"
-          },
-          "name": {
-            "type": "string",
-            "example": "Operativni sistemi"
-          },
-          "readers": {
-            "type": "number",
-            "description": "how many users are granted the course"
-          },
-          "links": {
-            "description": "the source courses linked to it, by year",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/HubLinkResponse"
-            }
-          }
-        },
-        "required": [
-          "id",
-          "slug",
-          "name",
-          "readers",
-          "links"
-        ]
-      },
-      "CourseReaderResponse": {
-        "type": "object",
-        "properties": {
-          "userId": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "email": {
-            "type": "string"
-          },
-          "banned": {
-            "type": "boolean",
-            "description": "banned now, for good or until a time to come"
-          }
-        },
-        "required": [
-          "userId",
-          "name",
-          "email",
-          "banned"
-        ]
-      },
-      "CourseRefResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "slug": {
-            "type": "string",
-            "example": "os"
-          },
-          "name": {
-            "type": "string",
-            "example": "Operativni sistemi"
-          }
-        },
-        "required": [
-          "id",
-          "slug",
-          "name"
-        ]
-      },
-      "LinkableTopItemResponse": {
-        "type": "object",
-        "properties": {
-          "space": {
-            "type": "string",
-            "example": "pmwiki"
-          },
-          "key": {
-            "type": "string",
-            "example": "wiki.example.edu/os"
-          },
-          "title": {
-            "type": "string"
-          },
-          "connectorId": {
-            "type": "string",
-            "nullable": true,
-            "example": "pmwiki"
-          },
-          "course": {
-            "nullable": true,
-            "description": "the course it is linked to now, if any",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CourseRefResponse"
-              }
-            ]
-          }
-        },
-        "required": [
-          "space",
-          "key",
-          "title",
-          "connectorId",
-          "course"
-        ]
-      },
-      "LinkableResponse": {
-        "type": "object",
-        "properties": {
-          "total": {
-            "type": "number",
-            "description": "how many match, on every page"
-          },
-          "topItems": {
-            "description": "by title",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/LinkableTopItemResponse"
-            }
-          }
-        },
-        "required": [
-          "total",
-          "topItems"
         ]
       },
       "SnippetResponse": {

@@ -4,7 +4,6 @@ import { ApiError, errorCode } from '@/shared/api';
 // status: a key of the courses namespace's `place.error`
 export type PlacementErrorKey =
   | 'place.error.notReadable'
-  | 'place.error.adminLinked'
   | 'place.error.intoItself'
   | 'place.error.tooDeep'
   | 'place.error.rateLimited'
@@ -13,7 +12,6 @@ export type PlacementErrorKey =
 
 const BY_CODE: Record<string, PlacementErrorKey> = {
   NOT_READABLE: 'place.error.notReadable',
-  ADMIN_LINKED: 'place.error.adminLinked',
   INTO_ITSELF: 'place.error.intoItself',
   TOO_DEEP: 'place.error.tooDeep',
 };

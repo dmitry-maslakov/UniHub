@@ -1,6 +1,6 @@
 // users and their sign-in data, made by Better Auth: npm run auth:generate
-// adds what new plugins need and keeps the rest. CourseAccess, Group,
-// GroupMember and UserEmail are ours
+// adds what new plugins need and keeps the rest. Group, GroupMember and
+// UserEmail are ours
 
 model User {
   id            String         @id
@@ -16,7 +16,6 @@ model User {
   banExpires    DateTime?
   sessions      Session[]
   accounts      Account[]
-  courseAccess  CourseAccess[]
   groups        GroupMember[]
   emails        UserEmail[]
 
@@ -126,18 +125,6 @@ model Apikey {
   @@index([referenceId])
   @@index([key])
   @@map("apikey")
-}
-
-// which courses a user may read; admins read every course. courseId is the
-// catalog's, not a foreign key: modules keep their own tables
-model CourseAccess {
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  courseId  String
-  grantedAt DateTime @default(now())
-
-  @@id([userId, courseId])
-  @@index([courseId])
 }
 
 // A set of people only the hub knows (connectors-v3.md, §2): a group's

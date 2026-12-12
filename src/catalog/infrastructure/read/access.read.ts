@@ -3,11 +3,8 @@ import { InjectTransactionHost } from '@nestjs-cls/transactional';
 import { Prisma } from '../../../generated/prisma/client.js';
 import type { PrismaTxHost } from '../../../platform/database/prisma.service.js';
 import {
-  CourseRootsQuery,
-  GrantSourcesQuery,
   SetsInUseQuery,
   VisibleHashesQuery,
-  type GrantSource,
 } from '../../application/access.queries.js';
 import { linkVisibleSql } from './access.js';
 
@@ -25,50 +22,6 @@ export class SetsInUseHandler implements IQueryHandler<SetsInUseQuery> {
       select: { connectionId: true, setId: true },
       orderBy: [{ connectionId: 'asc' }, { setId: 'asc' }],
     });
-  }
-}
-
-// CourseLink names a top item by its space and key, not by a foreign key:
-// it's there before any connector has reported the item, and stays when
-// the item goes
-@QueryHandler(CourseRootsQuery)
-export class CourseRootsHandler implements IQueryHandler<CourseRootsQuery> {
-  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
-
-  async execute({ courseIds }: CourseRootsQuery) {
-    if (!courseIds.length) return [];
-    const rows = await this.txHost.tx.$queryRaw<{ id: string }[]>`
-      SELECT i.id FROM "Item" i
-      JOIN "CourseLink" cl ON cl.space = i.space AND cl.key = i.key
-      WHERE cl."courseId" = ANY(${[...courseIds]}::text[])
-      ORDER BY i.id`;
-    return rows.map(({ id }) => id);
-  }
-}
-
-// the same match of a link to the roots as linkVisible's grant branch
-@QueryHandler(GrantSourcesQuery)
-export class GrantSourcesHandler implements IQueryHandler<GrantSourcesQuery> {
-  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
-
-  async execute({ rootIds }: GrantSourcesQuery) {
-    if (!rootIds.length) return [];
-    const roots = [...rootIds];
-    return this.txHost.tx.$queryRaw<GrantSource[]>`
-      SELECT DISTINCT c.id AS "connectionId", NULL::text AS "setId"
-      FROM "Link" l JOIN "Connection" c ON c.id = l."connectionId"
-      WHERE (l."rootId" = ANY(${roots}::text[])
-        OR l."itemId" = ANY(${roots}::text[]))
-        AND c."ownerType" = 'group'
-      UNION
-      SELECT DISTINCT c.id, cs."setId"
-      FROM "Link" l
-      JOIN "ConnectionSet" cs ON cs."setId" = l."setId"
-      JOIN "Connection" c ON c.id = cs."connectionId"
-      WHERE (l."rootId" = ANY(${roots}::text[])
-        OR l."itemId" = ANY(${roots}::text[]))
-        AND c."ownerType" = 'group'
-      ORDER BY 1, 2`;
   }
 }
 

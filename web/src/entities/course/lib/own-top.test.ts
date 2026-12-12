@@ -14,7 +14,6 @@ const source = (id: string, placedBy: Source['placedBy']): Source => ({
   connector: 'git',
   via: 'own',
   placedBy,
-  overridden: false,
 });
 const course = (...sourceCourses: Source[]): Schemas['CourseResponse'] => ({
   slug: 'c',
@@ -27,18 +26,12 @@ const course = (...sourceCourses: Source[]): Schemas['CourseResponse'] => ({
 });
 
 describe('ownTopOf', () => {
-  it('finds the top item a course of its own is, with others placed in it or not', () => {
+  it('finds the one top item not placed in the course', () => {
     expect(ownTopOf(course(source('a', null)))?.id).toBe('a');
     expect(ownTopOf(course(source('a', null), source('b', 'you')))?.id).toBe(
       'a',
     );
-  });
-
-  it("has none for an admin's course", () => {
-    expect(ownTopOf(course(source('a', 'admin')))).toBeUndefined();
-    expect(
-      ownTopOf(course(source('a', 'admin'), source('b', 'you'))),
-    ).toBeUndefined();
+    expect(ownTopOf(course(source('b', 'you')))).toBeUndefined();
     expect(ownTopOf(course())).toBeUndefined();
   });
 });

@@ -140,8 +140,7 @@ model CourseSetting {
 }
 
 // A top item a user shows in another course they read, for them alone
-// (README, Course placement): never access. Exactly one target, which the
-// migration checks: an admin's course (`intoCourseId`), or the course
+// (README, Course placement): never access. Its target is the course
 // holding another top item (an anchor, `intoSpace` and `intoKey`), followed
 // wherever that goes. userId is identity's, the top items and the course
 // catalog's, none a foreign key: a target gone or not read leaves it a
@@ -150,9 +149,8 @@ model CoursePlacement {
   userId       String
   space        String
   key          String
-  intoCourseId String?
-  intoSpace    String?
-  intoKey      String?
+  intoSpace    String
+  intoKey      String
   // the academic year it's shown for in its course, null for none
   year         Int?
   createdAt    DateTime @default(now())

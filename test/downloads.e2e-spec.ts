@@ -1,16 +1,8 @@
 import { buffer } from 'node:stream/consumers';
 import type { INestApplication } from '@nestjs/common';
-import { CommandBus } from '@nestjs/cqrs';
 import yauzl from 'yauzl';
 import yazl from 'yazl';
 import { ArchivesModule } from '@app/plugins/archives';
-import {
-  CourseName,
-  CreateCourseCommand,
-  LinkTopItemCommand,
-  Slug,
-} from '../src/catalog/contracts.js';
-import { GrantCourseAccessCommand } from '../src/identity/contracts.js';
 import type { Mail } from '../src/identity/domain/mailer.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
 import { accounts } from './accounts.js';
@@ -72,28 +64,32 @@ describe('downloads', { timeout: 30_000 }, () => {
   beforeAll(async () => {
     app = await bootApp({ mails, imports: [ArchivesModule] });
     const prisma = app.get(PrismaService);
-    const commands = app.get(CommandBus);
-
     const src = sources(app, SPACE);
+    student = await signUp('student@downloads.test');
+    stranger = await signUp('stranger@downloads.test');
 
-    // a group's connection, of two courses: the student is granted the
-    // first alone
+    // a group's connection the student is in, of Arhitektura; and another
+    // group's, of Ispiti, which she isn't in
     const staff = await src.connection({
       type: 'group',
-      id: await src.group('downloads-staff', []),
+      id: await src.group('downloads-staff', [
+        await userId('student@downloads.test'),
+      ]),
+    });
+    const exams = await src.connection({
+      type: 'group',
+      id: await src.group('downloads-exams', []),
     });
     const files: [string, string, string | null, string, Buffer][] = [
       ['slides', 'c1', 'lectures', 'slides.pdf', slides],
       ['notes', 'c1', null, 'notes.md', notes],
       ['labs', 'c1', 'Labs', 'labs.zip', await zipOf({ 'lab/a.c': main })],
       ['rounded', 'c1', null, 'rounded.md', rounded],
-      ['exam', 'c2', null, 'exam.pdf', Buffer.from('%PDF answers')],
     ];
     await src.run(
       staff,
       [
         { key: 'c1', type: 'course', title: 'Arhitektura' },
-        { key: 'c2', type: 'course', title: 'Ispiti' },
         { key: 'lectures', parent: 'c1', type: 'folder', title: 'lectures' },
         { key: 'Labs', parent: 'c1', type: 'folder', title: 'Labs' },
         ...files.map(([key, course, folder, title, content]) => ({
@@ -112,25 +108,21 @@ describe('downloads', { timeout: 30_000 }, () => {
     );
     for (const [key] of files) ids[key] = await src.itemId(key);
 
-    for (const [slug, key] of [
-      ['dl-ar', 'c1'],
-      ['dl-ispiti', 'c2'],
-    ] as const) {
-      await commands.execute(
-        new CreateCourseCommand(Slug.parse(slug), CourseName.parse(slug)),
-      );
-      await commands.execute(
-        new LinkTopItemCommand(Slug.parse(slug), { space: SPACE, key }, null),
-      );
-    }
-    student = await signUp('student@downloads.test');
-    stranger = await signUp('stranger@downloads.test');
-    const { id: ar } = await prisma.course.findUniqueOrThrow({
-      where: { slug: 'dl-ar' },
-    });
-    await commands.execute(
-      new GrantCourseAccessCommand(await userId('student@downloads.test'), ar),
+    await src.run(
+      exams,
+      [
+        { key: 'c2', type: 'course', title: 'Ispiti' },
+        {
+          key: 'exam',
+          parent: 'c2',
+          type: 'file',
+          title: 'exam.pdf',
+          contentId: 'exam@1',
+        },
+      ],
+      { 'exam@1': Buffer.from('%PDF answers') },
     );
+    ids.exam = await src.itemId('exam');
     // the archive's members, once the unpacker is done with it
     await vi.waitFor(
       async () =>
@@ -154,7 +146,7 @@ describe('downloads', { timeout: 30_000 }, () => {
     expect(created.headers['x-ratelimit-limit-downloads']).toBe('10');
     expect(created.body).toEqual({
       url: expect.stringMatching(/^\/api\/downloads\/[\w-]{22}$/),
-      name: 'dl-ar.zip',
+      name: 'Arhitektura.zip',
       count: 3,
       size: slides.length + notes.length + main.length,
     });
@@ -165,7 +157,7 @@ describe('downloads', { timeout: 30_000 }, () => {
       expect(zip.headers['content-type']).toBe('application/zip');
       expect(zip.headers['x-content-type-options']).toBe('nosniff');
       expect(zip.headers['content-disposition']).toBe(
-        'attachment; filename=dl-ar.zip',
+        'attachment; filename=Arhitektura.zip',
       );
       expect(await unzipped(zip.body)).toEqual(
         new Map([

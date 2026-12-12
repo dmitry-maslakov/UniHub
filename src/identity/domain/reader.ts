@@ -23,13 +23,12 @@ export class Reader {
   }
 
   // Admins read everything but other users' own connections (access's
-  // scope), everyone else what access gives them and the courses granted
-  // to them. A ban ends sessions, but anything that found
-  // the user earlier (an API key) must not read either.
-  standing(granted: Iterable<string>, now = new Date()): Standing {
+  // scope), everyone else what access gives them. A ban ends sessions, but
+  // anything that found the user earlier (an API key) must not read either.
+  standing(now = new Date()): Standing {
     if (this.bannedAt(now)) return { kind: 'banned' };
     if (this.adminAt(now)) return { kind: 'admin' };
-    return { kind: 'reader', courses: [...granted] };
+    return { kind: 'reader' };
   }
 }
 

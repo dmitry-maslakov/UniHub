@@ -1038,8 +1038,7 @@ describe('course placement', () => {
     id: string,
     connector: string,
     title: string,
-    placedBy: 'admin' | 'you' | null,
-    overridden = false,
+    placedBy: 'you' | null,
   ) => ({
     id,
     space: connector,
@@ -1050,7 +1049,6 @@ describe('course placement', () => {
     connector,
     via: 'group',
     placedBy,
-    overridden,
   });
   const course = (slug: string, name: string, sourceCourses: unknown[]) => ({
     slug,
@@ -1065,7 +1063,7 @@ describe('course placement', () => {
     source(WIKI, 'pmwiki', 'Wiki OS', null),
   ]);
   const os = course('os', 'Operating systems', [
-    source(CANVAS, 'canvas', 'OS 2026', 'admin', true),
+    source(CANVAS, 'canvas', 'OS 2026', null),
     source(NOTES, 'uploads', 'OS notes', 'you'),
   ]);
   const algebra = course('t~alg', 'Algebra', [
@@ -1170,39 +1168,11 @@ describe('course placement', () => {
     ]);
   });
 
-  it("drops the user's placement of a course an admin put here", async () => {
-    const writes = setUp();
-    renderApp('/courses/os');
-
-    await userEvent.click(
-      await screen.findByRole('button', {
-        name: 'Remove my placement of OS 2026',
-      }),
-    );
-    expect(
-      await screen.findByText(
-        'Your placement is removed. It stays in Operating systems, where an admin put it.',
-      ),
-    ).toBeVisible();
-    expect(writes).toEqual([
-      {
-        method: 'DELETE',
-        path: `/api/me/placements/${CANVAS}`,
-        body: undefined,
-      },
-    ]);
-  });
-
   it.each([
     [
       'INTO_ITSELF',
       422,
       "A course can't go inside itself, or inside a course that is inside it.",
-    ],
-    [
-      'ADMIN_LINKED',
-      422,
-      'An admin has put this course in one of their courses, and there it stays.',
     ],
     [
       'TOO_DEEP',
@@ -1285,22 +1255,9 @@ describe('course placement', () => {
 
     const strip = await screen.findByRole('list', { name: 'Sources' });
     const [canvas, notes] = within(strip).getAllByRole('listitem');
-    expect(
-      within(canvas).getByText(
-        'An admin placed this course here, not where you put it.',
-      ),
-    ).toBeVisible();
     expect(within(canvas).queryByText('Added by you')).toBeNull();
-    expect(
-      within(canvas).getByRole('button', {
-        name: 'Remove my placement of OS 2026',
-      }),
-    ).toBeVisible();
+    expect(within(canvas).queryByRole('button')).toBeNull();
     expect(within(notes).getByText('Added by you')).toBeVisible();
-    // an admin's course is no course of the user's own to place
-    expect(
-      screen.queryByRole('button', { name: 'Show inside a course…' }),
-    ).toBeNull();
 
     await userEvent.click(
       within(notes).getByRole('button', {

@@ -1,25 +1,20 @@
 import type { INestApplication } from '@nestjs/common';
-import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { AuthService } from '@thallesp/nestjs-better-auth';
-import {
-  GrantCourseAccessCommand,
-  RevokeCourseAccessCommand,
-  StandingQuery,
-} from '../src/identity/contracts.js';
 import type { Mail } from '../src/identity/domain/mailer.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
 import { bootApp } from './app.js';
 import { accounts, ORIGIN } from './accounts.js';
 
 // Better Auth as the hub sets it up (its own cases, like a device code's
-// expiry, are its tests' to check), and the course grants as postgres keeps
-// them. Who reads what is checked on fakes (Reader, the handlers).
+// expiry, are its tests' to check). Who reads what is checked on fakes (Reader, the handlers).
 
 describe('identity', { timeout: 20_000 }, () => {
   let app: INestApplication;
   const mails: Mail[] = [];
-  const { http, post, linkTo, signIn, signUp, userId, makeAdmin, ban } =
-    accounts(() => app, mails);
+  const { http, post, linkTo, signIn, signUp, userId, makeAdmin } = accounts(
+    () => app,
+    mails,
+  );
   // as an app without cookies does: the session token in Authorization
   const postWithToken = (path: string, body: object, token: string) =>
     http()
@@ -233,7 +228,13 @@ describe('identity', { timeout: 20_000 }, () => {
       data: { userId: id, space: 'canvas', key: 'os', mode: 'main' },
     });
     await prisma.coursePlacement.create({
-      data: { userId: id, space: 'canvas', key: 'os', intoCourseId: 'c' },
+      data: {
+        userId: id,
+        space: 'canvas',
+        key: 'os',
+        intoSpace: 'canvas',
+        intoKey: 'net',
+      },
     });
 
     const wrong = await post('/delete-user', { password: 'not it' }, cookie);
@@ -407,42 +408,14 @@ describe('identity', { timeout: 20_000 }, () => {
     await makeAdmin('fa@uni.test');
     const cookie = await signIn('fa@uni.test', 'correct horse 1');
     const create = () =>
-      http().post('/api/courses').set('origin', ORIGIN).set('cookie', cookie);
+      http()
+        .post('/api/admin/groups')
+        .set('origin', ORIGIN)
+        .set('cookie', cookie);
 
-    await create().type('form').send('slug=form-os&name=OS').expect(400);
-    await create().send({ slug: 'json-os', name: 'OS' }).expect(201);
-  });
-
-  // the admin route that sends these is access's (access.e2e-spec)
-  it('keeps a grant once, and reads it back, but not for a banned user', async () => {
-    const commands = app.get(CommandBus);
-    await signUp('ed@uni.test');
-    const ed = await userId('ed@uni.test');
-    const course = 'a-course-id';
-    const reads = async () => {
-      const standing = await app.get(QueryBus).execute(new StandingQuery(ed));
-      return standing.kind === 'reader' && standing.courses.includes(course);
-    };
-
-    for (const changed of [true, false])
-      expect(
-        await commands.execute(new GrantCourseAccessCommand(ed, course)),
-      ).toEqual({ changed });
-    expect(await reads()).toBe(true);
-    expect(
-      await app
-        .get(PrismaService)
-        .courseAccess.count({ where: { userId: ed } }),
-    ).toBe(1);
-
-    await ban('ed@uni.test');
-    expect(await reads()).toBe(false);
-    await ban('ed@uni.test', false);
-
-    for (const changed of [true, false])
-      expect(
-        await commands.execute(new RevokeCourseAccessCommand(ed, course)),
-      ).toEqual({ changed });
-    expect(await reads()).toBe(false);
+    await create().type('form').send('slug=form-g&name=G').expect(400);
+    await create()
+      .send({ slug: 'json-g', name: 'G', emailDomains: [] })
+      .expect(201);
   });
 });

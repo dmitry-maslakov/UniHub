@@ -7,43 +7,6 @@ import {
   type CoursePlacement,
 } from '../domain/course-placements.js';
 
-interface Row {
-  space: string;
-  key: string;
-  intoCourseId: string | null;
-  intoSpace: string | null;
-  intoKey: string | null;
-  year: number | null;
-}
-
-// the table's one target of the two (its CHECK says there's exactly one)
-const placementOf = ({
-  space,
-  key,
-  intoCourseId,
-  intoSpace,
-  intoKey,
-  year,
-}: Row): CoursePlacement => ({
-  space,
-  key,
-  into:
-    intoCourseId !== null
-      ? { courseId: intoCourseId }
-      : { anchor: { space: intoSpace!, key: intoKey! } },
-  year,
-});
-
-const columnsOf = ({ into, year }: CoursePlacement) =>
-  'courseId' in into
-    ? { intoCourseId: into.courseId, intoSpace: null, intoKey: null, year }
-    : {
-        intoCourseId: null,
-        intoSpace: into.anchor.space,
-        intoKey: into.anchor.key,
-        year,
-      };
-
 @Injectable()
 export class PrismaCoursePlacementRepository extends CoursePlacementRepository {
   constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {
@@ -56,19 +19,25 @@ export class PrismaCoursePlacementRepository extends CoursePlacementRepository {
       select: {
         space: true,
         key: true,
-        intoCourseId: true,
         intoSpace: true,
         intoKey: true,
         year: true,
       },
       orderBy: [{ space: 'asc' }, { key: 'asc' }],
     });
-    return rows.map(placementOf);
+    return rows.map(
+      ({ space, key, intoSpace, intoKey, year }): CoursePlacement => ({
+        space,
+        key,
+        into: { space: intoSpace, key: intoKey },
+        year,
+      }),
+    );
   }
 
   async set(userId: string, placement: CoursePlacement) {
-    const { space, key } = placement;
-    const columns = columnsOf(placement);
+    const { space, key, into, year } = placement;
+    const columns = { intoSpace: into.space, intoKey: into.key, year };
     await this.txHost.tx.coursePlacement.upsert({
       where: { userId_space_key: { userId, space, key } },
       create: { userId, space, key, ...columns },

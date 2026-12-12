@@ -142,14 +142,10 @@ export default {
     removed: {
       course: "Removed from {{course}}. It's a course of its own again.",
       folder: 'Removed from {{course}}. The folder stays in My files.',
-      overridden:
-        'Your placement is removed. It stays in {{course}}, where an admin put it.',
     },
     error: {
       notReadable:
         'That course is no longer one you read. Reload the page, then try again.',
-      adminLinked:
-        'An admin has put this course in one of their courses, and there it stays.',
       intoItself:
         "A course can't go inside itself, or inside a course that is inside it.",
       tooDeep:
@@ -167,14 +163,10 @@ export default {
       byYou: 'Added by you',
       remove: 'Remove from this course',
       removeAria: 'Remove {{name}} from this course',
-      forget: 'Remove my placement',
-      forgetAria: 'Remove my placement of {{name}}',
-      overridden: 'An admin placed this course here, not where you put it.',
     },
     via: {
       own: 'through your connection',
       group: 'through one of your groups',
-      granted: 'given to you by an admin',
       admin: 'as an admin',
     },
   },

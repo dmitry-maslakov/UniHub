@@ -1,27 +1,14 @@
 import type { INestApplication } from '@nestjs/common';
-import { CommandBus, QueryBus } from '@nestjs/cqrs';
+import { QueryBus } from '@nestjs/cqrs';
 import {
-  AcademicYear,
-  CourseName,
-  CourseSlugTakenError,
-  CreateCourseCommand,
   GetCourseFileQuery,
   GetCourseItemQuery,
-  CourseRootsQuery,
-  LinkTopItemCommand,
-  ListCourseContentsQuery,
   ListCourseFilesQuery,
   ListCourseItemsQuery,
   ListCoursesQuery,
-  ListHubCoursesQuery,
-  ListLinkableTopItemsQuery,
-  RunWriter,
-  Slug,
   topSlug,
-  UnlinkTopItemCommand,
   type Reader,
 } from '../src/catalog/contracts.js';
-import { PrismaService } from '../src/platform/database/prisma.service.js';
 import { bootApp } from './app.js';
 import { sha256 } from './sha256.js';
 import { sources } from './sources.js';
@@ -29,32 +16,21 @@ import { sources } from './sources.js';
 // Catalog's reader queries on Postgres, their SQL: which links a reader's
 // scope reads (read/access.ts, its cases are scope.spec's and access.spec's),
 // an item once whatever reaches it, its metadata from the reader's first
-// tier, top items grouped into courses, items apart from files, a file's
-// path, and what admins read. Users are ids here: catalog knows none.
+// tier, each top item a course, items apart from files, a file's path,
+// and what admins read. Users are ids here: catalog knows none.
 const SPACE = 'courses-e2e';
 
 describe('reading courses', { timeout: 20_000 }, () => {
   let app: INestApplication;
   let queries: QueryBus;
-  let commands: CommandBus;
   const src = () => sources(app, SPACE);
   let ana: string;
   let ftn: string;
   let other: string;
 
-  // what ana reads: her own connection, then her group's; or only through
-  // a grant of these top items
-  const reader = (
-    connectionIds: string[],
-    grantRoots: string[] = [],
-  ): Reader => ({
-    scope: {
-      all: false,
-      connectionIds,
-      setIds: [],
-      grantRoots,
-      at: new Date(),
-    },
+  // what ana reads: her own connection, then her group's
+  const reader = (connectionIds: string[]): Reader => ({
+    scope: { all: false, connectionIds, setIds: [] },
     prefer: connectionIds.map((id) => ({ connectionIds: [id], setIds: [] })),
   });
   const anaReads = () => reader([ana, ftn]);
@@ -62,7 +38,6 @@ describe('reading courses', { timeout: 20_000 }, () => {
   beforeAll(async () => {
     app = await bootApp();
     queries = app.get(QueryBus);
-    commands = app.get(CommandBus);
     const s = src();
     ana = await s.connection({ type: 'user', id: 'courses-e2e-ana' });
     ftn = await s.connection({ type: 'group', id: 'courses-e2e-ftn' });
@@ -151,49 +126,6 @@ describe('reading courses', { timeout: 20_000 }, () => {
     expect((await mine(groupFirst)).map(({ name }) => name)).toContain('OS');
   });
 
-  it('groups the top items an admin linked under their course, by space and key', async () => {
-    await commands.execute(
-      new CreateCourseCommand(
-        Slug.parse('courses-e2e-os'),
-        CourseName.parse('Operativni sistemi'),
-      ),
-    );
-    for (const [key, year] of [
-      ['os', 2026],
-      ['net', null],
-    ] as const)
-      await commands.execute(
-        new LinkTopItemCommand(
-          Slug.parse('courses-e2e-os'),
-          { space: SPACE, key },
-          year === null ? null : AcademicYear.parse(year),
-        ),
-      );
-    const [course] = await mine(anaReads());
-    expect(course).toMatchObject({
-      slug: 'courses-e2e-os',
-      name: 'Operativni sistemi',
-      tops: [
-        { key: 'os', year: 2026 },
-        { key: 'net', year: null },
-      ],
-    });
-    await commands.execute(
-      new UnlinkTopItemCommand({ space: SPACE, key: 'net' }),
-    );
-    expect((await mine(anaReads())).map(({ slug }) => slug)).toContain(
-      topSlug(SPACE, 'net'),
-    );
-    await expect(
-      commands.execute(
-        new CreateCourseCommand(
-          Slug.parse('courses-e2e-os'),
-          CourseName.parse('again'),
-        ),
-      ),
-    ).rejects.toBeInstanceOf(CourseSlugTakenError);
-  });
-
   it('lists items without content newest first, and files by path and name', async () => {
     const os = await src().itemId('os');
     const items = await queries.execute(
@@ -255,40 +187,6 @@ describe('reading courses', { timeout: 20_000 }, () => {
       expect(await queries.execute(query)).toBeNull();
   });
 
-  it("reads through a grant a group's links under the top item, never a user's own", async () => {
-    const net = await src().itemId('net');
-    const granted = reader([], [net]);
-    expect((await mine(granted)).map(({ tops }) => tops[0].title)).toEqual([
-      'Networks',
-    ]);
-    // the group's connection's file under it; bo's own net isn't read
-    expect(
-      (await queries.execute(new ListCourseContentsQuery(granted, [net])))
-        .length,
-    ).toBe(0);
-    expect(
-      await queries.execute(new ListCourseFilesQuery(granted, [net], 0, 10)),
-    ).toMatchObject([{ name: 'notes.pdf', contentHash: null }]);
-  });
-
-  it("names a top item to admins by groups' links alone", async () => {
-    const hub = await queries.execute(new ListHubCoursesQuery());
-    expect(hub.find(({ slug }) => slug === 'courses-e2e-os')).toMatchObject({
-      links: [{ space: SPACE, key: 'os', year: 2026, title: 'OS' }],
-    });
-    const linkable = (
-      await queries.execute(new ListLinkableTopItemsQuery())
-    ).filter(({ space }) => space === SPACE);
-    expect(
-      linkable
-        .map(({ key, course }) => [key, course?.slug ?? null])
-        .sort(([a], [b]) => (a! < b! ? -1 : 1)),
-    ).toEqual([
-      ['net', null],
-      ['os', 'courses-e2e-os'],
-    ]);
-  });
-
   // an admin's reader: every link but other users' own connections'
   const adminReads = (viewer: string): Reader => ({
     scope: { all: true, viewer },
@@ -315,77 +213,5 @@ describe('reading courses', { timeout: 20_000 }, () => {
         new ListCourseFilesQuery(adminReads('courses-e2e-ana'), [net], 0, 10),
       ),
     ).toMatchObject([{ name: 'notes.pdf' }]);
-  });
-
-  it("shows a user's own top item an app from before linked to a course to them alone", async () => {
-    const db = app.get(PrismaService);
-    await db.connector.create({
-      data: {
-        id: 'courses-e2e-drop',
-        transport: 'builtin',
-        trust: 'personal',
-        perUser: true,
-        confirms: false,
-      },
-    });
-    const { id: own } = await db.connection.create({
-      data: {
-        connectorId: 'courses-e2e-drop',
-        kind: 'k',
-        ownerType: 'user',
-        ownerId: 'courses-e2e-ana',
-        label: 'drop',
-        space: 'pending',
-      },
-    });
-    const space = `p:${own}`;
-    await db.connection.update({ where: { id: own }, data: { space } });
-    const { id: runId } = await db.run.create({
-      data: { connectionId: own, trigger: 'manual', status: 'succeeded' },
-    });
-    await app
-      .get(RunWriter)
-      .upsert(
-        { runId, connectionId: own, space, trusted: false, topType: 'course' },
-        [
-          { key: 'notes', type: 'course', title: 'My notes' },
-          { key: 'notes/1', parent: 'notes', type: 'file', title: 'n.pdf' },
-        ],
-      );
-    const { id: notes } = await db.item.findUniqueOrThrow({
-      where: { space_key: { space, key: 'notes' } },
-    });
-    // a link of a user's own top item, as an app from before wrote one (a
-    // placement now, README, Course placement) and the migrations moved
-    // into placements; admins' links of such a space are refused
-    // (OwnSpaceError), so the row is written as it stood. Should one be
-    // left, the admins' list and grants leave it out
-    const { id: osCourse } = await db.course.findUniqueOrThrow({
-      where: { slug: 'courses-e2e-os' },
-    });
-    await db.courseLink.create({
-      data: { space, key: 'notes', courseId: osCourse },
-    });
-
-    const course = (await courses(reader([own, ana, ftn]))).find(
-      ({ slug }) => slug === 'courses-e2e-os',
-    );
-    expect(course?.tops.map(({ key }) => key)).toEqual(['os', 'notes']);
-    // a grant of the course, an admin and the admins' list don't show it
-    const roots = await queries.execute(new CourseRootsQuery([osCourse]));
-    expect(roots).toContain(notes);
-    const ownKeys = async (r: Reader) =>
-      (await courses(r))
-        .flatMap(({ tops }) => tops)
-        .filter((top) => top.space === space);
-    expect(await ownKeys(reader([], roots))).toEqual([]);
-    expect(await ownKeys(adminReads('courses-e2e-bo'))).toEqual([]);
-    expect(await ownKeys(adminReads('courses-e2e-ana'))).toHaveLength(1);
-    const hub = await queries.execute(new ListHubCoursesQuery());
-    expect(
-      hub
-        .find(({ slug }) => slug === 'courses-e2e-os')
-        ?.links.map((l) => l.space),
-    ).not.toContain(space);
   });
 });

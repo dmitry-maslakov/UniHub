@@ -1,12 +1,10 @@
 import type { INestApplication } from '@nestjs/common';
-import { CommandBus, QueryBus } from '@nestjs/cqrs';
+import { QueryBus } from '@nestjs/cqrs';
 import type { ContentHash } from '@app/kernel';
 import { Readable } from '../src/access/application/readable.js';
 import {
-  LinkTopItemCommand,
   ListFindingsQuery,
   SharedContentQuery,
-  Slug,
   topSlug,
 } from '../src/catalog/contracts.js';
 import type { Mail } from '../src/identity/domain/mailer.js';
@@ -16,21 +14,19 @@ import { bootApp } from './app.js';
 import { sourceOf, type Source } from './sources.js';
 
 const CONNECTOR = 'placements-e2e';
-const OS = 'placements-e2e-os';
+const OS = topSlug(CONNECTOR, 'os');
 
 interface SourceCourse {
   id: string;
   key: string;
   year: number | null;
   placedBy: string | null;
-  overridden: boolean;
 }
 
 // A user's courses of their own placed in others, through the routes:
 // where a course goes, what it shows and suggests, refused placements
 // answered by their codes, and the findings named by their top items. The
-// rules (who wins, chains, cycles, the suggestion's choice) are the unit
-// specs'.
+// rules (chains, cycles, the suggestion's choice) are the unit specs'.
 describe('course placements', { timeout: 30_000 }, () => {
   let app: INestApplication;
   const mails: Mail[] = [];
@@ -88,7 +84,7 @@ describe('course placements', { timeout: 30_000 }, () => {
         members: { create: [{ userId: anaId, source: 'manual' }] },
       },
     });
-    // her group's os, an admin's course; her own notes, holding two of its
+    // her group's os; her own notes, holding two of its
     // files' bytes, and labs
     const groups = await sourceOf(app, {
       connector: CONNECTOR,
@@ -107,16 +103,6 @@ describe('course placements', { timeout: 30_000 }, () => {
       owner: { type: 'user', id: 'placements-e2e-bo' },
     });
     await course(bo, 'theirs', ['alpha', 'beta']);
-    await db.course.create({ data: { slug: OS, name: 'OS' } });
-    await app
-      .get(CommandBus)
-      .execute(
-        new LinkTopItemCommand(
-          Slug.parse(OS),
-          { space: CONNECTOR, key: 'os' },
-          null,
-        ),
-      );
   });
 
   afterAll(() => app.close());
@@ -138,7 +124,7 @@ describe('course placements', { timeout: 30_000 }, () => {
       .expect(204);
     expect(
       (await get(`/api/courses/${notesSlug}`).expect(200)).body.suggestedInto,
-    ).toEqual({ slug: OS, name: 'OS', shared: 2 });
+    ).toEqual({ slug: OS, name: 'os', shared: 2 });
   });
 
   it('places a course of hers in another, read there with its items and files, and takes it out', async () => {
@@ -146,7 +132,7 @@ describe('course placements', { timeout: 30_000 }, () => {
 
     expect(await slugs()).not.toContain(notesSlug);
     expect(await topsOf(OS)).toEqual([
-      expect.objectContaining({ key: 'os', placedBy: 'admin', year: null }),
+      expect.objectContaining({ key: 'os', placedBy: null, year: null }),
       expect.objectContaining({ key: 'notes', placedBy: 'you', year: 2026 }),
     ]);
     const files = (await get(`/api/courses/${OS}/files`).expect(200)).body;
@@ -181,15 +167,12 @@ describe('course placements', { timeout: 30_000 }, () => {
   });
 
   it('answers what it refuses by its code', async () => {
-    await place(ids.labs, { into: 'placements-e2e-nope' })
+    await place(ids.labs, { into: topSlug(CONNECTOR, 'nope') })
       .expect(404)
       .expect(({ body }) => expect(body.code).toBe('NOT_READABLE'));
     await place('00000000-0000-4000-8000-000000000000', { into: OS }).expect(
       404,
     );
-    await place(ids.os, { into: labsSlug })
-      .expect(422)
-      .expect(({ body }) => expect(body.code).toBe('ADMIN_LINKED'));
     await place(ids.labs, { into: labsSlug })
       .expect(422)
       .expect(({ body }) => expect(body.code).toBe('INTO_ITSELF'));

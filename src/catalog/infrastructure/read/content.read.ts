@@ -148,14 +148,11 @@ export class ListLinkedTextsHandler implements IQueryHandler<ListLinkedTextsQuer
 interface FindingRow extends Omit<FindingDto, 'course'> {
   rootSpace: string | null;
   rootKey: string | null;
-  courseSlug: string | null;
-  courseName: string | null;
   rootTitle: string | null;
 }
 
-// a link's root, as the reader names it: the admin's course that links it,
-// else the top item itself, by its link's title in the same connection or
-// set
+// a link's root, as the reader names it: the top item itself, by its
+// link's title in the same connection or set
 @QueryHandler(ListFindingsQuery)
 export class ListFindingsHandler implements IQueryHandler<ListFindingsQuery> {
   constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
@@ -178,7 +175,6 @@ export class ListFindingsHandler implements IQueryHandler<ListFindingsQuery> {
       SELECT l.id AS "linkId", l."itemId", l.type, l.title, l.url,
         l."publishedAt", cr.hash AS "contentHash", l."textHash", l."rootId",
         r.space AS "rootSpace", r.key AS "rootKey",
-        co.slug AS "courseSlug", co.name AS "courseName",
         rl.title AS "rootTitle"
       FROM (
         SELECT h.id FROM "Link" h
@@ -191,8 +187,6 @@ export class ListFindingsHandler implements IQueryHandler<ListFindingsQuery> {
       LEFT JOIN "ContentRef" cr ON cr.id = l."contentRefId"
       LEFT JOIN "Connection" conn ON conn.id = l."connectionId"
       LEFT JOIN "Item" r ON r.id = l."rootId"
-      LEFT JOIN "CourseLink" cl ON cl.space = r.space AND cl.key = r.key
-      LEFT JOIN "Course" co ON co.id = cl."courseId"
       LEFT JOIN LATERAL (
         SELECT x.title FROM "Link" x
         WHERE x."itemId" = l."rootId"
@@ -203,15 +197,12 @@ export class ListFindingsHandler implements IQueryHandler<ListFindingsQuery> {
       WHERE ${linkVisibleSql(scope, 'l')} ${under}
       ORDER BY CASE conn."ownerType" WHEN 'user' THEN 0 WHEN 'group' THEN 1
         ELSE 2 END, l.id`;
-    return rows.map(
-      ({ rootSpace, rootKey, courseSlug, courseName, rootTitle, ...link }) => ({
-        ...link,
-        course: courseSlug
-          ? { slug: courseSlug, name: courseName! }
-          : rootSpace !== null && rootKey !== null
-            ? { slug: topSlug(rootSpace, rootKey), name: rootTitle ?? rootKey }
-            : null,
-      }),
-    );
+    return rows.map(({ rootSpace, rootKey, rootTitle, ...link }) => ({
+      ...link,
+      course:
+        rootSpace !== null && rootKey !== null
+          ? { slug: topSlug(rootSpace, rootKey), name: rootTitle ?? rootKey }
+          : null,
+    }));
   }
 }

@@ -123,29 +123,6 @@ model ConnectionSet {
   @@index([setId])
 }
 
-// a subject as we know it, the top items of sources get linked to it
-model Course {
-  id    String       @id @default(uuid())
-  slug  String       @unique
-  name  String
-  links CourseLink[]
-}
-
-// which top items (a source's courses) a course is made of, each by its
-// (space, key); one belongs to at most one course. Canvas makes a new
-// course every year, so the year is here
-model CourseLink {
-  space    String
-  key      String
-  courseId String
-  course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  // academic year it is for; null when it spans years
-  year     Int?
-
-  @@id([space, key])
-  @@index([courseId])
-}
-
 // What a run leaves for its Finish (connectors-v3.md, §4, §7): a Complete
 // of a scope, and the registering of a set the space didn't have (key).
 // Applied only if the run isn't partial, then gone with the run's end.

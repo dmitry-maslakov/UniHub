@@ -9,8 +9,12 @@ describe('searchRequest', () => {
       limit: 10,
     });
     expect(
-      searchRequest.parse({ q: 'Čačak', course: 'os', limit: '50' }),
-    ).toEqual({ q: 'Čačak', course: 'os', limit: 50 });
+      searchRequest.parse({
+        q: 'Čačak',
+        course: 't~osososososososos',
+        limit: '50',
+      }),
+    ).toEqual({ q: 'Čačak', course: 't~osososososososos', limit: 50 });
   });
 
   it('refuses words too short or too long, and limits out of bounds', () => {

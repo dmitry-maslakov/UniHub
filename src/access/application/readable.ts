@@ -20,7 +20,7 @@ import { AccessScopes, type AccessScope } from './scope.js';
 // AccessScope's (connectors-v3.md, §3): catalog finds only the links the
 // user's scope reads, and whatever they can't read is a NotReadableError,
 // so a caller can't tell "not yours" from "doesn't exist". The scope is
-// worked out afresh on every call: a group left or a grant taken back
+// worked out afresh on every call: a group left or a connection rejected
 // counts from the next request on.
 @Injectable()
 export class Readable {
@@ -66,7 +66,7 @@ export class Readable {
       reader,
       placements,
       courses: (these: readonly CoursePlacement[]) =>
-        grouped(read, settings, these, scope.admin),
+        grouped(read, settings, these),
     };
   }
 

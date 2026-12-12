@@ -65,7 +65,7 @@ const connections = (runs: object[] = [run('succeeded')]) => [
 const part = (
   connector: string,
   year: number | null,
-  via: 'own' | 'group' | 'granted' | 'admin',
+  via: 'own' | 'group' | 'admin',
 ) => ({
   space: connector,
   key: `${connector}-os`,
@@ -79,7 +79,7 @@ const os = {
   slug: 'canvas~297',
   name: 'Operativni sistemi',
   sources: ['canvas', 'git'],
-  sourceCourses: [part('canvas', 2026, 'own'), part('git', null, 'granted')],
+  sourceCourses: [part('canvas', 2026, 'own'), part('git', null, 'group')],
   mode: 'main',
   defaultMode: 'main',
   modeSet: false,

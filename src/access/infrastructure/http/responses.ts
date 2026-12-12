@@ -1,6 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
 import type { Json, MediaType, PluginName } from '@app/kernel';
-import type { CourseReaderDto } from '../../../identity/contracts.js';
 import {
   LEFT_OUT,
   type LeftOut,
@@ -15,12 +14,6 @@ import {
 } from '../../../connections/contracts.js';
 import type { PlacedBy, Via } from '../../application/grouping.js';
 import type { SuggestedHost } from '../../application/suggestions.js';
-import type {
-  HubCourseView,
-  HubLinkView,
-  LinkableTopItemView,
-  LinkableView,
-} from '../../application/hub-courses.js';
 import type {
   CourseDetailsView,
   CourseView,
@@ -66,31 +59,25 @@ export class SourceCourseResponse implements SourceCourseView {
   })
   connector!: string | null;
   @ApiProperty({
-    enum: ['own', 'group', 'granted', 'admin'],
+    enum: ['own', 'group', 'admin'],
     description:
-      "how you read it: own, through a connection of yours; group, through one of your groups'; granted, through a course an admin granted you; admin, as an admin. Own and granted ones are on My courses by default, the others in the background",
+      "how you read it: own, through a connection of yours; group, through one of your groups'; admin, as an admin. Own ones are on My courses by default, the others in the background",
   })
   via!: Via;
   @ApiProperty({
-    enum: ['admin', 'you'],
+    enum: ['you'],
     nullable: true,
     type: String,
     description:
-      "who put it in this course: admin, an admin linked it; you, you placed it here (`PUT /api/me/placements/{id}`), for you alone, after the course's own; null, it is a course of its own",
+      "who put it in this course: you, you placed it here (`PUT /api/me/placements/{id}`), for you alone, after the course's own; null, it is a course of its own",
   })
   placedBy!: PlacedBy | null;
-  @ApiProperty({
-    description:
-      'you placed it in another course, and an admin linked it to this one, which comes first',
-  })
-  overridden!: boolean;
 }
 
 export class CourseResponse implements CourseView {
   @ApiProperty({
-    example: 'os',
-    description:
-      "an admin's course's slug, or t~ and 16 letters for a source's course of its own",
+    example: 't~abcdefghijklmnop',
+    description: "t~ and 16 letters: its source course's own slug",
   })
   slug!: string;
   @ApiProperty({ example: 'Operativni sistemi' }) name!: string;
@@ -121,7 +108,7 @@ export class CourseResponse implements CourseView {
 }
 
 export class SuggestedIntoResponse implements SuggestedHost {
-  @ApiProperty({ example: 'os' }) slug!: string;
+  @ApiProperty({ example: 't~abcdefghijklmnop' }) slug!: string;
   @ApiProperty({ example: 'Operativni sistemi' }) name!: string;
   @ApiProperty({
     example: 3,
@@ -333,68 +320,4 @@ export class DownloadResponse {
     description: 'their sizes in bytes together, as stored',
   })
   size!: number;
-}
-
-export class CourseRefResponse {
-  @ApiProperty() id!: string;
-  @ApiProperty({ example: 'os' }) slug!: string;
-  @ApiProperty({ example: 'Operativni sistemi' }) name!: string;
-}
-
-export class HubLinkResponse implements HubLinkView {
-  @ApiProperty({ example: 'canvas' }) space!: string;
-  @ApiProperty({ example: 'canvas.example.edu/course:1388' }) key!: string;
-  @ApiProperty({ type: Number, nullable: true, example: 2026 })
-  year!: number | null;
-  @ApiProperty({
-    type: String,
-    nullable: true,
-    description:
-      "its title as a group's connection reads it; null when none does (what users' own connections hold is theirs), or no connector reported it yet",
-  })
-  title!: string | null;
-  @ApiProperty({ type: String, nullable: true, example: 'canvas' })
-  connectorId!: string | null;
-}
-
-export class HubCourseResponse implements HubCourseView {
-  @ApiProperty() id!: string;
-  @ApiProperty({ example: 'os' }) slug!: string;
-  @ApiProperty({ example: 'Operativni sistemi' }) name!: string;
-  @ApiProperty({ description: 'how many users are granted the course' })
-  readers!: number;
-  @ApiProperty({
-    type: [HubLinkResponse],
-    description: 'the source courses linked to it, by year',
-  })
-  links!: HubLinkResponse[];
-}
-
-export class CourseReaderResponse implements CourseReaderDto {
-  @ApiProperty() userId!: string;
-  @ApiProperty() name!: string;
-  @ApiProperty() email!: string;
-  @ApiProperty({ description: 'banned now, for good or until a time to come' })
-  banned!: boolean;
-}
-
-export class LinkableTopItemResponse implements LinkableTopItemView {
-  @ApiProperty({ example: 'pmwiki' }) space!: string;
-  @ApiProperty({ example: 'wiki.example.edu/os' }) key!: string;
-  @ApiProperty() title!: string;
-  @ApiProperty({ type: String, nullable: true, example: 'pmwiki' })
-  connectorId!: string | null;
-  @ApiProperty({
-    type: CourseRefResponse,
-    nullable: true,
-    description: 'the course it is linked to now, if any',
-  })
-  course!: CourseRefResponse | null;
-}
-
-export class LinkableResponse implements LinkableView {
-  @ApiProperty({ description: 'how many match, on every page' })
-  total!: number;
-  @ApiProperty({ type: [LinkableTopItemResponse], description: 'by title' })
-  topItems!: LinkableTopItemResponse[];
 }

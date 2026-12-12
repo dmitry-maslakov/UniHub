@@ -5,7 +5,7 @@ type Source = Pick<AccessibleConnection, 'readable'>;
 // Why a user reads no course, in words an agent can pass on (MCP's
 // list_courses): no connection, theirs or their groups', that they read
 // through, and where to connect one. Null for anything else (a connection
-// still on its first run, a grant taken back): nothing the agent should
+// still on its first run, a group left): nothing the agent should
 // guess at.
 export function noCoursesNote(
   connections: readonly Source[],

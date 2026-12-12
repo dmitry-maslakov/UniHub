@@ -36,7 +36,6 @@ describe('the HTTP app', () => {
         '/api/files/{id}/content',
         '/api/files/{id}/members',
         '/api/search',
-        '/api/users/{userId}/courses/{courseId}',
         '/api/connectors',
         '/api/me/connections',
         '/api/me/placements/{topItemId}',
@@ -53,10 +52,6 @@ describe('the HTTP app', () => {
         }),
       ]),
     );
-    expect(
-      doc.paths['/api/courses'].post.requestBody.content['application/json']
-        .schema,
-    ).toMatchObject({ properties: { slug: {}, name: {} } });
     // a connection's answers (its secrets among them) set, never read back
     expect(
       doc.paths['/api/me/connections/configure'].post.requestBody.content[

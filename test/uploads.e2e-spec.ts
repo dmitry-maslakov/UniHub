@@ -1,9 +1,8 @@
 import type { INestApplication } from '@nestjs/common';
-import { CommandBus } from '@nestjs/cqrs';
 import type { Client } from '@opensearch-project/opensearch';
 import type { ConfigType } from '@nestjs/config';
 import { catalogConfig } from '../src/catalog/catalog.config.js';
-import { LinkTopItemCommand, Slug } from '../src/catalog/contracts.js';
+import { topSlug } from '../src/catalog/contracts.js';
 import type { Mail } from '../src/identity/domain/mailer.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
 import { OPENSEARCH } from '../src/platform/search/opensearch.module.js';
@@ -288,7 +287,6 @@ describe('uploads', { timeout: 60_000 }, () => {
   });
 
   it('shows a top folder in a course the user reads, to them alone, as a placement of it', async () => {
-    const commands = app.get(CommandBus);
     const db = app.get(PrismaService);
     const anaId = await userId('ana@uploads.test');
     const { id: group } = await db.group.create({
@@ -303,28 +301,21 @@ describe('uploads', { timeout: 60_000 }, () => {
       owner: { type: 'group', id: group },
     });
     await source.send([{ key: 'os', type: 'course', title: 'OS' }]);
-    await db.course.create({ data: { slug: 'uploads-e2e-os', name: 'OS' } });
-    await commands.execute(
-      new LinkTopItemCommand(
-        Slug.parse('uploads-e2e-os'),
-        { space: 'uploads-e2e', key: 'os' },
-        null,
-      ),
-    );
+    const os = topSlug('uploads-e2e', 'os');
     const notes = await folder(ana, 'Beleske');
 
     await http()
       .put(`/api/me/uploads/items/${notes}/course`)
       .set('cookie', ana)
-      .send({ course: 'uploads-e2e-nope' })
+      .send({ course: topSlug('uploads-e2e', 'nope') })
       .expect(404);
     await http()
       .put(`/api/me/uploads/items/${notes}/course`)
       .set('cookie', ana)
-      .send({ course: 'uploads-e2e-os' })
+      .send({ course: os })
       .expect(204);
     const course = await http()
-      .get('/api/courses/uploads-e2e-os')
+      .get(`/api/courses/${os}`)
       .set('cookie', ana)
       .expect(200);
     expect(course.body.sourceCourses).toContainEqual(

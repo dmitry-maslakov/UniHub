@@ -1,5 +1,5 @@
 import { FakeBus } from '../../../test/fake-bus.js';
-import { CourseSlug, ListCoursesQuery } from '../../catalog/contracts.js';
+import { ListCoursesQuery, type CourseSlug } from '../../catalog/contracts.js';
 import {
   CoursePlacementsOfQuery,
   CourseSettingsOfQuery,
@@ -8,21 +8,18 @@ import {
 } from '../../connections/contracts.js';
 import { courseOf, readableOn, topItem, userOf } from './access.fakes.js';
 import { CourseModes } from './course-modes.js';
-import { NothingToSetError, NotReadableError } from './errors.js';
+import { NotReadableError } from './errors.js';
 
-const slug = (s: string) => CourseSlug.parse(s);
+const slug = (s: string) => s as CourseSlug;
 
-// ana reads os, of two top items, and empty, of none; nothing else
+// ana reads os, of two top items; nothing else
 function modes() {
   const bus = new FakeBus([
     [
       ListCoursesQuery,
       ({ reader }: ListCoursesQuery) =>
         userOf(reader) === 'ana'
-          ? [
-              courseOf('os', [topItem('os-2025'), topItem('os-2026')], 'os-id'),
-              courseOf('empty', [], 'empty-id'),
-            ]
+          ? [courseOf('os', [topItem('os-2025'), topItem('os-2026')])]
           : [],
     ],
     [CoursePlacementsOfQuery, () => []],
@@ -55,14 +52,6 @@ describe('CourseModes', () => {
     const { bus, modes: m } = modes();
     await m.reset('ana', slug('os'));
     expect(writes(bus)).toEqual([new ResetCourseModeCommand('ana', tops)]);
-  });
-
-  it('refuses a mode for a course with no top item, setting nothing', async () => {
-    const { bus, modes: m } = modes();
-    await expect(m.set('ana', slug('empty'), 'main')).rejects.toBeInstanceOf(
-      NothingToSetError,
-    );
-    expect(writes(bus)).toEqual([]);
   });
 
   it("sets no course the user doesn't read", async () => {

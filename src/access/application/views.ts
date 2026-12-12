@@ -20,11 +20,9 @@ export interface SourceCourseView {
   year: number | null;
   connector: string | null;
   via: Via;
-  // who put it in this course (README, Course placement): an admin, or
-  // you; null for a course of its own
+  // who put it in this course (README, Course placement): you; null for a
+  // course of its own
   placedBy: PlacedBy | null;
-  // you placed it elsewhere, and an admin's link keeps it here
-  overridden: boolean;
 }
 
 export interface CourseView {
@@ -103,18 +101,7 @@ export const courseView = ({
   defaultMode,
   modeSet,
   sourceCourses: tops.map(
-    ({
-      itemId,
-      space,
-      key,
-      title,
-      url,
-      year,
-      connectorId,
-      via,
-      placedBy,
-      overridden,
-    }) => ({
+    ({ itemId, space, key, title, url, year, connectorId, via, placedBy }) => ({
       id: itemId,
       space,
       key,
@@ -124,7 +111,6 @@ export const courseView = ({
       connector: connectorId,
       via,
       placedBy,
-      overridden,
     }),
   ),
 });

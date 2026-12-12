@@ -1,12 +1,10 @@
 import type { CourseKey } from './course-settings.js';
 
 // Where a user shows a top item (a course of theirs) for themselves (README,
-// Course placement): in an admin's course, by its id, or in the course that
-// holds another top item (an anchor), wherever that goes. Never access.
-export type PlacementTarget = { courseId: string } | { anchor: CourseKey };
-
+// Course placement): in the course that holds another top item (an anchor),
+// wherever that goes. Never access.
 export interface CoursePlacement extends CourseKey {
-  into: PlacementTarget;
+  into: CourseKey;
   // the academic year it's shown for there, null for none
   year: number | null;
 }

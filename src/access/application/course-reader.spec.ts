@@ -4,7 +4,7 @@ import { FakeBus } from '../../../test/fake-bus.js';
 import { InMemoryBlobs } from '../../../test/in-memory-blobs.js';
 import { sha256 } from '../../../test/sha256.js';
 import {
-  CourseSlug,
+  type CourseSlug,
   GetCourseFileQuery,
   GetCourseItemQuery,
   GetTextQuery,
@@ -45,14 +45,10 @@ const content = '%PDF slides of f1';
 const hash = sha256(content);
 
 // ana reads the course os, of two top items; bo reads net
-const os = courseOf(
-  'os',
-  [
-    topItem('os-2026', { year: 2026, url: 'https://canvas.example/os' }),
-    topItem('os-wiki', { tier: 1, connectorId: 'pmwiki', space: 'pmwiki' }),
-  ],
-  'os-id',
-);
+const os = courseOf('os', [
+  topItem('os-2026', { url: 'https://canvas.example/os' }),
+  topItem('os-wiki', { tier: 1, connectorId: 'pmwiki', space: 'pmwiki' }),
+]);
 const net = courseOf('net', [topItem('net-top')]);
 const readsOf: Record<string, string[]> = { ana: ['os'], bo: ['net'] };
 const rootsOf = (user: string | null) =>
@@ -163,7 +159,6 @@ function reader(renderer: PageRenderer = new FakeRenderer()) {
           },
         ],
         sets: [],
-        grantRoots: [],
         at: NOW,
       }),
     ),
@@ -200,6 +195,7 @@ function reader(renderer: PageRenderer = new FakeRenderer()) {
     ],
     [GetTextQuery, ({ hash }: GetTextQuery) => `the text ${hash}`],
     [ListTextsQuery, () => [text]],
+    [SharedContentQuery, () => []],
     [ListMembersQuery, () => [main]],
     [
       FindMemberQuery,
@@ -257,11 +253,10 @@ describe('CourseReader', () => {
             key: 'canvas.example/course:os-2026',
             title: 'os-2026',
             url: 'https://canvas.example/os',
-            year: 2026,
+            year: null,
             connector: 'canvas',
             via: 'own',
-            placedBy: 'admin',
-            overridden: false,
+            placedBy: null,
           },
           {
             id: 'os-wiki',
@@ -272,8 +267,7 @@ describe('CourseReader', () => {
             year: null,
             connector: 'pmwiki',
             via: 'group',
-            placedBy: 'admin',
-            overridden: false,
+            placedBy: null,
           },
         ],
         mode: 'main',
@@ -290,12 +284,12 @@ describe('CourseReader', () => {
       q instanceof CourseSettingsOfQuery
         ? os.tops.map(({ space, key }) => ({ space, key, mode: 'background' }))
         : FakeBus.prototype.execute.call(queries, q);
-    expect(await r.course('ana', CourseSlug.parse('os'))).toMatchObject({
+    expect(await r.course('ana', 'os' as CourseSlug)).toMatchObject({
       mode: 'background',
       defaultMode: 'main',
       modeSet: true,
     });
-    await r.items('ana', CourseSlug.parse('os'), { offset: 0, limit: 5 });
+    await r.items('ana', 'os' as CourseSlug, { offset: 0, limit: 5 });
     expect(queries.sent).toContainEqual(
       new ListCourseItemsQuery(await anaReads(), ['os-2026', 'os-wiki'], 0, 5),
     );
@@ -317,7 +311,7 @@ describe('CourseReader', () => {
         ];
       return null;
     };
-    expect(await r.course('ana', CourseSlug.parse('net'))).toMatchObject({
+    expect(await r.course('ana', 'net' as CourseSlug)).toMatchObject({
       mode: 'search',
       suggestedInto: { slug: 'os', name: 'OS', shared: 2 },
     });
@@ -328,8 +322,8 @@ describe('CourseReader', () => {
         ['os-2026', 'os-wiki'],
       ),
     );
-    // an admin's course, or one on My courses, has none to suggest
-    expect(await r.course('ana', CourseSlug.parse('os'))).toMatchObject({
+    // one on My courses has none to suggest
+    expect(await r.course('ana', 'os' as CourseSlug)).toMatchObject({
       suggestedInto: null,
     });
     expect(
@@ -351,7 +345,7 @@ describe('CourseReader', () => {
     const { reader: r, queries } = reader();
     const page = { offset: 10, limit: 5 };
 
-    expect(await r.files('ana', CourseSlug.parse('os'), page)).toEqual([
+    expect(await r.files('ana', 'os' as CourseSlug, page)).toEqual([
       expect.objectContaining({
         id: 'f1',
         hasContent: true,
@@ -363,7 +357,7 @@ describe('CourseReader', () => {
     );
     for (const slug of ['net', 'nope'])
       await expect(
-        r.items('ana', CourseSlug.parse(slug), page),
+        r.items('ana', slug as CourseSlug, page),
       ).rejects.toThrowError(new NotReadableError('course'));
   });
 
@@ -431,7 +425,7 @@ describe('CourseReader', () => {
   it('lists the files right under one item', async () => {
     const { reader: r, queries } = reader();
 
-    await r.files('ana', CourseSlug.parse('os'), {
+    await r.files('ana', 'os' as CourseSlug, {
       offset: 0,
       limit: 200,
       item: 'i1',

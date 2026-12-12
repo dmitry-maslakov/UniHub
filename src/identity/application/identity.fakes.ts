@@ -1,7 +1,6 @@
 import { AccessTokens, type TokenCheck } from '../domain/access-tokens.js';
 import type { TokenRequest } from '../domain/agent-credential.js';
 import { ApiKeys } from '../domain/api-keys.js';
-import { CourseAccessRepository } from '../domain/course-access.js';
 import {
   Group,
   GroupEpoch,
@@ -29,27 +28,6 @@ export class InMemoryReaders extends ReaderRepository {
 
   async findById(userId: string) {
     return this.byId.get(userId) ?? null;
-  }
-}
-
-// grants as "user:course"
-export class InMemoryCourseAccess extends CourseAccessRepository {
-  readonly grants = new Set<string>();
-
-  async grant(userId: string, courseId: string) {
-    const had = this.grants.has(`${userId}:${courseId}`);
-    this.grants.add(`${userId}:${courseId}`);
-    return !had;
-  }
-
-  async revoke(userId: string, courseId: string) {
-    return this.grants.delete(`${userId}:${courseId}`);
-  }
-
-  async courseIds(userId: string) {
-    return [...this.grants]
-      .filter((grant) => grant.startsWith(`${userId}:`))
-      .map((grant) => grant.slice(userId.length + 1));
   }
 }
 

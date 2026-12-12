@@ -16,7 +16,6 @@ import {
   ApiOkResponse,
   ApiTooManyRequestsResponse,
   ApiTags,
-  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import { CourseSlug } from '../../../catalog/contracts.js';
 import { CurrentUserId } from '../../../identity/contracts.js';
@@ -54,7 +53,7 @@ export class CoursesController {
   @ApiOkResponse({
     type: [CourseResponse],
     description:
-      "the courses you read, in every mode (`mode`): your connections' sources' courses, your groups', and those granted you",
+      "the courses you read, in every mode (`mode`): your connections' sources' courses and your groups'",
   })
   list(@CurrentUserId() userId: string): Promise<CourseResponse[]> {
     return this.reader.courses(userId);
@@ -84,9 +83,6 @@ export class CoursesController {
       'every source course of it set to the mode: `main`, on My courses; `search`, searched by default, not listed; `background`, neither. Read as before by every route, search and MCP',
   })
   @ApiNotFoundResponse()
-  @ApiUnprocessableEntityResponse({
-    description: 'NOTHING_TO_SET: a course with no source course',
-  })
   async setMode(
     @CurrentUserId() userId: string,
     @Param('slug', { schema: CourseSlug }) slug: CourseSlug,
