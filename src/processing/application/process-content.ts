@@ -1,4 +1,4 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { PluginCatalog } from '../../plugins/contracts.js';
 import { BlobStore } from '../../storage/contracts.js';
 import {
@@ -13,7 +13,7 @@ import { TextIndexQueue } from './ports.js';
 // Runs one processor on some content and stores what it made. What's stored
 // is the content's, whichever file or container member holds it, so it's
 // worth making while one that a live file holds does and the processor still
-// takes it. With search on, the text then goes to the search index.
+// takes it. The text then goes to the search index.
 @Injectable()
 export class ProcessContent {
   private readonly logger = new Logger(ProcessContent.name);
@@ -23,8 +23,7 @@ export class ProcessContent {
     private readonly holders: Holders,
     private readonly blobs: BlobStore,
     private readonly representations: RepresentationRepository,
-    // none when search is off
-    @Optional() private readonly textIndex?: TextIndexQueue,
+    private readonly textIndex: TextIndexQueue,
   ) {}
 
   // `shutdown` aborts a run that's put back to wait. A heavy processor's is
@@ -42,7 +41,7 @@ export class ProcessContent {
     // the same content in another file, or queued twice; queued for the
     // index again in case a try before saved it and failed to (deduplicated)
     if (await this.representations.exists(key))
-      return this.textIndex?.enqueue(key);
+      return this.textIndex.enqueue(key);
     const file = takenName(await this.holders.of(hash), (f) => spec.match(f));
     // replaced or removed since, or renamed to what the processor doesn't take
     if (!file) return;
@@ -58,7 +57,7 @@ export class ProcessContent {
       until(signal, instance.process({ ...file, hash, content, signal })),
     );
     await this.representations.save(representation(key, parts));
-    await this.textIndex?.enqueue(key);
+    await this.textIndex.enqueue(key);
     this.logger.log(`${name}: ${file.name}, ${parts.length} parts`);
   }
 

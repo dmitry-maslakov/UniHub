@@ -9,11 +9,12 @@ export interface Post {
 }
 
 // The rule's version, in what a post's record is made from: a new one has
-// every post's text made again on the next reconcile, no new generation
+// every post's text made again on the next reconcile, no new generation.
+// Raise it with any change to how a post is read (officeparser included):
+// a record is rewritten only when its fingerprint changes
 export const POST_TEXT_VERSION = 1;
 
-// past this a post is searched by its start only: a page that long is rare,
-// and each chunk of it is embedded
+// past this a post is searched by its start only: a page that long is rare
 export const MAX_POST_CHARS = 100_000;
 // and of what's read for it: HTML takes more than the text it holds
 export const MAX_POST_HTML = 1_000_000;

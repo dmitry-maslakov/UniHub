@@ -1,5 +1,7 @@
 // A text as the search index keeps it: a document per chunk, short enough to
-// embed and to show as a snippet, within a page so a hit names its page.
+// show as a snippet, within a page so a hit names its page. A record is
+// rewritten only when its fingerprint changes: a new CHUNK_CHARS reaches what
+// the index holds only with a new generation (text-index.mapping.ts).
 export const CHUNK_CHARS = 1200;
 
 export interface TextChunk {

@@ -1,12 +1,10 @@
 import type { Types } from '@opensearch-project/opensearch';
 import type { ContentHash, PluginName } from '@app/kernel';
-import type {
-  IndexedChunk,
-  IndexedRecordChunk,
-} from '../../application/ports.js';
+import type { TextChunk } from '../../domain/chunks.js';
 import {
   refId,
-  type RecordManifest,
+  type RecordChunk,
+  type RecordKey,
   type RecordRef,
 } from '../../domain/records.js';
 import { keyId, type RepresentationKey } from '../../domain/representation.js';
@@ -15,7 +13,7 @@ import { keyId, type RepresentationKey } from '../../domain/representation.js';
 // a manifest once they're all in, which has no text and so is never a hit.
 // Ids are made of the key, so writing a text again replaces its documents;
 // a record's of its ref and their number, so writing it again overwrites
-// them, and those past its new number go with its old digest.
+// them, and those past its new number go with its old fingerprint.
 
 // only the key's own fields: the mapping takes no others
 const fieldsOf = ({ hash, processor, version }: RepresentationKey) => ({
@@ -27,11 +25,11 @@ const fieldsOf = ({ hash, processor, version }: RepresentationKey) => ({
 // a bulk index action and its document, per chunk
 export const chunkDocs = (
   key: RepresentationKey,
-  chunks: readonly IndexedChunk[],
+  chunks: readonly TextChunk[],
 ) =>
-  chunks.map(({ page, chunk, text, vector }) => [
+  chunks.map(({ page, chunk, text }) => [
     { index: { _id: `${keyId(key)}__${page}__${chunk}` } },
-    { ...fieldsOf(key), page, chunk, text, ...(vector && { vector }) },
+    { ...fieldsOf(key), page, chunk, text },
   ]);
 
 export const manifest = (key: RepresentationKey, chunks: number) => ({
@@ -55,36 +53,32 @@ export const versionsOf = (
 });
 
 // the record's own fields, then the chunk's
-export const recordDocs = (
-  manifest: RecordManifest,
-  chunks: readonly IndexedRecordChunk[],
-) =>
-  chunks.map(({ hash, text, member, vector }, chunk) => [
-    { index: { _id: `${refId(manifest)}__${chunk}` } },
+export const recordDocs = (key: RecordKey, chunks: readonly RecordChunk[]) =>
+  chunks.map(({ hash, text, member }, chunk) => [
+    { index: { _id: `${refId(key)}__${chunk}` } },
     {
-      kind: manifest.kind,
-      record: manifest.id,
-      digest: manifest.digest,
+      kind: key.kind,
+      record: key.id,
+      fingerprint: key.fingerprint,
       hash,
       chunk,
       text,
       ...(member !== undefined && { member }),
-      ...(vector && { vector }),
     },
   ]);
 
-export const recordManifest = (manifest: RecordManifest, chunks: number) => {
-  const { kind, id, fingerprint, digest } = manifest;
+export const recordManifest = (key: RecordKey, chunks: number) => {
+  const { kind, id, fingerprint } = key;
   return {
-    id: refId(manifest),
-    body: { kind, record: id, fingerprint, digest, chunks },
+    id: refId(key),
+    body: { kind, record: id, fingerprint, chunks },
   };
 };
 
 // its first chunk's id: there, written partway, when its manifest isn't
 export const firstChunk = (ref: RecordRef) => `${refId(ref)}__0`;
 
-// a record's documents, or those of another digest than this
+// a record's documents, or those made from something else than this
 export const recordOf = (
   { kind, id }: RecordRef,
   except?: string,
@@ -92,7 +86,7 @@ export const recordOf = (
   bool: {
     filter: [{ term: { kind } }, { term: { record: id } }],
     ...(except !== undefined && {
-      must_not: [{ term: { digest: except } }],
+      must_not: [{ term: { fingerprint: except } }],
     }),
   },
 });

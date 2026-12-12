@@ -19,8 +19,7 @@ import {
   recordsIndexName,
 } from '../src/processing/infrastructure/search/text-index.mapping.js';
 import { bootApp } from './app.js';
-import { testEnv, testVectors } from './env.js';
-import { FakeEmbedder } from './fake-models.js';
+import { testEnv } from './env.js';
 import { FakePluginsModule } from './fake-plugins.js';
 import { sha256 } from './sha256.js';
 import { sourceOf, type Source } from './sources.js';
@@ -31,8 +30,8 @@ import { sourceOf, type Source } from './sources.js';
 // answers are read on a stub of its client (OpenSearchTextIndex).
 
 const connector = 'search-index-test';
-const index = indexName(testEnv.OPENSEARCH_INDEX_PREFIX, testVectors);
-const records = recordsIndexName(testEnv.OPENSEARCH_INDEX_PREFIX, testVectors);
+const index = indexName(testEnv.OPENSEARCH_INDEX_PREFIX);
+const records = recordsIndexName(testEnv.OPENSEARCH_INDEX_PREFIX);
 // what fake-text (version 1) makes of content: a part per form feed, and
 // what fake-pdf does
 const text = (content: string, version = 1, processor = 'fake-text') => ({
@@ -156,19 +155,13 @@ describe('search index', { timeout: 120_000 }, () => {
 
   afterAll(() => app.close());
 
-  it("writes a processed text as a document per chunk, with the chunk's vector, and a manifest", async () => {
+  it('writes a processed text as a document per chunk, and a manifest', async () => {
     await upload('notes.txt', notes);
 
-    const [manifest, first] = ids(text(notes), 2);
+    const [manifest] = ids(text(notes), 2);
     await indexed(sha256(notes), ids(text(notes), 2));
     const { body } = await opensearch.get({ index, id: manifest });
     expect(body._source).toEqual({ ...text(notes), chunks: 2 });
-    const chunk = (await opensearch.get({ index, id: first })).body._source!;
-    const [vector] = await new FakeEmbedder(testVectors.dimensions).embed([
-      'search index: page one',
-    ]);
-    // as float32
-    expect(chunk.vector).toEqual(vector.map((x) => expect.closeTo(x, 6)));
   });
 
   it('writes a text of more chunks than a bulk request takes', async () => {
@@ -216,25 +209,20 @@ describe('search index', { timeout: 120_000 }, () => {
 
   // a text is one for its hash: an edit is another text, and the one no
   // link names any longer goes at the next reconcile
-  it("writes an item's text and title by its hash as it's first named, the text with its chunks' vectors, and takes them out once no link names it", async () => {
+  it("writes an item's text and title by its hash as it's first named, and takes them out once no link names it", async () => {
     const html = '<p>search index: a post</p>';
     const hash = sha256(html);
     await post('notice', html);
-    const [vector] = await new FakeEmbedder(testVectors.dimensions).embed([
-      'search index: a post',
-    ]);
 
     await recorded('text', hash, {
       [`text__${hash}`]: expect.objectContaining({ kind: 'text', chunks: 1 }),
       [`text__${hash}__0`]: {
         kind: 'text',
         record: hash,
-        digest: expect.any(String),
+        fingerprint: expect.any(String),
         hash,
         chunk: 0,
         text: 'search index: a post',
-        // as float32
-        vector: vector.map((x) => expect.closeTo(x, 6)),
       },
     });
 
@@ -276,7 +264,7 @@ describe('search index', { timeout: 120_000 }, () => {
       [`title__${file}__0`]: {
         kind: 'title',
         record: file,
-        digest: expect.any(String),
+        fingerprint: expect.any(String),
         hash: file,
         chunk: 0,
         text: 'labs.bundle',
@@ -347,8 +335,8 @@ describe('search index', { timeout: 120_000 }, () => {
   // fields added need no new generation: the texts in it are kept
   it("gives an index this generation made before the records' fields those fields", async () => {
     await deleteIndex();
-    const body = indexBody(testVectors);
-    const { kind, record, fingerprint, digest, member, ...before } =
+    const body = indexBody();
+    const { kind, record, fingerprint, member, ...before } =
       body.mappings.properties;
     await opensearch.indices.create({
       index,
@@ -368,30 +356,18 @@ describe('search index', { timeout: 120_000 }, () => {
       kind,
       record,
       fingerprint,
-      digest,
       member,
     });
     expect((await opensearch.exists({ index, id: 'kept' })).body).toBe(true);
   });
 
-  it('makes the index again when it was deleted while the app runs', async () => {
+  it('makes the index again and fills it anew at a reconcile after it was deleted', async () => {
     await deleteIndex();
-    const after = 'search index: written after the index was deleted';
 
-    await upload('after.txt', after);
-
-    await indexed(sha256(after), ids(text(after), 1));
-    const { body } = await opensearch.indices.getMapping({ index });
-    expect(body[index].mappings._meta).toEqual({
-      generation: GENERATION,
-      ...testVectors,
-    });
-
-    // and a reconcile fills it anew
-    await deleteIndex();
     await app.get(ReconcileIndex).run();
 
     await indexed(sha256(notes), ids(text(notes, 2), 1));
-    await indexed(sha256(after), ids(text(after), 1));
+    const { body } = await opensearch.indices.getMapping({ index });
+    expect(body[index].mappings._meta).toEqual({ generation: GENERATION });
   });
 });

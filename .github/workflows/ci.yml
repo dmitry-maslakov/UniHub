@@ -107,6 +107,7 @@ jobs:
           BETTER_AUTH_SECRET=ci-secret-ci-secret-ci-secret-ci-secret
           BETTER_AUTH_URL=https://localhost
           SMTP_URL=smtp://u:p@localhost:587
+          OPENSEARCH_URL=http://opensearch:9200
           EOF
       - run: docker compose -f deploy/compose.yml up --build --wait app
       # the same image as a worker (README, Running the API and the worker

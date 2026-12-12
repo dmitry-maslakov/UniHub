@@ -36,13 +36,4 @@ describe('IndexMessages', () => {
       { ref: { kind: 'tree', id: hash }, change: 'm1' },
     ]);
   });
-
-  it('queues nothing with search off', async () => {
-    await expect(
-      new IndexMessages().publish('m1', {
-        topic: 'text.referenced',
-        payload: { hash },
-      }),
-    ).resolves.toBeUndefined();
-  });
 });

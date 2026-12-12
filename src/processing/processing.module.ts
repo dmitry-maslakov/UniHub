@@ -4,7 +4,6 @@ import type { DefaultJobOptions } from 'bullmq';
 import { TerminusModule } from '@nestjs/terminus';
 import { ConfigModule } from '@nestjs/config';
 import { roleConfig } from '../platform/role/role.config.js';
-import { whenSearchOn } from '../platform/search/opensearch.config.js';
 import { PluginsModule } from '../plugins/contracts.js';
 import { StorageModule } from '../storage/contracts.js';
 import { ListWaiting } from './application/list-waiting.js';
@@ -76,11 +75,8 @@ const JOB_OPTIONS: DefaultJobOptions = {
     TerminusModule,
     StorageModule,
     PluginsModule,
-    // a post's text is read with search off too
     HtmlTextModule,
-    // with search off nothing is indexed, ProcessContent queues nothing and
-    // SearchTexts answers it's off
-    whenSearchOn(TextSearchModule),
+    TextSearchModule,
   ],
   providers: [
     ListTextsHandler,

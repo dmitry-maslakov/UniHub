@@ -13,7 +13,7 @@ import { OPENSEARCH } from '../src/platform/search/opensearch.module.js';
 import { ReconcileIndex } from '../src/processing/application/reconcile-index.js';
 import { recordsIndexName } from '../src/processing/infrastructure/search/text-index.mapping.js';
 import { bootApp } from './app.js';
-import { testEnv, testVectors } from './env.js';
+import { testEnv } from './env.js';
 import { sha256 } from './sha256.js';
 import { sourceOf, type Source } from './sources.js';
 
@@ -67,7 +67,7 @@ describe('archives', { timeout: 60_000 }, () => {
   // the ids of a record's documents in the index
   const record = async (kind: string, id: string) => {
     const { body } = await app.get<Client>(OPENSEARCH).search({
-      index: recordsIndexName(testEnv.OPENSEARCH_INDEX_PREFIX, testVectors),
+      index: recordsIndexName(testEnv.OPENSEARCH_INDEX_PREFIX),
       body: {
         size: 100,
         query: {
@@ -152,9 +152,14 @@ describe('archives', { timeout: 60_000 }, () => {
     });
     await app.get(ReconcileIndex).run();
 
-    await vi.waitFor(async () => {
-      expect(await record('tree', sha256(zip))).toEqual([]);
-      expect(await record('title', sha256(zip))).toEqual([]);
-    }, WAIT);
-  });
+    // behind whatever else the reconcile queued of what the specs before left
+    // (the files share the index), a text's job a refresh (about 1 s) each
+    await vi.waitFor(
+      async () => {
+        expect(await record('tree', sha256(zip))).toEqual([]);
+        expect(await record('title', sha256(zip))).toEqual([]);
+      },
+      { ...WAIT, timeout: 120_000 },
+    );
+  }, 180_000);
 });

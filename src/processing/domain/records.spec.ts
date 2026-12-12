@@ -3,7 +3,6 @@ import { sha256 } from '../../../test/sha256.js';
 import { CHUNK_CHARS, HIGHLIGHT } from './chunks.js';
 import { POST_TEXT_VERSION } from './post-text.js';
 import {
-  manifestOf,
   MAX_NAMES,
   textEntry,
   textKey,
@@ -122,27 +121,5 @@ describe('records', () => {
       ],
     });
     expect(treeKey({ ...tree, policy: 2 }).fingerprint).toBe('archives__2__2');
-  });
-
-  // what it was made from may change while its chunks don't: then nothing
-  // is written but the fingerprint, nothing embedded
-  it('digests the chunks alone in its manifest, a change to any of their fields another digest', () => {
-    const entry = textEntry(exam, 'Exam');
-    const { digest } = manifestOf(entry);
-
-    expect(manifestOf(entry)).toEqual({ ...entry.key, digest });
-    expect(
-      manifestOf({ ...entry, key: { ...entry.key, fingerprint: 'other' } })
-        .digest,
-    ).toBe(digest);
-    expect(manifestOf(textEntry(exam, 'Exam!')).digest).not.toBe(digest);
-    const title = titleEntry(lecture, ['l5.pdf']);
-    expect(manifestOf(titleEntry(sha256('x'), ['l5.pdf'])).digest).not.toBe(
-      manifestOf(title).digest,
-    );
-    const [chunk] = title.chunks;
-    expect(
-      manifestOf({ ...title, chunks: [{ ...chunk, member: 'l6.pdf' }] }).digest,
-    ).not.toBe(manifestOf(title).digest);
   });
 });

@@ -22,8 +22,7 @@ const LIMIT = 10;
 // (`scope=default`): posts, files and what's inside archives; everything
 // the user reads, the courses in the background too, when asked (`all`).
 // A search by default offers to search everywhere under its results, when
-// some course is in the background: with search by meaning on, a search
-// fills its limit whether or not the words are there
+// some course is in the background: a word may be only there
 export function SearchPage() {
   const { t } = useTranslation('search');
   const { q = '', course, type, all, from } = route.useSearch();

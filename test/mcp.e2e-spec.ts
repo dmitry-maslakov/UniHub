@@ -206,7 +206,6 @@ describe('MCP', { timeout: 20_000 }, () => {
       'list_members',
       'read_file',
       'read_item',
-      // search is on in the tests (search-off.e2e-spec.ts has it off)
       'search',
       'view_file',
     ]);

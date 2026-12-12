@@ -4,7 +4,6 @@ import {
   type NestModule,
 } from '@nestjs/common';
 import { IdentityModule } from '../identity/contracts.js';
-import { whenSearchOn } from '../platform/search/opensearch.config.js';
 import { StorageModule } from '../storage/contracts.js';
 import { CourseProcessing } from './application/course-processing.js';
 import { CourseReader } from './application/course-reader.js';
@@ -42,7 +41,7 @@ import { AccessSearchModule } from './search.module.js';
     // who reads what, for every read
     AccessScopeModule,
     // the search route and tool, with processing's index
-    whenSearchOn(AccessSearchModule),
+    AccessSearchModule,
   ],
   controllers: [
     CoursesController,

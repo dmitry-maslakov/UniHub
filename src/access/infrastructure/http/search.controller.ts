@@ -26,7 +26,7 @@ export class SearchController {
   @ApiOkResponse({
     type: SearchResponse,
     description:
-      'files and posts of the courses you read whose text matches, best first; with search by meaning on, up to `limit` even when none has the words, the nearest by meaning',
+      'files and posts of the courses you read whose text matches, best first',
   })
   @ApiNotFoundResponse({ description: 'no course of yours by that slug' })
   @ApiServiceUnavailableResponse({ description: 'try again later' })

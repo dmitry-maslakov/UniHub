@@ -6,10 +6,6 @@ import { ALL_GROUP } from '../src/identity/contracts.js';
 import type { Mail } from '../src/identity/domain/mailer.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
 import { OPENSEARCH } from '../src/platform/search/opensearch.module.js';
-import {
-  EmbedderUnavailableError,
-  QueryEmbedder,
-} from '../src/processing/application/ports.js';
 import { refId } from '../src/processing/domain/records.js';
 import { keyId } from '../src/processing/domain/representation.js';
 import {
@@ -18,7 +14,7 @@ import {
 } from '../src/processing/infrastructure/search/text-index.mapping.js';
 import { accounts } from './accounts.js';
 import { bootApp } from './app.js';
-import { testEnv, testVectors } from './env.js';
+import { testEnv } from './env.js';
 import { FakePluginsModule } from './fake-plugins.js';
 import { sha256 } from './sha256.js';
 import { noneForEveryone, sourceOf, type Source } from './sources.js';
@@ -28,17 +24,14 @@ import { noneForEveryone, sourceOf, type Source } from './sources.js';
 // is found is checked on fakes (course-search.spec.ts), what the index
 // answers on its own (search.e2e-spec.ts). Here, what only the whole app
 // shows: bytes or a text of a connection the user doesn't read never come
-// back however well they match, by their words or their meaning, nor an
-// item removed; a file comes once however many of its pages match, and is
-// found by its name with no text at all; the limit is one count for REST
-// and MCP. Each search counts against it, so each case has a user of its
-// own. By meaning, knn always has nearest files, so a search answers up to
-// its limit: the cases check the best ones, and the exact list by the words
-// alone (byWordsNext).
+// back however well they match, nor an item removed; a file comes once
+// however many of its pages match, and is found by its name with no text at
+// all; the limit is one count for REST and MCP. Each search counts against
+// it, so each case has a user of its own.
 
 const CONNECTOR = 'search-api-test';
-const texts = indexName(testEnv.OPENSEARCH_INDEX_PREFIX, testVectors);
-const records = recordsIndexName(testEnv.OPENSEARCH_INDEX_PREFIX, testVectors);
+const texts = indexName(testEnv.OPENSEARCH_INDEX_PREFIX);
+const records = recordsIndexName(testEnv.OPENSEARCH_INDEX_PREFIX);
 const fakeText = PluginName.parse('fake-text');
 // the course everyone reads, as the hub names a top item no course links
 const OURS = topSlug(CONNECTOR, 'ours');
@@ -67,13 +60,6 @@ describe('search API', { timeout: 60_000 }, () => {
   const found = async (cookie: string, q: string, limit = 10) =>
     (await search(cookie, { q, limit }).expect(200)).body.results as Result[];
   const ids = (results: Result[]) => results.map((r) => r.itemId);
-  // the next search by the words alone, as while the query embedder is away
-  const byWordsNext = () =>
-    vi
-      .spyOn(app.get(QueryEmbedder), 'embed')
-      .mockRejectedValueOnce(
-        new EmbedderUnavailableError('embedder.invalid: ENOTFOUND'),
-      );
   const tool = (key: string, args: object) =>
     http()
       .post('/api/mcp')
@@ -201,25 +187,14 @@ describe('search API', { timeout: 60_000 }, () => {
   }, 60_000);
 
   afterAll(() => app.close());
-  afterEach(() => vi.restoreAllMocks());
 
   it("finds nothing of a connection the user doesn't read, however well it matches, and the user's own at once", async () => {
     const student = await reader('acl');
 
     const results = await found(student, 'semafor tajna lozinka');
 
-    expect(ids(results)[0]).toBe(items.os);
-    // by the meaning alone, no word in common: knn looked through what the
-    // user reads, and nothing else
-    expect(ids(results)).toContain(items.networks);
-    expect(ids(results)).not.toContain(items.secret);
-    expect(new Set(results.map((r) => r.course))).toEqual(new Set([OURS]));
-    expect(results[0]).toMatchObject({ sameContentIn: [] });
-
-    byWordsNext();
-    expect(ids(await found(student, 'semafor tajna lozinka'))).toEqual([
-      items.os,
-    ]);
+    expect(ids(results)).toEqual([items.os]);
+    expect(results[0]).toMatchObject({ course: OURS, sameContentIn: [] });
 
     // the same bytes in a connection of the user's own: the next search
     // finds them, a scope of its own
@@ -266,10 +241,6 @@ describe('search API', { timeout: 60_000 }, () => {
     expect(ids(results)).not.toContain(items['their-post']);
     const mcp = await tool(key, { q: 'kolokvijum iz niti' });
     expect(JSON.parse(mcp.content[0].text)).toEqual({ results });
-    byWordsNext();
-    expect(ids(await found(student, 'kolokvijum iz niti'))).toEqual([
-      items['ours-post'],
-    ]);
   });
 
   it('searches files or posts only when asked, through the route and the tool alike', async () => {
@@ -279,23 +250,18 @@ describe('search API', { timeout: 60_000 }, () => {
       ...new Set(results.map((r) => r.type)),
     ];
 
-    expect(kinds(await found(student, 'kolokvijum iz niti'))).toEqual(
-      expect.arrayContaining(['post']),
+    // a post's word and a file's
+    const q = 'kolokvijum semafor';
+    expect(kinds(await found(student, q))).toEqual(
+      expect.arrayContaining(['post', 'file']),
     );
-    const posted = (
-      await search(student, { q: 'kolokvijum iz niti', type: 'posts' }).expect(
-        200,
-      )
-    ).body.results as Result[];
-    const filed = (
-      await search(student, { q: 'kolokvijum iz niti', type: 'files' }).expect(
-        200,
-      )
-    ).body.results as Result[];
+    const posted = (await search(student, { q, type: 'posts' }).expect(200))
+      .body.results as Result[];
+    const filed = (await search(student, { q, type: 'files' }).expect(200)).body
+      .results as Result[];
     expect(kinds(posted)).toEqual(['post']);
-    expect(filed).not.toEqual([]);
-    expect(kinds(filed)).not.toContain('post');
-    const mcp = await tool(key, { q: 'kolokvijum iz niti', type: 'posts' });
+    expect(kinds(filed)).toEqual(['file']);
+    const mcp = await tool(key, { q, type: 'posts' });
     expect(JSON.parse(mcp.content[0].text)).toEqual({ results: posted });
     await search(student, { q: 'semafor', type: 'folders' }).expect(400);
   });
@@ -303,7 +269,6 @@ describe('search API', { timeout: 60_000 }, () => {
   it('finds a file with no text by its name, and nothing of a removed item from then on', async () => {
     const student = await reader('names');
 
-    byWordsNext();
     expect(await found(student, 'dijagram')).toEqual([
       expect.objectContaining({
         type: 'file',
@@ -320,7 +285,6 @@ describe('search API', { timeout: 60_000 }, () => {
       where: { connectionId: ours.connectionId, item: { key: 'ours-post' } },
     });
 
-    byWordsNext();
     expect(await found(student, 'kolokvijum')).toEqual([]);
   });
 
@@ -333,10 +297,6 @@ describe('search API', { timeout: 60_000 }, () => {
       where: { connectionId: ours.connectionId, item: { key: 'exam' } },
     });
 
-    const after = await exam();
-    expect(after[0]).toBe(items.lectures);
-    expect(after).not.toContain(items.exam);
-    byWordsNext();
     expect(await exam()).toEqual([items.lectures]);
   });
 

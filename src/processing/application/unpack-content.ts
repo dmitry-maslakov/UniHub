@@ -1,6 +1,6 @@
 import { basename } from 'node:path';
 import { addAbortSignal, type Readable } from 'node:stream';
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type { UnpacksContent } from '@app/plugin-sdk';
 import { MediaType, type ContentHash } from '@app/kernel';
 import { PluginCatalog } from '../../plugins/contracts.js';
@@ -50,7 +50,7 @@ interface Node extends FileFact {
 // Lists a container a file holds, the containers in it too, in one walk
 // under one TreeBudget: stores each member it keeps as a content of its
 // own, saves the tree, then queues the processing of each member kept by its
-// file name, and with search on its members' paths for the index. A
+// file name, and its members' paths for the index. A
 // member's path is made safe or it's left out unlisted, as is noise
 // (member-path.ts). The tree is the root's; a container in it is opened
 // from its stored bytes by whichever unpacker takes it, once a walk.
@@ -65,8 +65,7 @@ export class UnpackContent {
     private readonly unpackings: UnpackingRepository,
     private readonly dispatch: Dispatch,
     private readonly queue: PluginJobQueue,
-    // none when search is off
-    @Optional() private readonly textIndex?: TextIndexQueue,
+    private readonly textIndex: TextIndexQueue,
   ) {}
 
   // the signal stops the walk, at shutdown; the job goes back to wait then
@@ -111,7 +110,7 @@ export class UnpackContent {
       ),
     );
     const record = treeKey(tree!);
-    await this.textIndex?.enqueueRecord(record, record.fingerprint);
+    await this.textIndex.enqueueRecord(record, record.fingerprint);
   }
 
   private async walk(

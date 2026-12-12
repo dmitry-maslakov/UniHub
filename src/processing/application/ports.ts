@@ -5,12 +5,7 @@ import {
   type PluginName,
 } from '@app/kernel';
 import type { TextChunk } from '../domain/chunks.js';
-import type {
-  RecordChunk,
-  RecordKey,
-  RecordManifest,
-  RecordRef,
-} from '../domain/records.js';
+import type { RecordChunk, RecordKey, RecordRef } from '../domain/records.js';
 import type { RepresentationKey } from '../domain/representation.js';
 import type { PluginJob } from './plugin-job.js';
 import type { SearchScope, TextHit } from './queries.js';
@@ -69,25 +64,12 @@ export abstract class PluginJobQueue {
 // words to look for (NFC, as the chunks are), among these only
 export interface TextQuery {
   text: string;
-  // the words' meaning, by the embedder that made the chunks' vectors;
-  // without it, by the words alone
-  vector?: number[];
   among: SearchScope;
   // whose texts are looked through: the processors on. One turned off keeps
   // its texts indexed, found again once it's back on
   processors: readonly PluginName[];
   // hits, at most
   size: number;
-}
-
-// a chunk as it's indexed: with its vector when there's an embedder
-export interface IndexedChunk extends TextChunk {
-  vector?: number[];
-}
-
-// an item's text's chunks have theirs too
-export interface IndexedRecordChunk extends RecordChunk {
-  vector?: number[];
 }
 
 // The processors' texts in the search index, and the records (items' texts,
@@ -100,7 +82,7 @@ export abstract class TextIndex {
   // (hash, processor), newer ones too
   abstract put(
     key: RepresentationKey,
-    chunks: readonly IndexedChunk[],
+    chunks: readonly TextChunk[],
   ): Promise<void>;
   // every version of what a processor made of this content
   abstract remove(of: {
@@ -109,18 +91,15 @@ export abstract class TextIndex {
   }): Promise<void>;
   // the representations indexed in full (those with a manifest)
   abstract keys(): AsyncIterable<RepresentationKey>;
-  // a record's manifest as it is now, written a moment ago too; null if it
-  // has none
-  abstract recordManifest(ref: RecordRef): Promise<RecordManifest | null>;
-  // as put() does: the chunks, the manifest, then the record's chunks of
-  // another digest
+  // a record's key as its manifest has it now, written a moment ago too;
+  // null if it has none
+  abstract recordManifest(ref: RecordRef): Promise<RecordKey | null>;
+  // as put() does: the chunks, the manifest, then the record's chunks made
+  // from something else
   abstract putRecord(
-    manifest: RecordManifest,
-    chunks: readonly IndexedRecordChunk[],
+    key: RecordKey,
+    chunks: readonly RecordChunk[],
   ): Promise<void>;
-  // the manifest's fingerprint alone: the record is made from this now, its
-  // chunks as they are
-  abstract putRecordFingerprint(key: RecordKey): Promise<void>;
   abstract removeRecord(ref: RecordRef): Promise<void>;
   // the records indexed in full
   abstract recordKeys(): AsyncIterable<RecordKey>;
@@ -149,51 +128,12 @@ export class TextIndexUnavailableError extends UnavailableError {
   readonly reason = 'SEARCH_INDEX_UNAVAILABLE';
 }
 
-// An embedding model's server: a vector per text, in their order, all of
-// the model's dimensions, cut into as many calls as the server wants. The
-// signal stops it partway (indexing, at shutdown).
-export abstract class Embedder {
-  abstract embed(
-    texts: readonly string[],
-    signal?: AbortSignal,
-  ): Promise<number[][]>;
-}
-
-// the same model for queries, on a server of its own: a query never waits
-// behind indexing
-export abstract class QueryEmbedder extends Embedder {}
-
-// the embedder can't be reached now, or is too busy: as with the index
-export class EmbedderUnavailableError extends UnavailableError {
-  readonly reason = 'EMBEDDER_UNAVAILABLE';
-}
-
-// A model that reads the query and each text together, which scores how
-// well a text answers it better than the index does, but slowly: it takes
-// only a search's best `candidates`. null: busy with another query.
-export abstract class Reranker {
-  abstract readonly candidates: number;
-  // a score per text, in their order, the higher the better
-  abstract scores(
-    query: string,
-    texts: readonly string[],
-  ): Promise<number[] | null>;
-}
-
-// the reranker can't be reached now, or is too busy: as with the embedder
-export class RerankerUnavailableError extends UnavailableError {
-  readonly reason = 'RERANKER_UNAVAILABLE';
-}
-
-// How a search came out, and why one kept the index's order: the reranker
-// busy with another, away, past its time, or failing otherwise
+// how a search came out
 export type SearchOutcome = 'ok' | 'failed';
-export type UnrankedReason = 'busy' | 'away' | 'timeout' | 'failed';
 
 // Searches, timed and counted for monitoring (README, Metrics)
 export abstract class SearchMetrics {
   abstract searched(outcome: SearchOutcome, seconds: number): void;
-  abstract unranked(reason: UnrankedReason): void;
 }
 
 // What catalog is told when bytes are let go: the hashes of the members of

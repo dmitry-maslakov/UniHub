@@ -1,10 +1,8 @@
 import { PluginName } from '@app/kernel';
-import { FakeEmbedder } from '../../../test/fake-models.js';
 import { sha256 } from '../../../test/sha256.js';
 import { chunksOf } from '../domain/chunks.js';
 import type { Representation } from '../domain/representation.js';
 import { IndexText } from './index-text.js';
-import type { Embedder } from './ports.js';
 import {
   InMemoryRepresentations,
   InMemoryTextIndex,
@@ -19,16 +17,12 @@ const text = (version: number, parts: string[]): Representation => ({
   parts,
 });
 
-// BM25 only unless an embedder is given
-async function indexing(
-  saved: Representation[],
-  embedder: Embedder | null = null,
-) {
+async function indexing(saved: Representation[]) {
   const representations = new InMemoryRepresentations();
   for (const representation of saved)
     await representations.save(representation);
   const index = new InMemoryTextIndex();
-  return { index, indexText: new IndexText(representations, index, embedder) };
+  return { index, indexText: new IndexText(representations, index) };
 }
 
 describe('IndexText', () => {
@@ -89,57 +83,5 @@ describe('IndexText', () => {
     await indexText.run({ hash, processor, version: 1 });
 
     expect(index.texts.size).toBe(0);
-  });
-
-  it("embeds the chunks in one call, the job's signal with it, each indexed with its vector", async () => {
-    const embedder = new FakeEmbedder(4);
-    const embed = vi.spyOn(embedder, 'embed');
-    const parts = Array.from({ length: 19 }, (_, i) => `page ${i + 1}`);
-    const { index, indexText } = await indexing([text(1, parts)], embedder);
-    const { signal } = new AbortController();
-
-    await indexText.run({ hash, processor, version: 1 }, signal);
-
-    expect(embed.mock.calls).toEqual([
-      [chunksOf(parts).map(({ text }) => text), signal],
-    ]);
-    const [{ chunks }] = index.texts.values();
-    expect(chunks).toEqual(
-      await Promise.all(
-        chunksOf(parts).map(async (chunk) => ({
-          ...chunk,
-          vector: (await embedder.embed([chunk.text]))[0],
-        })),
-      ),
-    );
-  });
-
-  it('embeds nothing of a text without parts', async () => {
-    const embedder = new FakeEmbedder(4);
-    const embed = vi.spyOn(embedder, 'embed');
-    const { index, indexText } = await indexing([text(1, [])], embedder);
-
-    await indexText.run({ hash, processor, version: 1 });
-
-    expect(embed).not.toHaveBeenCalled();
-    expect([...index.texts.values()][0].chunks).toEqual([]);
-  });
-
-  it('indexes nothing when the embed fails or is stopped, the text there as it was', async () => {
-    const embedder = new FakeEmbedder(4);
-    const away = new Error('the embedder is away');
-    vi.spyOn(embedder, 'embed').mockRejectedValueOnce(away);
-    const { index, indexText } = await indexing(
-      [text(2, ['page 1', 'page 2'])],
-      embedder,
-    );
-    await index.put({ hash, processor, version: 1 }, chunksOf(['before']));
-
-    await expect(indexText.run({ hash, processor, version: 2 })).rejects.toBe(
-      away,
-    );
-    expect([...index.texts.values()].map(({ key }) => key.version)).toEqual([
-      1,
-    ]);
   });
 });
