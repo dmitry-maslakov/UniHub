@@ -1,16 +1,12 @@
 import type { INestApplication } from '@nestjs/common';
 import { QueryBus } from '@nestjs/cqrs';
-import {
-  ALL_GROUP,
-  GroupEpochQuery,
-  GroupsOfUserQuery,
-} from '../src/identity/contracts.js';
+import { ALL_GROUP, GroupsOfUserQuery } from '../src/identity/contracts.js';
 import type { Mail } from '../src/identity/domain/mailer.js';
 import { bootApp } from './app.js';
 import { accounts, ORIGIN } from './accounts.js';
 
 // The admin routes of groups, and that a change of who is in one counts on
-// the very next call, through postgres and the redis epoch. What the rule and
+// the very next call, read from postgres. What the rule and
 // the commands decide is checked on fakes (groups.spec, group.handlers.spec);
 // here the repository's own version of the rule (members) must agree.
 
@@ -31,18 +27,15 @@ describe('groups', { timeout: 30_000 }, () => {
   });
   const groupsOf = (id: string) =>
     app.get(QueryBus).execute(new GroupsOfUserQuery(id));
-  const epoch = () => app.get(QueryBus).execute(new GroupEpochQuery());
 
   let admin: ReturnType<typeof as>;
   let student: ReturnType<typeof as>;
   let anaId: string;
   let adminCookie: string;
-  let studentCookie: string;
 
   beforeAll(async () => {
     app = await bootApp({ mails });
-    studentCookie = await signUp('ana@student.groups.test');
-    student = as(studentCookie);
+    student = as(await signUp('ana@student.groups.test'));
     adminCookie = await signUp('admin@groups.test');
     admin = as(adminCookie);
     await makeAdmin('admin@groups.test');
@@ -118,9 +111,7 @@ describe('groups', { timeout: 30_000 }, () => {
     ).body as { id: string };
     expect(await groupsOf(anaId)).toEqual([ALL_GROUP]);
 
-    const before = await epoch();
     await admin.put(`/api/admin/groups/${id}/members/${anaId}`).expect(204);
-    expect(await epoch()).toBeGreaterThan(before);
     expect(await groupsOf(anaId)).toEqual([ALL_GROUP, id]);
 
     const members = await admin
@@ -130,12 +121,8 @@ describe('groups', { timeout: 30_000 }, () => {
       expect.objectContaining({ userId: anaId, source: 'manual' }),
     ]);
 
-    const mid = await epoch();
     await admin.put(`/api/admin/groups/${id}/members/${anaId}`).expect(204);
-    expect(await epoch()).toBe(mid);
-
     await admin.delete(`/api/admin/groups/${id}/members/${anaId}`).expect(204);
-    expect(await epoch()).toBeGreaterThan(mid);
     expect(await groupsOf(anaId)).toEqual([ALL_GROUP]);
 
     await admin.put(`/api/admin/groups/${id}/members/nobody`).expect(404);
@@ -190,9 +177,8 @@ describe('groups', { timeout: 30_000 }, () => {
     ]);
   });
 
-  it('raises the epoch when a user is banned or let back, through Better Auth', async () => {
+  it('counts a ban or its lifting, through Better Auth, from the very next call', async () => {
     const id = await userId('bo@rule.test');
-    const ana = await userId('ana@student.groups.test');
     const { id: group } = (
       await admin
         .post('/api/admin/groups', { slug: 'banned', name: 'Banned' })
@@ -201,20 +187,9 @@ describe('groups', { timeout: 30_000 }, () => {
     await admin.put(`/api/admin/groups/${group}/members/${id}`).expect(204);
     expect(await groupsOf(id)).toEqual([ALL_GROUP, group]);
 
-    const before = await epoch();
     await post('/admin/ban-user', { userId: id }, adminCookie).expect(200);
-    expect(await epoch()).toBeGreaterThan(before);
     expect(await groupsOf(id)).toEqual([]);
-
-    const banned = await epoch();
     await post('/admin/unban-user', { userId: id }, adminCookie).expect(200);
-    expect(await epoch()).toBeGreaterThan(banned);
     expect(await groupsOf(id)).toEqual([ALL_GROUP, group]);
-
-    // a name is no business of a group's
-    const same = await epoch();
-    await post('/update-user', { name: 'Ana B.' }, studentCookie).expect(200);
-    expect(await epoch()).toBe(same);
-    expect(await groupsOf(ana)).toContain(ALL_GROUP);
   });
 });

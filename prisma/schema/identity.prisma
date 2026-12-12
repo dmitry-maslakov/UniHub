@@ -1,23 +1,22 @@
 // users and their sign-in data, made by Better Auth: npm run auth:generate
-// adds what new plugins need and keeps the rest. Group, GroupMember and
-// UserEmail are ours
+// adds what new plugins need and keeps the rest. Group and GroupMember
+// are ours
 
 model User {
-  id            String         @id
+  id            String        @id
   name          String
   email         String
-  emailVerified Boolean        @default(false)
+  emailVerified Boolean       @default(false)
   image         String?
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
   role          String?
-  banned        Boolean?       @default(false)
+  banned        Boolean?      @default(false)
   banReason     String?
   banExpires    DateTime?
   sessions      Session[]
   accounts      Account[]
   groups        GroupMember[]
-  emails        UserEmail[]
 
   oauthclients       OauthClient[]
   oauthrefreshtokens OauthRefreshToken[]
@@ -155,26 +154,6 @@ model GroupMember {
 
   @@id([groupId, userId])
   @@index([userId])
-}
-
-// A school email: an address a user proves theirs by a code sent to it,
-// besides the one they sign in with, for the groups that take members by
-// their email's domain. One user's once verified (the partial unique);
-// while waiting for its code, several may have added it. The code is kept
-// hashed, with when it was sent, until when it holds and the tries spent.
-model UserEmail {
-  userId        String
-  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  email         String
-  verifiedAt    DateTime?
-  codeHash      String?
-  codeSentAt    DateTime?
-  codeExpiresAt DateTime?
-  codeAttempts  Int       @default(0)
-  createdAt     DateTime  @default(now())
-
-  @@id([userId, email])
-  @@unique([email], where: raw("\"verifiedAt\" IS NOT NULL"))
 }
 
 model Jwks {

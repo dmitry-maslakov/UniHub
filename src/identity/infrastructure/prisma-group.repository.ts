@@ -111,25 +111,19 @@ export class PrismaGroupRepository extends GroupRepository {
         emailVerified: true,
         banned: true,
         banExpires: true,
-        emails: {
-          where: { verifiedAt: { not: null } },
-          select: { email: true },
-        },
       },
     });
     return (
       row && {
         email: row.email,
         emailVerified: row.emailVerified,
-        verifiedEmails: row.emails.map((e) => e.email),
         ban: row.banned ? new Ban(row.banExpires) : null,
       }
     );
   }
 
-  // The rule's members are found by their emails, the primary and the
-  // school ones verified, not kept as rows, so a change of the rule or of
-  // someone's email counts at once. Better Auth keeps emails in lower case.
+  // The rule's members are found by their verified email, not kept as
+  // rows, so a change of the rule or of someone's email counts at once. Better Auth keeps emails in lower case.
   async members(
     group: Group,
     { limit, offset }: { limit: number; offset: number },
@@ -138,16 +132,10 @@ export class PrismaGroupRepository extends GroupRepository {
       where: {
         OR: [
           { groups: { some: { groupId: group.id } } },
-          ...group.emailDomains.flatMap((domain) => {
-            const email = {
-              endsWith: `@${domain}`,
-              mode: 'insensitive' as const,
-            };
-            return [
-              { emailVerified: true, email },
-              { emails: { some: { verifiedAt: { not: null }, email } } },
-            ];
-          }),
+          ...group.emailDomains.map((domain) => ({
+            emailVerified: true,
+            email: { endsWith: `@${domain}`, mode: 'insensitive' as const },
+          })),
         ],
       },
       select: {
