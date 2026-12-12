@@ -8,18 +8,14 @@ import { AuthenticateAgent } from './application/authenticate-agent.js';
 import {
   AddMemberHandler,
   CreateGroupHandler,
-  DeleteGroupHandler,
   GroupsOfUserHandler,
-  ListGroupMembersHandler,
   ListGroupsHandler,
   RemoveMemberHandler,
   UpdateGroupHandler,
-} from './application/group.handlers.js';
-import { IsAdminHandler } from './application/is-admin.handler.js';
+} from './infrastructure/group.handlers.js';
 import { StandingHandler } from './application/standing.handler.js';
 import { AccessTokens } from './domain/access-tokens.js';
 import { UserDeletedEvent } from './domain/events.js';
-import { GroupRepository } from './domain/groups.js';
 import { Mailer } from './domain/mailer.js';
 import { ReaderRepository } from './domain/reader.js';
 import { identityConfig } from './identity.config.js';
@@ -37,7 +33,6 @@ import {
   mcpSettings,
   TrustedOrigins,
 } from './infrastructure/mcp-settings.js';
-import { PrismaGroupRepository } from './infrastructure/prisma-group.repository.js';
 import { GroupsController } from './infrastructure/http/groups.controller.js';
 import { PrismaReaderRepository } from './infrastructure/prisma-reader.repository.js';
 import { SignInMethodsController } from './infrastructure/http/sign-in-methods.controller.js';
@@ -94,18 +89,14 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
     StandingHandler,
     CreateGroupHandler,
     UpdateGroupHandler,
-    DeleteGroupHandler,
     AddMemberHandler,
     RemoveMemberHandler,
     GroupsOfUserHandler,
     ListGroupsHandler,
-    ListGroupMembersHandler,
-    IsAdminHandler,
     AuthenticateAgent,
     ...mcpSettings,
     { provide: AccessTokens, useClass: BetterAuthAccessTokens },
     { provide: ReaderRepository, useClass: PrismaReaderRepository },
-    { provide: GroupRepository, useClass: PrismaGroupRepository },
   ],
   // for AgentGuard and AgentChallengeFilter, wherever a route says
   // @McpAuth(), for MCP's Origin check, and for the pages its tools name

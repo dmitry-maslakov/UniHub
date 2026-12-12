@@ -34,7 +34,6 @@ Declined:
 - Trusted Types and styles without `'unsafe-inline'` in the web app's CSP: Mantine writes its theme's `<style>` through `innerHTML` and a component's variables into its `style` attribute; scripts, images, fonts and connections stay `'self'`, so an injected style can't call out
 - racing an unpacker's `next()` against the walk's signal: an unpacker passes the signal to every wait (the sdk says so), and a race would only leave one that stalls anyway behind, still holding what it opened: `return()` waits for the `next()` before it
 - a role or flag of its own for the commands run in the app's pod (`connector-key`, `connections-seed`): `commandContext()` in `main.ts` blanks `METRICS_PORT` and `GRPC_URL` before the context is made, the settings every module reads (each namespace's `registerAs` reads the environment when its module is made)
-- a connector's refusal with its form again (`{ form, error }`) answered as a form with an error: it's the refusal, and the person still has the step they were on
 - a lock (`pg_advisory_xact_lock`) on the one connection per user of a perUser connector: Configure checks and then saves outside one transaction, as it does a kind's `multiple: false`, so two at once may both go through; the user removes one, and a lock in the save alone wouldn't cover the check
 - a built-in connector's traits (trust, `perUser`, `confirms`) kept only as first found: `saveBuiltin` writes what its code declares at every boot, and connections made before a change keep the space they were made with; a connector that changes its trust is a new one, by another name
 
@@ -43,6 +42,7 @@ Put off:
 - dropping `WantedCourse` in a migration of its own, once no app from before #200 can still run beside the new one (README, Updating)
 - dropping `apikey` in a migration of its own, once no app from before #260 can still run beside the new one (README, Updating)
 - dropping `Connector.url` and the `http` transport in a migration of its own, once no app from before #262 can still run beside the new one (README, Updating); the hub calls no connector since, an external one only calls it over gRPC (OpenRun)
+- dropping `Connector.ownerUserId` in a migration of its own, once no app from before #264 can still run beside the new one (README, Updating): nothing sets it, a personal connector is a perUser one
 - Better Auth's rate limits in Redis (`secondaryStorage`): in memory is right for the one instance there is; with a second one, they'd need sharing
 - Better Auth reads the client's address from `X-Forwarded-For` regardless of `TRUST_PROXY`: right behind caddy, which overwrites it; in production the app runs only behind it. Behind a proxy with a header of its own, `CLIENT_IP_HEADERS` names it (README, Deploy)
 - monitoring: traces, errors and logs go to NestJS Observe (see AGENTS.md), on OpenTelemetry's global providers; the metrics stay on the app's own `MeterProvider`, served only to a scraper on `METRICS_PORT` (README, Metrics), so neither gets the other's. Alerts on them (downtime, dead letters, a connector's last success) are the scraper's to set; disk space isn't among them

@@ -438,7 +438,7 @@ describe('CanvasConnector, as a person connects', () => {
     options: { sites?: string[] | null; signal?: AbortSignal } = {},
   ) =>
     connector(options.sites ?? null).configure(
-      { kind: 'account', step: '', answers, owner: 'user' },
+      { kind: 'account', answers, owner: 'user' },
       options.signal ?? going,
     );
   const own = { site: CANVAS_URL, token: TOKEN };

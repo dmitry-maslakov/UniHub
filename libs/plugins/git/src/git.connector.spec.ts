@@ -14,7 +14,7 @@ const connector = () =>
 
 const ask = (url: unknown) =>
   connector().configure(
-    { kind: 'repo', step: '', answers: { url }, owner: 'user' },
+    { kind: 'repo', answers: { url }, owner: 'user' },
     signal,
   );
 

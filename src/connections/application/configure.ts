@@ -20,7 +20,6 @@ import {
 import {
   checkOwner,
   kindOf,
-  usableBy,
   type ConnectorEntry,
 } from '../domain/connector.js';
 import {
@@ -28,7 +27,6 @@ import {
   ConfigureRefusedError,
   ConnectorUnavailableError,
   NoSuchConnectorError,
-  NoSuchGroupError,
   OnePerOwnerError,
   PerUserConnectorError,
   SeedNotSettledError,
@@ -40,20 +38,7 @@ import { plainText } from '../domain/plain-text.js';
 import { SecretsVault } from '../domain/secrets-vault.js';
 import { Connections } from './connections.js';
 import { Connectors } from './connectors.js';
-import { AdminsPort, ConnectorTransport, GroupsPort } from './ports.js';
-import { formView, type FormView } from './views.js';
-
-// A step of Configure as the person answers it: the step's name (none for
-// the first), and the answers to its fields and the earlier steps'
-export interface ConfigureInput {
-  step?: string;
-  answers: JsonObject;
-}
-
-// the next step's form, or the connection it settled
-export type ConfigureOutcome =
-  | { form: FormView; connection?: undefined }
-  | { connection: Connection; form?: undefined };
+import { ConnectorTransport } from './ports.js';
 
 const OWNER_KINDS = { user: OwnerKind.USER, group: OwnerKind.GROUP };
 
@@ -67,8 +52,8 @@ export interface Seeded {
 }
 
 // Configure (connectors-v3.md, §8): the hub hands the person's answers to
-// the connector, step by step, till it settles a connection, or refuses
-// what was answered in words of its own. The hub reads nothing of the
+// the connector, which settles a connection, or refuses what was answered
+// in words of its own. The hub reads nothing of the
 // answers: what a source takes is the connector's to say. Then it keeps
 // the connection: its secrets sealed with its settings, one per owner and
 // account of the source.
@@ -80,8 +65,6 @@ export class Configure {
     private readonly connections: ConnectionRepository,
     private readonly owned: Connections,
     private readonly vault: SecretsVault,
-    private readonly groups: GroupsPort,
-    private readonly admins: AdminsPort,
     private readonly events: EventBus,
   ) {}
 
@@ -91,64 +74,46 @@ export class Configure {
     userId: string,
     connectorId: string,
     kind: string,
-    input: ConfigureInput,
+    answers: JsonObject,
   ) {
-    const connector = await this.connectors.usable(connectorId, userId);
+    const connector = await this.connectors.get(connectorId);
     if (connector.perUser) throw new PerUserConnectorError(connectorId);
-    return this.configure(connector, kind, userOwner(userId), input, null);
+    return this.configure(connector, kind, userOwner(userId), answers, null);
   }
 
   // The user's one connection of a perUser connector, as the hub makes it
-  // on first use (OwnConnections): no answers, nobody to answer a step.
+  // on first use (OwnConnections): no answers.
   // NoSuchConnectorError for a connector that isn't perUser
   async perUser(userId: string, connector: ConnectorEntry, kind: string) {
-    if (!connector.perUser || !usableBy(connector, userId))
-      throw new NoSuchConnectorError(connector.id);
-    return this.configure(
-      connector,
-      kind,
-      userOwner(userId),
-      { answers: {} },
-      null,
-    );
+    if (!connector.perUser) throw new NoSuchConnectorError(connector.id);
+    return this.configure(connector, kind, userOwner(userId), {}, null);
   }
 
-  // a group's connection, which only an admin makes
-  async forGroup(
-    actorId: string,
-    groupId: string,
-    connectorId: string,
-    kind: string,
-    input: ConfigureInput,
-  ) {
-    if (
-      !(await this.admins.isAdmin(actorId)) ||
-      !(await this.groups.exists(groupId))
-    )
-      throw new NoSuchGroupError(groupId);
-    const connector = await this.connectors.get(connectorId);
-    return this.configure(connector, kind, groupOwner(groupId), input, null);
-  }
-
-  // A connection configured again, by its owner or (a group's) an admin;
-  // a perUser connector's never is (PerUserConnectorError)
-  async again(actorId: string, connectionId: string, input: ConfigureInput) {
-    const connection = await this.owned.changeableBy(actorId, connectionId);
+  // A connection configured again, by its owner; a perUser connector's
+  // never is (PerUserConnectorError)
+  async again(userId: string, connectionId: string, answers: JsonObject) {
+    const connection = await this.owned.changeableBy(userId, connectionId);
     const { connectorId, kind } = connection.snapshot;
     const connector = await this.connectors.get(connectorId);
     if (connector.perUser) throw new PerUserConnectorError(connectorId);
-    return this.configure(connector, kind, connection.owner, input, connection);
+    return this.configure(
+      connector,
+      kind,
+      connection.owner,
+      answers,
+      connection,
+    );
   }
 
-  // A group's connection the operator declares (connections:seed): the
-  // answers of one step, as an admin would give them. It's the connection
+  // A group's connection the operator declares (connections:seed), as the
+  // connector settles its answers. It's the connection
   // there is when the connector settles the same account of the source
   // (Configure's own rule) or, failing that, one of the kind with the same
   // label; `label` names it in place of the connector's. Left as it is when
   // what's settled is what it has, so a second seed changes nothing. The
   // group is the seed's to have found: it names no actor, as it runs in the
-  // hub's process. A connector that asks for another step, or settles
-  // secrets, is refused: secrets are never declared.
+  // hub's process. A connector that settles secrets is refused: secrets are
+  // never declared.
   async seed(
     groupId: string,
     connectorId: string,
@@ -175,7 +140,7 @@ export class Configure {
 
   // The group's connection a seed entry names, as seed() finds it, saving
   // nothing: null for none. For the seed's entries marked removed, so a
-  // connector that no longer settles them (the source gone, a step more)
+  // connector that no longer settles them (the source gone)
   // leaves it found by its kind and `fallbackLabel` alone
   async seeded(
     groupId: string,
@@ -222,16 +187,7 @@ export class Configure {
     const owner = groupOwner(groupId);
     const kind = kindOf(connector, kindId);
     checkOwner(connector, kind, owner);
-    const response = await this.ask(connector, kind, owner, '', answers);
-    if (response.userError !== undefined)
-      throw new ConfigureRefusedError(
-        plainText(response.userError, connector.trust),
-      );
-    if (response.next.case === 'form')
-      throw new SeedNotSettledError(connectorId, 'it asks for another step');
-    if (response.next.case !== 'done')
-      throw new ConnectorUnavailableError(connector.id, 'no answer');
-    const settled = configuredOf(connector.id, response.next.value);
+    const settled = await this.settled(connector, kind, owner, answers);
     if (Object.keys(settled.secrets).length)
       throw new SeedNotSettledError(connectorId, 'it settles secrets');
     const configured = { ...settled, label: label?.trim() || settled.label };
@@ -253,39 +209,41 @@ export class Configure {
     connector: ConnectorEntry,
     kindId: string,
     owner: Owner,
-    { step = '', answers }: ConfigureInput,
+    answers: JsonObject,
     existing: Connection | null,
-  ): Promise<ConfigureOutcome> {
+  ) {
     const kind = kindOf(connector, kindId);
     checkOwner(connector, kind, owner);
-    const response = await this.ask(connector, kind, owner, step, answers);
+    return this.settle(
+      connector,
+      kind,
+      owner,
+      await this.settled(connector, kind, owner, answers),
+      existing,
+    );
+  }
+
+  // what the connector settles of the answers, or its refusal
+  private async settled(
+    connector: ConnectorEntry,
+    kind: ConnectionKind,
+    owner: Owner,
+    answers: JsonObject,
+  ) {
+    const response = await this.ask(connector, kind, owner, answers);
     if (response.userError !== undefined)
       throw new ConfigureRefusedError(
         plainText(response.userError, connector.trust),
       );
-    switch (response.next.case) {
-      case 'form':
-        return { form: formView(response.next.value) };
-      case 'done':
-        return {
-          connection: await this.settle(
-            connector,
-            kind,
-            owner,
-            configuredOf(connector.id, response.next.value),
-            existing,
-          ),
-        };
-      default:
-        throw new ConnectorUnavailableError(connector.id, 'no answer');
-    }
+    if (response.next.case !== 'done')
+      throw new ConnectorUnavailableError(connector.id, 'no settled answer');
+    return configuredOf(connector.id, response.next.value);
   }
 
   private async ask(
     connector: ConnectorEntry,
     kind: ConnectionKind,
     owner: Owner,
-    step: string,
     answers: JsonObject,
   ): Promise<ConfigureResponse> {
     // an external connector is never called: its manifest's fields are
@@ -296,7 +254,6 @@ export class Configure {
         connector,
         create(ConfigureRequestSchema, {
           kind: kind.id,
-          step,
           answersJson: JSON.stringify(answers),
           ownerKind: OWNER_KINDS[owner.type],
         }),

@@ -37,16 +37,6 @@ export class NoSuchConnectionError extends NotFoundError {
   }
 }
 
-// No group of that id, or the one asking is no admin, the only ones who
-// connect for a group: one answer for both
-export class NoSuchGroupError extends NotFoundError {
-  readonly reason = 'NO_SUCH_GROUP';
-
-  constructor(readonly groupId: string) {
-    super('no such group');
-  }
-}
-
 // The kind is not for this owner: its manifest names other owners, or the
 // connector is someone's personal one, which only its owner connects with
 export class OwnerNotAllowedError extends InvalidError {
@@ -167,7 +157,7 @@ export class AccountConnectedError extends ConflictError {
 }
 
 // A connection the seed (connections:seed) can't declare: its connector
-// asks for more than one step, or settles secrets, which are never declared
+// settles secrets, which are never declared
 export class SeedNotSettledError extends UnprocessableError {
   readonly reason = 'SEED_NOT_SETTLED';
 

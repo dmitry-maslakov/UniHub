@@ -96,7 +96,6 @@ describe('PmwikiConnector', () => {
       expect(
         await connector().configure({
           kind: 'wiki',
-          step: '',
           answers: { url: 'https://faculty.example.edu/ana' },
           owner: 'group',
         }),
@@ -120,7 +119,6 @@ describe('PmwikiConnector', () => {
     ])('refuses %j as plain text', async (url) => {
       const answer = await connector().configure({
         kind: 'wiki',
-        step: '',
         answers: { url },
         owner: 'group',
       });

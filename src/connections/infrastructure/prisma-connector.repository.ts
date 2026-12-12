@@ -46,7 +46,6 @@ const toEntry = (row: Row): ConnectorEntry => ({
   id: row.id,
   transport: transportOf(row),
   trust: row.trust,
-  ownerUserId: row.ownerUserId,
   perUser: row.perUser,
   confirms: row.confirms,
   manifest: manifestOf(row.manifest),
@@ -106,7 +105,6 @@ export class PrismaConnectorRepository extends ConnectorRepository {
           id: connector.id,
           transport: connector.transport,
           trust: connector.trust,
-          ownerUserId: connector.ownerUserId,
           perUser: connector.perUser,
           confirms: connector.confirms,
           ...(connector.manifest && {
@@ -128,12 +126,6 @@ export class PrismaConnectorRepository extends ConnectorRepository {
     await this.txHost.tx.connector.update({
       where: { id },
       data: { manifest: manifestJson(manifest), announcedAt: at },
-    });
-  }
-
-  async removeOwnedBy(userId: string) {
-    await this.txHost.tx.connector.deleteMany({
-      where: { ownerUserId: userId, trust: 'personal' },
     });
   }
 }

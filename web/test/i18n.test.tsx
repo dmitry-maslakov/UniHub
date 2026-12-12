@@ -142,7 +142,6 @@ describe('languages', () => {
                 title: 'Canvas nalog',
                 description: null,
                 multiple: false,
-                stepped: false,
                 fields: [],
               },
             ],

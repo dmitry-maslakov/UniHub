@@ -6,7 +6,7 @@ export interface GroupData {
   emailDomains: readonly string[];
 }
 
-// Groups, set by admins (@Roles at the route), so these name no actor
+// Groups, set by the seed and admins, so these name no actor
 export class CreateGroupCommand extends Command<{ id: string }> {
   constructor(public readonly data: GroupData) {
     super();
@@ -18,12 +18,6 @@ export class UpdateGroupCommand extends Command<void> {
     public readonly groupId: string,
     public readonly data: Partial<Pick<GroupData, 'name' | 'emailDomains'>>,
   ) {
-    super();
-  }
-}
-
-export class DeleteGroupCommand extends Command<void> {
-  constructor(public readonly groupId: string) {
     super();
   }
 }

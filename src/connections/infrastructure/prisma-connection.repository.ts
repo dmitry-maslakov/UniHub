@@ -60,14 +60,6 @@ export class PrismaConnectionRepository extends ConnectionRepository {
     return rows.map(toConnection);
   }
 
-  async ofGroups() {
-    const rows = await this.txHost.tx.connection.findMany({
-      where: { ownerType: 'group' },
-      orderBy: [{ ownerId: 'asc' }, { createdAt: 'asc' }],
-    });
-    return rows.map(toConnection);
-  }
-
   async ofKind(connectorId: string, kind: string, owner: Owner) {
     const rows = await this.txHost.tx.connection.findMany({
       where: { connectorId, kind, ...ownerIs(owner) },

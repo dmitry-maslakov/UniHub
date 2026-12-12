@@ -38,26 +38,9 @@ export const builtin = (id: string, kinds?: object[]): ConnectorEntry => ({
   id,
   transport: 'builtin',
   trust: 'trusted',
-  ownerUserId: null,
   perUser: false,
   confirms: true,
   manifest: manifest(id, kinds),
-});
-
-export const personal = (id: string, ownerUserId: string): ConnectorEntry => ({
-  id,
-  transport: 'grpc',
-  trust: 'personal',
-  ownerUserId,
-  perUser: false,
-  confirms: true,
-  manifest: manifest(id, [
-    {
-      id: 'mine',
-      title: 'Mine',
-      owners: ['OWNER_KIND_USER', 'OWNER_KIND_GROUP'],
-    },
-  ]),
 });
 
 // a built-in one every user connects for themselves (uploads, say): no

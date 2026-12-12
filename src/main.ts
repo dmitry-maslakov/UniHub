@@ -8,7 +8,7 @@ import { AppModule } from './app.module.js';
 import { appOptions, configureApp } from './app.setup.js';
 import { redisConfig } from './platform/redis/redis.config.js';
 import { roleConfig } from './platform/role/role.config.js';
-import { issueConnectorKey } from './connections/cli/connector-key.js';
+import { connectorKey } from './connections/cli/connector-key.js';
 import { seedConnections } from './connections/cli/connections-seed.js';
 import {
   exitCodeFor,
@@ -17,8 +17,9 @@ import {
   pendingJobs,
 } from './processing/contracts.js';
 
-// npm run connector:key -- <connector>: a key for an external connector,
-// printed once; with APP_ROLE=api, so nothing else runs meanwhile
+// npm run connector:key -- <connector> [list | revoke <id>]: a key for an
+// external connector, printed once, its keys, or one revoked; with
+// APP_ROLE=api, so nothing else runs meanwhile
 const CONNECTOR_KEY = 'connector-key';
 
 // npm run connections:seed -- <file|->: groups, external connectors and
@@ -64,7 +65,7 @@ async function bootstrap() {
   if (process.argv[2] === MODELS_PENDING) return modelsPending();
   if (process.argv[2] === CONNECTOR_KEY) {
     const app = await commandContext();
-    await issueConnectorKey(app, process.argv[3]);
+    await connectorKey(app, process.argv.slice(3));
     await app.close();
     return;
   }

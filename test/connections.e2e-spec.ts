@@ -3,9 +3,6 @@ import { create } from '@bufbuild/protobuf';
 import {
   ConfigureDoneSchema,
   ConfigureResponseSchema,
-  FieldSchema,
-  FieldType,
-  FormSchema,
   parseManifest,
   type ConfigureRequest,
 } from '@app/connector-kit';
@@ -15,9 +12,9 @@ import { PrismaService } from '../src/platform/database/prisma.service.js';
 import { accounts } from './accounts.js';
 import { bootApp } from './app.js';
 
-// A built-in connector of two steps: a login, then its password; the
-// connection it settles keeps the password secret and names the login as
-// the account of the source.
+// A built-in connector of a login and its password; the connection it
+// settles keeps the password secret and names the login as the account of
+// the source.
 @BuiltinConnector()
 @Injectable()
 class SchoolConnector {
@@ -32,34 +29,22 @@ class SchoolConnector {
         {
           id: 'account',
           title: 'Your account',
-          stepped: true,
-          fields: [{ key: 'login', label: 'Login', type: 'FIELD_TYPE_TEXT' }],
+          fields: [
+            { key: 'login', label: 'Login', type: 'FIELD_TYPE_TEXT' },
+            {
+              key: 'password',
+              label: 'Password',
+              type: 'FIELD_TYPE_TEXT',
+              secret: true,
+            },
+          ],
         },
       ],
     });
   }
 
-  async configure({ step, answersJson }: ConfigureRequest) {
+  async configure({ answersJson }: ConfigureRequest) {
     const answers = JSON.parse(answersJson) as Record<string, string>;
-    if (step !== 'password')
-      return create(ConfigureResponseSchema, {
-        next: {
-          case: 'form',
-          value: create(FormSchema, {
-            step: 'password',
-            title: 'Your password',
-            fields: [
-              create(FieldSchema, {
-                key: 'password',
-                label: 'Password',
-                type: FieldType.TEXT,
-                secret: true,
-                required: true,
-              }),
-            ],
-          }),
-        },
-      });
     return create(ConfigureResponseSchema, {
       next: {
         case: 'done',
@@ -78,7 +63,7 @@ class SchoolConnector {
 class SchoolModule {}
 
 // Connections through the routes, with a built-in connector found in
-// process: configured step by step, never read back with their secrets,
+// process: configured, never read back with their secrets,
 // one per owner and account, and gone with all that was read through them.
 // The rules themselves are the use cases' specs'.
 describe('connections', { timeout: 20_000 }, () => {
@@ -94,14 +79,8 @@ describe('connections', { timeout: 20_000 }, () => {
       .post('/api/me/connections/configure')
       .set('cookie', cookie)
       .send({ connector: 'school', kind: 'account', ...body });
-  // both steps, the answers of each
-  const connect = async (cookie: string, login: string) => {
-    await configure(cookie, { answers: { login } }).expect(200);
-    return configure(cookie, {
-      step: 'password',
-      answers: { login, password: `pw of ${login}` },
-    });
-  };
+  const connect = (cookie: string, login: string) =>
+    configure(cookie, { answers: { login, password: `pw of ${login}` } });
 
   beforeAll(async () => {
     app = await bootApp({ mails, imports: [SchoolModule] });
@@ -111,7 +90,7 @@ describe('connections', { timeout: 20_000 }, () => {
 
   afterAll(() => app.close());
 
-  it('lists the built-in connector with its first fields', async () => {
+  it('lists the built-in connector with its fields', async () => {
     const { body } = await http()
       .get('/api/connectors')
       .set('cookie', ana)
@@ -125,29 +104,20 @@ describe('connections', { timeout: 20_000 }, () => {
           expect.objectContaining({
             id: 'account',
             multiple: false,
-            stepped: true,
-            fields: [expect.objectContaining({ key: 'login', secret: false })],
+            fields: [
+              expect.objectContaining({ key: 'login', secret: false }),
+              expect.objectContaining({ key: 'password', secret: true }),
+            ],
           }),
         ],
       }),
     );
   });
 
-  it('configures a connection step by step, never reading its secrets back', async () => {
-    const first = await configure(ana, { answers: { login: 'ana' } }).expect(
-      200,
-    );
-    expect(first.body).toMatchObject({
-      connection: null,
-      form: {
-        step: 'password',
-        fields: [{ key: 'password', secret: true }],
-      },
-    });
-
+  it('configures a connection, never reading its secrets back', async () => {
     const second = await connect(ana, 'ana');
     expect(second.status).toBe(200);
-    const made = second.body.connection;
+    const made = second.body;
     expect(made).toMatchObject({
       connector: 'school',
       kind: 'account',
@@ -178,7 +148,7 @@ describe('connections', { timeout: 20_000 }, () => {
 
     const again = await connect(ana, 'ana');
     expect(again.status).toBe(200);
-    expect(again.body.connection.id).toBe(kept.id);
+    expect(again.body.id).toBe(kept.id);
 
     const other = await connect(ana, 'ana.second');
     expect(other.status).toBe(409);

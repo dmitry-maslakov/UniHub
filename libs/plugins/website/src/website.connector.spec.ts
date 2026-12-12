@@ -119,7 +119,6 @@ describe('WebsiteConnector', () => {
     it('settles the settings of a section, named by its name, once for a site and sitemap', async () => {
       const answer = await connector().configure({
         kind: 'section',
-        step: '',
         answers,
         owner: 'group',
       });
@@ -145,7 +144,6 @@ describe('WebsiteConnector', () => {
         (
           (await connector().configure({
             kind: 'section',
-            step: '',
             answers: { ...answers, ...rest },
             owner: 'group',
           })) as { done: { identity: string } }
@@ -159,7 +157,6 @@ describe('WebsiteConnector', () => {
     it('refuses what is no section as plain text', async () => {
       const answer = await connector().configure({
         kind: 'section',
-        step: '',
         answers: { ...answers, sitemap: '//elsewhere.example.org/x' },
         owner: 'group',
       });

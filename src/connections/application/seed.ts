@@ -27,7 +27,7 @@ export const seedDocument = z.strictObject({
       }),
     )
     .default([]),
-  // external connectors, as POST /api/admin/connectors registers them
+  // external connectors, registered when not there
   connectors: z
     .array(
       z.strictObject({
@@ -49,7 +49,7 @@ export const seedDocument = z.strictObject({
         // its label, which matches it to the one there is (the connector's
         // label when none is given)
         name: z.string().trim().min(1).max(200).optional(),
-        // the answers to the kind's form, as an admin would give them
+        // the answers to the kind's form
         settings: z.record(z.string(), z.json()).default({}),
         // the connection taken away, with all read through it; an entry
         // kept so marked removes nothing more on later runs
@@ -73,12 +73,12 @@ const domainsOf = (domains: readonly string[]) =>
     .sort()
     .join(',');
 
-// The hub made to match a seed document, through the use cases an admin's
-// routes use (connectors-v3-plan.md, step 19): groups created or changed,
+// The hub made to match a seed document (connectors-v3-plan.md, step 19):
+// groups created or changed,
 // external connectors registered, groups' connections configured with the
 // connector (Configure) and left alone when nothing of theirs changed. So
 // a second run changes nothing. Nothing the document doesn't name is
-// removed; a connection it marks `removed` is, as an admin removes one.
+// removed; a connection it marks `removed` is.
 // Each line stands on its own: one that fails leaves the rest.
 @Injectable()
 export class Seed {

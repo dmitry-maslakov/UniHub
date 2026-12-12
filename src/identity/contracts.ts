@@ -6,7 +6,6 @@ export {
 } from './application/commands.js';
 export {
   GroupsOfUserQuery,
-  IsAdminQuery,
   ListGroupsQuery,
   StandingQuery,
 } from './application/queries.js';

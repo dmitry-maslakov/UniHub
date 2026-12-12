@@ -52,232 +52,6 @@
         "tags": [
           "admin"
         ]
-      },
-      "post": {
-        "operationId": "GroupsController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "slug": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 64,
-                    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
-                  },
-                  "name": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200
-                  },
-                  "emailDomains": {
-                    "default": [],
-                    "maxItems": 50,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "maxLength": 253
-                    }
-                  }
-                },
-                "required": [
-                  "slug",
-                  "name"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CreatedGroupResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "for admins only"
-          },
-          "409": {
-            "description": "GROUP_SLUG_TAKEN"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "admin"
-        ]
-      }
-    },
-    "/api/admin/groups/{groupId}": {
-      "patch": {
-        "operationId": "GroupsController_update",
-        "parameters": [
-          {
-            "name": "groupId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200
-                  },
-                  "emailDomains": {
-                    "maxItems": 50,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "maxLength": 253
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": "the name and the domains are replaced; a member the rule takes or no longer takes counts from the next request"
-          },
-          "403": {
-            "description": "for admins only"
-          },
-          "404": {
-            "description": "no such group"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "admin"
-        ]
-      },
-      "delete": {
-        "operationId": "GroupsController_remove",
-        "parameters": [
-          {
-            "name": "groupId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "the group and its members are gone"
-          },
-          "403": {
-            "description": "for admins only"
-          },
-          "404": {
-            "description": "no such group"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "admin"
-        ]
-      }
-    },
-    "/api/admin/groups/{groupId}/members": {
-      "get": {
-        "operationId": "GroupsController_members",
-        "parameters": [
-          {
-            "name": "groupId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "default": 50,
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 200
-            }
-          },
-          {
-            "name": "offset",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "default": 0,
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "a page by email: manual members and those the rule takes",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/GroupMemberResponse"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "for admins only"
-          },
-          "404": {
-            "description": "no such group"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "admin"
-        ]
       }
     },
     "/api/admin/groups/{groupId}/members/{userId}": {
@@ -1451,14 +1225,9 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "step": {
-                    "description": "the step answered, as its form named it; none for the first",
-                    "type": "string",
-                    "maxLength": 256
-                  },
                   "answers": {
                     "writeOnly": true,
-                    "description": "the answers to the form's fields by their keys, the earlier steps' too; secret ones are never read back",
+                    "description": "the answers to the kind's fields by their keys; secret ones are never read back",
                     "default": {},
                     "type": "object",
                     "additionalProperties": {
@@ -1504,11 +1273,11 @@
         },
         "responses": {
           "200": {
-            "description": "the next step of the form, to answer with all the answers so far; or the connection, made (or, for the same account of the source, configured again)",
+            "description": "the connection, made (or, for the same account of the source, configured again)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConfigureResponse"
+                  "$ref": "#/components/schemas/ConnectionResponse"
                 }
               }
             }
@@ -1567,14 +1336,9 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "step": {
-                    "description": "the step answered, as its form named it; none for the first",
-                    "type": "string",
-                    "maxLength": 256
-                  },
                   "answers": {
                     "writeOnly": true,
-                    "description": "the answers to the form's fields by their keys, the earlier steps' too; secret ones are never read back",
+                    "description": "the answers to the kind's fields by their keys; secret ones are never read back",
                     "default": {},
                     "type": "object",
                     "additionalProperties": {
@@ -1606,11 +1370,11 @@
         },
         "responses": {
           "200": {
-            "description": "the next step of the form; or the connection, configured again, active again. Another account of the source makes a new connection in this one's place",
+            "description": "the connection, configured again, active again. Another account of the source makes a new connection in this one's place",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConfigureResponse"
+                  "$ref": "#/components/schemas/ConnectionResponse"
                 }
               }
             }
@@ -1713,337 +1477,6 @@
         ],
         "tags": [
           "connections"
-        ]
-      }
-    },
-    "/api/admin/connections": {
-      "get": {
-        "operationId": "AdminConnectionsController_list",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ConnectionResponse"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "admin"
-        ]
-      }
-    },
-    "/api/admin/connections/configure": {
-      "post": {
-        "operationId": "AdminConnectionsController_configure",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "step": {
-                    "description": "the step answered, as its form named it; none for the first",
-                    "type": "string",
-                    "maxLength": 256
-                  },
-                  "answers": {
-                    "writeOnly": true,
-                    "description": "the answers to the form's fields by their keys, the earlier steps' too; secret ones are never read back",
-                    "default": {},
-                    "type": "object",
-                    "additionalProperties": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "maxLength": 8192
-                        },
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "boolean"
-                        },
-                        {
-                          "type": "string",
-                          "nullable": true,
-                          "enum": [
-                            null
-                          ]
-                        }
-                      ]
-                    }
-                  },
-                  "connector": {
-                    "type": "string",
-                    "pattern": "^[a-z][a-z0-9_-]{0,63}$",
-                    "description": "the connector, as GET /connectors names it"
-                  },
-                  "kind": {
-                    "type": "string",
-                    "pattern": "^[a-z][a-z0-9_-]{0,63}$",
-                    "description": "one of the connector's kinds"
-                  },
-                  "group": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 128,
-                    "description": "the group it is for"
-                  }
-                },
-                "required": [
-                  "connector",
-                  "kind",
-                  "group"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "the next step of the form; or the group's connection, made (or, for the same account of the source, configured again)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConfigureResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "not answers the hub takes; or the connector settled what the hub cannot keep"
-          },
-          "403": {
-            "description": "sign in again: this needs a session signed in within a day"
-          },
-          "404": {
-            "description": "no such group, connector or kind (code NO_SUCH_GROUP, NO_SUCH_CONNECTOR, NO_SUCH_KIND)"
-          },
-          "409": {
-            "description": "the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED)"
-          },
-          "422": {
-            "description": "the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup"
-          },
-          "429": {
-            "description": "10 a minute"
-          },
-          "503": {
-            "description": "the connector could not be asked (code CONNECTOR_UNAVAILABLE); try again later"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "admin"
-        ]
-      }
-    },
-    "/api/admin/connectors": {
-      "get": {
-        "operationId": "AdminConnectorsController_list",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AdminConnectorResponse"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "admin"
-        ]
-      },
-      "post": {
-        "operationId": "AdminConnectorsController_register",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "pattern": "^[a-z][a-z0-9_-]{0,63}$",
-                    "description": "the connector's name, the one it announces itself by"
-                  }
-                },
-                "required": [
-                  "id"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": "registered, trusted; it makes connections once it announces itself"
-          },
-          "409": {
-            "description": "a connector of that name is there (code CONNECTOR_EXISTS)"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "admin"
-        ]
-      }
-    },
-    "/api/admin/connectors/{connector}/keys": {
-      "get": {
-        "operationId": "AdminConnectorsController_keysOf",
-        "parameters": [
-          {
-            "name": "connector",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "pattern": "^[a-z][a-z0-9_-]{0,63}$"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ConnectorKeyResponse"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "no such connector"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "admin"
-        ]
-      },
-      "post": {
-        "operationId": "AdminConnectorsController_issue",
-        "parameters": [
-          {
-            "name": "connector",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "pattern": "^[a-z][a-z0-9_-]{0,63}$"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IssuedKeyResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "no external connector of that name: a built-in one has none"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "admin"
-        ]
-      }
-    },
-    "/api/admin/connectors/{connector}/keys/{id}": {
-      "delete": {
-        "operationId": "AdminConnectorsController_revoke",
-        "parameters": [
-          {
-            "name": "connector",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "pattern": "^[a-z][a-z0-9_-]{0,63}$"
-            }
-          },
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "revoked: it opens nothing any more"
-          },
-          "404": {
-            "description": "no such key not revoked yet"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "admin"
         ]
       }
     },
@@ -2525,45 +1958,6 @@
           "slug",
           "name",
           "emailDomains"
-        ]
-      },
-      "CreatedGroupResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id"
-        ]
-      },
-      "GroupMemberResponse": {
-        "type": "object",
-        "properties": {
-          "userId": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "email": {
-            "type": "string"
-          },
-          "source": {
-            "type": "string",
-            "enum": [
-              "manual",
-              "rule"
-            ],
-            "description": "put there by an admin, or taken by the email rule"
-          }
-        },
-        "required": [
-          "userId",
-          "name",
-          "email",
-          "source"
         ]
       },
       "SourceCourseResponse": {
@@ -3466,7 +2860,6 @@
             "nullable": true
           },
           "fields": {
-            "description": "the first step's",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/FieldResponse"
@@ -3475,10 +2868,6 @@
           "multiple": {
             "type": "boolean",
             "description": "many connections of it per owner, or one"
-          },
-          "stepped": {
-            "type": "boolean",
-            "description": "more steps follow the first"
           }
         },
         "required": [
@@ -3486,8 +2875,7 @@
           "title",
           "description",
           "fields",
-          "multiple",
-          "stepped"
+          "multiple"
         ]
       },
       "ConnectorResponse": {
@@ -3601,142 +2989,6 @@
           "expiresAt",
           "createdAt",
           "perUser"
-        ]
-      },
-      "FormResponse": {
-        "type": "object",
-        "properties": {
-          "step": {
-            "type": "string",
-            "description": "the step to name when answering it"
-          },
-          "title": {
-            "type": "string"
-          },
-          "text": {
-            "type": "string",
-            "nullable": true,
-            "description": "what to say above the fields, plain text"
-          },
-          "fields": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/FieldResponse"
-            }
-          }
-        },
-        "required": [
-          "step",
-          "title",
-          "text",
-          "fields"
-        ]
-      },
-      "ConfigureResponse": {
-        "type": "object",
-        "properties": {
-          "form": {
-            "nullable": true,
-            "description": "the next step to answer; null once settled",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/FormResponse"
-              }
-            ]
-          },
-          "connection": {
-            "nullable": true,
-            "description": "the connection settled; null while steps remain",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ConnectionResponse"
-              }
-            ]
-          }
-        },
-        "required": [
-          "form",
-          "connection"
-        ]
-      },
-      "AdminConnectorResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "transport": {
-            "type": "string",
-            "enum": [
-              "builtin",
-              "grpc"
-            ]
-          },
-          "trust": {
-            "type": "string",
-            "enum": [
-              "trusted",
-              "personal"
-            ]
-          },
-          "described": {
-            "type": "boolean",
-            "description": "it described or announced itself: it makes connections"
-          },
-          "groupKinds": {
-            "description": "the kinds an admin connects for a group",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/KindResponse"
-            }
-          }
-        },
-        "required": [
-          "id",
-          "transport",
-          "trust",
-          "described",
-          "groupKinds"
-        ]
-      },
-      "ConnectorKeyResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "revokedAt": {
-            "format": "date-time",
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "required": [
-          "id",
-          "createdAt",
-          "revokedAt"
-        ]
-      },
-      "IssuedKeyResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "key": {
-            "type": "string",
-            "description": "the key, shown this once: the hub keeps only its hash"
-          }
-        },
-        "required": [
-          "id",
-          "key"
         ]
       },
       "RunResponse": {

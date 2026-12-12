@@ -78,44 +78,6 @@ export function groupIdsOf(
   return [ALL_GROUP, ...own];
 }
 
-// what an admin sees of a member
-export type MemberSource = 'manual' | 'rule';
-
-export abstract class GroupRepository {
-  abstract list(): Promise<Group[]>;
-  abstract findById(id: string): Promise<Group | null>;
-  // GroupSlugTakenError when another group has the slug
-  abstract create(data: {
-    slug: string;
-    name: string;
-    emailDomains: readonly string[];
-  }): Promise<Group>;
-  // null when there is no such group
-  abstract update(
-    id: string,
-    data: { name?: string; emailDomains?: readonly string[] },
-  ): Promise<Group | null>;
-  // false when there was none; its members go with it
-  abstract delete(id: string): Promise<boolean>;
-  abstract addMember(groupId: string, userId: string): Promise<void>;
-  abstract removeMember(groupId: string, userId: string): Promise<void>;
-  abstract manualGroupIds(userId: string): Promise<Set<string>>;
-  // null for an id no user has
-  abstract findPerson(userId: string): Promise<Person | null>;
-  // manual members and the users the rule takes, by email
-  abstract members(
-    group: Group,
-    page: { limit: number; offset: number },
-  ): Promise<GroupMemberView[]>;
-}
-
-export interface GroupMemberView {
-  userId: string;
-  name: string;
-  email: string;
-  source: MemberSource;
-}
-
 export class GroupNotFoundError extends NotFoundError {
   readonly reason = 'GROUP_NOT_FOUND';
 

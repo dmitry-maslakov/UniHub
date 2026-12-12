@@ -32,7 +32,6 @@ export default {
   },
   action: {
     connect: 'Connect',
-    continue: 'Continue',
     reconnect: 'Connect again',
     reconnectAria: 'Connect {{label}} again',
     sync: 'Read now',

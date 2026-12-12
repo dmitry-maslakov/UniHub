@@ -1,9 +1,7 @@
-import { create, fromJson, type JsonValue } from '@bufbuild/protobuf';
+import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import {
   ConfigureResponseSchema,
-  FieldSchema,
-  fieldSchema,
   OwnerKind,
   type ConfigureRequest,
   type ConfigureResponse,
@@ -19,7 +17,7 @@ import type { InProcessConnector } from './builtin-connector.js';
 // messages as one over the network is: the sdk's ConnectsSource speaks
 // plain objects, this turns them into the Connector service's.
 export class SdkConnector implements InProcessConnector {
-  // timeoutMs: a step's time, as a remote connector's call has
+  // timeoutMs: a call's time, as a remote connector's has
   constructor(
     private readonly source: ConnectsSource,
     private readonly timeoutMs: number,
@@ -29,7 +27,7 @@ export class SdkConnector implements InProcessConnector {
     return describe(this.source);
   }
 
-  // Past its time the step is given up whether or not the connector heeds
+  // Past its time the call is given up whether or not the connector heeds
   // the signal: the caller gets an error, as from a remote call's deadline
   async configure(request: ConfigureRequest): Promise<ConfigureResponse> {
     const signal = AbortSignal.timeout(this.timeoutMs);
@@ -42,7 +40,6 @@ export class SdkConnector implements InProcessConnector {
       this.source.configure(
         {
           kind: request.kind,
-          step: request.step,
           answers: answersOf(request.answersJson),
           owner: request.ownerKind === OwnerKind.GROUP ? 'group' : 'user',
         },
@@ -62,27 +59,7 @@ function answersOf(json: string): Record<string, unknown> {
     : {};
 }
 
-// A form's fields are checked as a manifest's are; one that isn't fails the
-// call. A refusal with the form again is the refusal: the person still has
-// the step they were on
 export function responseOf(answer: ConfigureAnswer): ConfigureResponse {
-  if ('form' in answer) {
-    const { step, title, text, fields } = answer.form;
-    return create(ConfigureResponseSchema, {
-      next: {
-        case: 'form',
-        value: {
-          step,
-          title,
-          text,
-          fields: fields.map((f) =>
-            fromJson(FieldSchema, fieldSchema.parse(f) as JsonValue),
-          ),
-        },
-      },
-      userError: answer.error,
-    });
-  }
   if ('done' in answer) {
     const { settings, secrets, label, identity, expiresAt } = answer.done;
     return create(ConfigureResponseSchema, {

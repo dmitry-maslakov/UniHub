@@ -29,7 +29,7 @@ export interface FormShape {
 
 const INPUT_MODE = { url: 'url', number: 'decimal', text: undefined } as const;
 
-// One step of a connector's form, drawn from its manifest: a field is text,
+// A connector's form, drawn from its manifest: a field is text,
 // a URL, a number, a choice or a box, a secret one a password that is never
 // filled in again. The connector's words (`text`, labels) are shown as
 // text, never as markup. Answers go up once the required ones are there;
@@ -46,7 +46,7 @@ export function ManifestForm({
   form: FormShape;
   submitLabel: string;
   pending: boolean;
-  // what the last send said, in place of the next step
+  // what the last send said
   error?: ReactNode;
   onSubmit: (answers: Answers) => void;
   onCancel?: () => void;

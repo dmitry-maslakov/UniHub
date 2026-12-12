@@ -6,13 +6,7 @@ import {
   NoSuchKeyError,
 } from '../domain/errors.js';
 import { hashOfKey } from '../domain/keys.js';
-import {
-  builtin,
-  manifest,
-  perUser,
-  personal,
-  setup,
-} from './connections.fakes.js';
+import { builtin, manifest, perUser, setup } from './connections.fakes.js';
 
 describe('Connectors', () => {
   it('keeps the built-in ones found, checked, under their own names', async () => {
@@ -31,7 +25,7 @@ describe('Connectors', () => {
     );
   });
 
-  it('keeps a built-in one that declares itself perUser as personal, of no owner', async () => {
+  it('keeps a built-in one that declares itself perUser as personal', async () => {
     const t = setup([]);
     t.builtinFound.manifests = [manifest('drop')];
     t.builtinFound.traits = { drop: { perUser: true, confirms: false } };
@@ -39,12 +33,8 @@ describe('Connectors', () => {
     expect(await t.registry.get('drop')).toMatchObject({
       transport: 'builtin',
       trust: 'personal',
-      ownerUserId: null,
       perUser: true,
       confirms: false,
-    });
-    expect(await t.registry.usable('drop', 'bob')).toMatchObject({
-      id: 'drop',
     });
   });
 
@@ -57,31 +47,21 @@ describe('Connectors', () => {
     );
   });
 
-  it("offers a user what they may connect, someone's personal one to them alone, a perUser one with no kind", async () => {
+  it('offers a user what they may connect, a perUser one with no kind', async () => {
     const t = setup([
       builtin('canvas'),
-      personal('mine', 'ana'),
       { ...builtin('quiet'), manifest: null },
       perUser('drop'),
     ]);
-    const offered = async (user: string, type: 'user' | 'group') =>
-      (await t.registry.offered(user, type)).map(({ connector, kinds }) => [
+    expect(
+      (await t.registry.offered()).map(({ connector, kinds }) => [
         connector.id,
         kinds.map((k) => k.id),
-      ]);
-    expect(await offered('ana', 'user')).toEqual([
-      ['canvas', ['token', 'repos']],
-      ['mine', ['mine']],
-      ['drop', []],
-    ]);
-    expect(await offered('bob', 'user')).toEqual([
+      ]),
+    ).toEqual([
       ['canvas', ['token', 'repos']],
       ['drop', []],
     ]);
-    expect(await offered('ana', 'group')).toEqual([['canvas', ['wiki']]]);
-    await expect(t.registry.usable('mine', 'bob')).rejects.toThrow(
-      NoSuchConnectorError,
-    );
   });
 
   it('takes what an external connector says it is, of its own name alone', async () => {

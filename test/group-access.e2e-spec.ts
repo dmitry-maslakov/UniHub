@@ -1,5 +1,10 @@
 import type { INestApplication } from '@nestjs/common';
+import { CommandBus } from '@nestjs/cqrs';
 import { topSlug } from '../src/catalog/contracts.js';
+import {
+  CreateGroupCommand,
+  UpdateGroupCommand,
+} from '../src/identity/contracts.js';
 import type { Mail } from '../src/identity/domain/mailer.js';
 import { bootApp } from './app.js';
 import { accounts, ORIGIN } from './accounts.js';
@@ -39,13 +44,15 @@ describe('group access', { timeout: 30_000 }, () => {
     admin = await signUp('admin@group-access.test');
     await makeAdmin('admin@group-access.test');
 
-    const created = await http()
-      .post('/api/admin/groups')
-      .set('origin', ORIGIN)
-      .set('cookie', admin)
-      .send({ slug: 'ftn', name: 'FTN', emailDomains: ['uns.ac.rs'] })
-      .expect(201);
-    groupId = (created.body as { id: string }).id;
+    groupId = (
+      await app.get(CommandBus).execute(
+        new CreateGroupCommand({
+          slug: 'ftn',
+          name: 'FTN',
+          emailDomains: ['uns.ac.rs'],
+        }),
+      )
+    ).id;
 
     const src = sources(app, SPACE);
     connectionId = await src.connection({ type: 'group', id: groupId });
@@ -133,12 +140,11 @@ describe('group access', { timeout: 30_000 }, () => {
   });
 
   it("follows a change of the group's domains at once", async () => {
-    await http()
-      .patch(`/api/admin/groups/${groupId}`)
-      .set('origin', ORIGIN)
-      .set('cookie', admin)
-      .send({ emailDomains: ['ftn.uns.ac.rs'] })
-      .expect(204);
+    await app
+      .get(CommandBus)
+      .execute(
+        new UpdateGroupCommand(groupId, { emailDomains: ['ftn.uns.ac.rs'] }),
+      );
     expect(await courses(student)).not.toContain(FTN);
   });
 });

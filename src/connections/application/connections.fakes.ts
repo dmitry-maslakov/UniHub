@@ -3,8 +3,6 @@ import type { EventBus } from '@nestjs/cqrs';
 import {
   ConfigureDoneSchema,
   ConfigureResponseSchema,
-  FieldSchema,
-  FormSchema,
   type ConfigureRequest,
   type Manifest,
 } from '@app/connector-kit';
@@ -47,7 +45,6 @@ import { Connectors } from './connectors.js';
 import { ConnectorKeys } from './keys.js';
 import { OwnConnections } from './own-connections.js';
 import {
-  AdminsPort,
   BuiltinConnectors,
   ConnectorTransport,
   GroupDirectory,
@@ -63,12 +60,7 @@ export type Answer = MessageInitShape<typeof ConfigureResponseSchema>;
 
 import { builtin } from '../domain/connectors.fixtures.js';
 
-export {
-  builtin,
-  manifest,
-  perUser,
-  personal,
-} from '../domain/connectors.fixtures.js';
+export { builtin, manifest, perUser } from '../domain/connectors.fixtures.js';
 
 export class InMemoryConnectors extends ConnectorRepository {
   readonly rows = new Map<string, ConnectorEntry>();
@@ -104,12 +96,6 @@ export class InMemoryConnectors extends ConnectorRepository {
   async saveManifest(id: string, manifest: Manifest) {
     this.rows.set(id, { ...this.rows.get(id)!, manifest });
   }
-
-  async removeOwnedBy(userId: string) {
-    for (const [id, c] of this.rows)
-      if (c.trust === 'personal' && c.ownerUserId === userId)
-        this.rows.delete(id);
-  }
 }
 
 // connections as last saved, with what sealed their secrets
@@ -136,10 +122,6 @@ export class InMemoryConnections extends ConnectionRepository {
 
   async ofOwners(owners: readonly Owner[]) {
     return this.all().filter((c) => owners.some((o) => sameOwner(c.owner, o)));
-  }
-
-  async ofGroups() {
-    return this.all().filter((c) => c.owner.type === 'group');
   }
 
   async ofKind(connectorId: string, kind: string, owner: Owner) {
@@ -338,20 +320,6 @@ export class FakeTransport extends ConnectorTransport {
   }
 }
 
-export const form = (
-  step: string,
-  fields: Parameters<typeof create<typeof FieldSchema>>[1][] = [],
-): Answer => ({
-  next: {
-    case: 'form',
-    value: create(FormSchema, {
-      step,
-      title: `Step ${step}`,
-      fields: fields.map((f) => create(FieldSchema, f)),
-    }),
-  },
-});
-
 export const done = (
   value: {
     settings?: object;
@@ -379,13 +347,6 @@ export class FakeGroups extends GroupsPort {
   async groupsOf(userId: string) {
     return ['all', ...(this.members[userId] ?? [])];
   }
-
-  async exists(groupId: string) {
-    return (
-      groupId === 'all' ||
-      Object.values(this.members).some((groups) => groups.includes(groupId))
-    );
-  }
 }
 
 // identity's groups, as the seed sets them
@@ -410,16 +371,6 @@ export class FakeGroupDirectory extends GroupDirectory {
       group,
     );
     this.calls.push(`update ${id}`);
-  }
-}
-
-export class FakeAdmins extends AdminsPort {
-  constructor(public readonly admins: string[] = []) {
-    super();
-  }
-
-  async isAdmin(userId: string) {
-    return this.admins.includes(userId);
   }
 }
 
@@ -460,11 +411,9 @@ export function setup(
   {
     answer = () => done(),
     members = {},
-    admins = [],
   }: {
     answer?: FakeTransport['answer'];
     members?: Record<string, string[]>;
-    admins?: string[];
   } = {},
 ) {
   const connectorRows = new InMemoryConnectors(connectors);
@@ -473,7 +422,6 @@ export function setup(
   const vault = new FakeVault();
   const transport = new FakeTransport(answer);
   const groups = new FakeGroups(members);
-  const adminsPort = new FakeAdmins(admins);
   const events = new FakeEvents();
   const builtinFound = new FakeBuiltin();
   const directory = new FakeGroupDirectory();
@@ -483,7 +431,6 @@ export function setup(
     connectorRows,
     vault,
     groups,
-    adminsPort,
     events.bus,
   );
   const configure = new Configure(
@@ -492,8 +439,6 @@ export function setup(
     connections,
     owned,
     vault,
-    groups,
-    adminsPort,
     events.bus,
   );
   return {

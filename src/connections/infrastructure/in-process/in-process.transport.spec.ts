@@ -5,7 +5,6 @@ import { create } from '@bufbuild/protobuf';
 import {
   ConfigureRequestSchema,
   ConfigureResponseSchema,
-  FieldType,
   OwnerKind,
   type ConfigureRequest,
 } from '@app/connector-kit';
@@ -31,8 +30,8 @@ class Wiki implements InProcessConnector {
     return manifest('wiki');
   }
 
-  async configure({ step }: ConfigureRequest) {
-    return create(ConfigureResponseSchema, { userError: 'step ' + step });
+  async configure({ kind }: ConfigureRequest) {
+    return create(ConfigureResponseSchema, { userError: 'kind ' + kind });
   }
 }
 
@@ -62,19 +61,9 @@ class Drop implements InProcessConnector {
 })
 @Injectable()
 class Site implements ConnectsSource {
-  async configure({ step, answers, owner }: ConfigureInput) {
+  async configure({ answers, owner }: ConfigureInput) {
     // one that never answers, nor heeds the signal
-    if (step === 'stall') return new Promise<never>(() => {});
-    if (step === '')
-      return {
-        form: {
-          step: 'url',
-          title: 'Address',
-          fields: [
-            { key: 'url', label: 'URL', type: 'FIELD_TYPE_URL' as const },
-          ],
-        },
-      };
+    if (answers.stall) return new Promise<never>(() => {});
     if (!answers.url) return { error: 'no url' };
     return {
       done: {
@@ -125,10 +114,10 @@ describe('built-in connectors', () => {
 
   it('are called in process, the others not here', async () => {
     const transport = (await boot()).get(InProcessTransport);
-    const request = create(ConfigureRequestSchema, { kind: 'wiki', step: 's' });
+    const request = create(ConfigureRequestSchema, { kind: 'wiki' });
     expect(
       (await transport.configure(builtin('wiki'), request)).userError,
-    ).toBe('step s');
+    ).toBe('kind wiki');
     await expect(transport.configure(builtin('gone'), request)).rejects.toThrow(
       ConnectorUnavailableError,
     );
@@ -139,26 +128,19 @@ describe('built-in connectors', () => {
 
   it("call a plugin's connector with the proto's messages", async () => {
     const transport = (await boot()).get(InProcessTransport);
-    const ask = (step: string, answers: object) =>
+    const ask = (answers: object) =>
       transport.configure(
         builtin('site'),
         create(ConfigureRequestSchema, {
           kind: 'page',
-          step,
           answersJson: JSON.stringify(answers),
           ownerKind: OwnerKind.GROUP,
         }),
       );
 
-    const first = await ask('', {});
-    expect(first.next.case).toBe('form');
-    const form = first.next.case === 'form' ? first.next.value : null;
-    expect(form?.step).toBe('url');
-    expect(form?.fields[0]).toMatchObject({ key: 'url', type: FieldType.URL });
+    expect((await ask({})).userError).toBe('no url');
 
-    expect((await ask('url', {})).userError).toBe('no url');
-
-    const done = await ask('url', { url: 'https://site.test' });
+    const done = await ask({ url: 'https://site.test' });
     expect(done.next.case).toBe('done');
     const settled = done.next.case === 'done' ? done.next.value : null;
     expect(JSON.parse(settled!.settingsJson)).toEqual({
@@ -171,12 +153,15 @@ describe('built-in connectors', () => {
     );
   });
 
-  it("give up a plugin's step past its time, heeded or not", async () => {
+  it("give up a plugin's call past its time, heeded or not", async () => {
     const transport = (await boot()).get(InProcessTransport);
     await expect(
       transport.configure(
         builtin('site'),
-        create(ConfigureRequestSchema, { kind: 'page', step: 'stall' }),
+        create(ConfigureRequestSchema, {
+          kind: 'page',
+          answersJson: JSON.stringify({ stall: true }),
+        }),
       ),
     ).rejects.toThrow();
   });

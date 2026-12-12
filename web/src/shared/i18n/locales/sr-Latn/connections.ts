@@ -35,7 +35,6 @@ export default {
   },
   action: {
     connect: 'Poveži',
-    continue: 'Nastavi',
     reconnect: 'Poveži ponovo',
     reconnectAria: 'Poveži {{label}} ponovo',
     sync: 'Pročitaj sada',

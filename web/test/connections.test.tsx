@@ -33,7 +33,6 @@ const canvas: Schemas['ConnectorResponse'] = {
       title: 'Canvas account',
       description: 'Your own account',
       multiple: false,
-      stepped: false,
       fields: [
         field({
           key: 'site',
@@ -74,7 +73,6 @@ const wiki: Schemas['ConnectorResponse'] = {
       title: 'A wiki',
       description: null,
       multiple: true,
-      stepped: true,
       fields: [field({ key: 'url', label: 'Wiki address', type: 'url' })],
     },
   ],
@@ -222,7 +220,7 @@ describe('connections', () => {
     server.use(
       http.post(api('/me/connections/configure'), () => {
         sent += 1;
-        return HttpResponse.json({ form: null, connection: connection() });
+        return HttpResponse.json(connection());
       }),
     );
     renderApp('/connections');
@@ -248,7 +246,7 @@ describe('connections', () => {
     server.use(
       http.post(api('/me/connections/configure'), async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ form: null, connection: connection() });
+        return HttpResponse.json(connection());
       }),
     );
     const { queryClient } = renderApp('/connections');
@@ -318,69 +316,6 @@ describe('connections', () => {
     expect(document.body.innerHTML).not.toContain(TOKEN);
   });
 
-  it('goes on to the next step with the answers so far, secrets too', async () => {
-    hub({ connectors: [wiki] });
-    const bodies: unknown[] = [];
-    server.use(
-      http.post(api('/me/connections/configure'), async ({ request }) => {
-        const body = (await request.json()) as { step?: string };
-        bodies.push(body);
-        return HttpResponse.json(
-          body.step
-            ? {
-                form: null,
-                connection: connection({ connector: 'pmwiki', kind: 'wiki' }),
-              }
-            : {
-                form: {
-                  step: 'login',
-                  title: 'Sign in',
-                  text: 'The wiki wants a password.\nUse yours.',
-                  fields: [
-                    field({
-                      key: 'password',
-                      label: 'Password',
-                      secret: true,
-                      required: true,
-                    }),
-                  ],
-                },
-                connection: null,
-              },
-        );
-      }),
-    );
-    renderApp('/connections');
-
-    await userEvent.click(
-      await screen.findByRole('button', { name: 'Connect A wiki of PmWiki' }),
-    );
-    await userEvent.type(
-      await screen.findByLabelText('Wiki address'),
-      'wiki.example.edu',
-    );
-    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
-
-    expect(await screen.findByText(/The wiki wants a password/)).toBeVisible();
-    await userEvent.type(screen.getByLabelText(/Password/), 'hunter2');
-    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
-
-    expect(await screen.findByText('Connected')).toBeVisible();
-    expect(bodies).toEqual([
-      {
-        connector: 'pmwiki',
-        kind: 'wiki',
-        answers: { url: 'wiki.example.edu' },
-      },
-      {
-        connector: 'pmwiki',
-        kind: 'wiki',
-        step: 'login',
-        answers: { url: 'wiki.example.edu', password: 'hunter2' },
-      },
-    ]);
-  });
-
   it('asks to sign in again when the session is not fresh', async () => {
     hub();
     server.use(
@@ -405,7 +340,7 @@ describe('connections', () => {
     server.use(
       http.post(api('/me/connections/c1/configure'), async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ form: null, connection: connection() });
+        return HttpResponse.json(connection());
       }),
     );
     renderApp('/connections');
