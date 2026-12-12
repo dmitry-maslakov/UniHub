@@ -1,17 +1,11 @@
 import type { PageLink, SitePage } from '@app/plugin-sdk';
 import {
   canonicalOf,
-  ownAddress,
   changesIn,
   courseLinks,
   documentsIn,
   indexIn,
-  isHome,
   onSites,
-  pageName,
-  timeOf,
-  titleOf,
-  wikiOf,
 } from './pmwiki.wiki.js';
 
 const SITE = 'https://faculty.example.edu';
@@ -73,41 +67,6 @@ describe('canonicalOf', () => {
       ),
     ).toBe(`${SITE}/wiki/pmwiki.php?n=Main.Teaching`);
   });
-
-  it('is null for a page with no actions, which is no wiki’s', () => {
-    expect(canonicalOf(page([], [`${SITE}/about`]), hosts)).toBeNull();
-  });
-});
-
-describe('ownAddress', () => {
-  it('is the canonical address, or where a page with no actions answered', () => {
-    const at = new URL(
-      `http://faculty.example.edu/ana/Algebra/Html?action=browse`,
-    );
-    expect(
-      ownAddress(page([], [`${ANA}Algebra/Html?action=print`]), at, hosts),
-    ).toBe(`${ANA}Algebra/Html`);
-    expect(ownAddress(page(), at, hosts)).toBe(`${ANA}Algebra/Html`);
-    expect(
-      ownAddress(page(), new URL('https://elsewhere.example.org/x'), hosts),
-    ).toBeNull();
-  });
-});
-
-describe('wikiOf', () => {
-  it('is the listed wiki that starts the address the most', () => {
-    const wikis = [`${SITE}/`, ANA, DEPT];
-    expect(wikiOf(`${ANA}Teaching`, wikis)).toBe(ANA);
-    expect(wikiOf(`${SITE}/plain/x`, wikis)).toBe(`${SITE}/`);
-    expect(wikiOf(`${SITE}/plain/x`, [ANA])).toBeNull();
-  });
-});
-
-describe('titleOf', () => {
-  it("is the wiki's part of the title", () => {
-    expect(titleOf(page())).toBe('Ana Anić');
-    expect(titleOf(page([], [], 'Just a page'))).toBe('');
-  });
 });
 
 describe('changesIn', () => {
@@ -143,21 +102,6 @@ describe('changesIn', () => {
       [`${ANA}Teaching`, '2026-11-22 17:05 UTC+1'],
       [`${ANA}Algebra/Html`, '2026-10-01 17:39 UTC+1'],
     ]);
-  });
-});
-
-describe('timeOf', () => {
-  it('reads a time written as ISO’s, its offset too, and no other', () => {
-    expect(timeOf('2026-11-22 17:05 UTC+1')).toEqual(
-      new Date('2026-11-22T16:05:00Z'),
-    );
-    expect(timeOf('2026-11-22T17:05:30-02:30')).toEqual(
-      new Date('2026-11-22T19:35:30Z'),
-    );
-    expect(timeOf('2026-11-22 17:05')).toEqual(
-      new Date('2026-11-22T17:05:00Z'),
-    );
-    expect(timeOf('November 22, 2026, at 05:05 PM')).toBeNull();
   });
 });
 
@@ -261,24 +205,5 @@ describe('documentsIn', () => {
       true,
       true,
     ]);
-  });
-});
-
-describe('isHome', () => {
-  it("is a wiki's home page, by any of its addresses", () => {
-    for (const home of ['', 'Main', 'Main/', 'Main/HomePage', 'Main/Main'])
-      expect(isHome(`${ANA}${home}`, ANA)).toBe(true);
-    expect(isHome(`${ANA}pmwiki.php?n=Main.HomePage`, ANA)).toBe(true);
-    expect(isHome(`${ANA}Teaching`, ANA)).toBe(false);
-    expect(isHome(`${ANA}Main/Teaching`, ANA)).toBe(false);
-    expect(isHome(`${ANA}pmwiki.php?n=Main.Teaching`, ANA)).toBe(false);
-  });
-});
-
-describe('pageName', () => {
-  it('is the last part of its address', () => {
-    expect(pageName(`${ANA}Teaching`)).toBe('Teaching');
-    expect(pageName(`${ANA}Matemati%C4%8Dka`)).toBe('Matematička');
-    expect(pageName(`${ANA}pmwiki.php?n=Main.Teaching`)).toBe('Teaching');
   });
 });

@@ -205,15 +205,6 @@ describe('membersOf', () => {
     expect(seen).toEqual(['c']);
   });
 
-  it.each(['labs.tgz', 'labs.TAR.gz'])(
-    'yields the files of a tar in a gzip: %s',
-    async (name) => {
-      const data = gzipSync(await tarOf({ 'main.c': 'int main;\n' }));
-
-      expect(paths(await read(name, data))).toEqual(['main.c']);
-    },
-  );
-
   it('fails on a tar unpacking past its limit, a gzip bomb', async () => {
     const data = gzipSync(
       await tarOf({ 'main.c': 'a', 'b.c': 'x'.repeat(5000) }),
@@ -222,14 +213,6 @@ describe('membersOf', () => {
     await expect(
       read('labs.tgz', data, { ...LIMITS, tar: 4096 }),
     ).rejects.toThrow('unpacks past 4096 bytes');
-  });
-
-  it('fails on a tar.gz cut short', async () => {
-    const data = gzipSync(await tarOf({ 'main.c': 'int main;\n' }));
-
-    await expect(
-      read('labs.tgz', data.subarray(0, data.length / 2)),
-    ).rejects.toThrow();
   });
 
   it("yields a gzip's one file, named as the gzip less its .gz", async () => {

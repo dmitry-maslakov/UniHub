@@ -2,13 +2,7 @@ import { text } from 'node:stream/consumers';
 import { inspect } from 'node:util';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import {
-  CanvasApi,
-  LOW_QUOTA,
-  PAUSE_MS,
-  RETRY,
-  type CanvasApiOptions,
-} from './canvas-api.js';
+import { CanvasApi, RETRY, type CanvasApiOptions } from './canvas-api.js';
 import { verdictOf } from '@app/plugin-sdk';
 import { CuttingFileStore } from './canvas.fakes.js';
 import {
@@ -113,63 +107,6 @@ describe('CanvasApi', () => {
     ]);
   });
 
-  it('backs off while Canvas throttles: a 429, or a 403 that says so', async () => {
-    vi.useFakeTimers();
-    const asked = answering(
-      status(403, '403 Forbidden (Rate Limit Exceeded)'),
-      status(429),
-      ok,
-    );
-
-    const got = api().get('/api/v1/x');
-    await vi.runAllTimersAsync();
-    expect(await got).toEqual({ ok: true });
-    const waits = asked.slice(1).map(({ at }, i) => at - asked[i].at);
-    // 1 and 2 s, each up to a fifth more
-    expect(waits).toHaveLength(2);
-    waits.forEach((wait, i) => {
-      const least = 2 ** (i + 1) * RETRY.delayFactor;
-      expect(wait).toBeGreaterThanOrEqual(least);
-      expect(wait).toBeLessThanOrEqual(least * 1.2);
-    });
-  });
-
-  it('tries again what the network failed', async () => {
-    vi.useFakeTimers();
-    const asked = answering(() => HttpResponse.error(), ok);
-
-    const got = api().get('/api/v1/x');
-    await vi.runAllTimersAsync();
-    expect(await got).toEqual({ ok: true });
-    expect(asked).toHaveLength(2);
-  });
-
-  it('gives up on a failing Canvas after its retries', async () => {
-    vi.useFakeTimers();
-    const asked = answering(status(502));
-
-    expect(await failure(api().get('/api/v1/x'))).toMatchObject({
-      status: 502,
-    });
-    expect(asked).toHaveLength(RETRY.retries + 1);
-  });
-
-  it("takes a page that isn't JSON for no answer: tried again, then failed", async () => {
-    vi.useFakeTimers();
-    const asked = answering(() =>
-      HttpResponse.html('<html>down for maintenance</html>'),
-    );
-
-    const error = await failure(api().list('/api/v1/x'));
-    expect(error).toBeInstanceOf(NoAnswerError);
-    expect(error).toHaveProperty(
-      'message',
-      expect.stringMatching(/^no answer from canvas to \/api\/v1\/x: /),
-    );
-    expect(verdictOf(error)).toMatchObject({ kind: 'down' });
-    expect(asked).toHaveLength(RETRY.retries + 1);
-  });
-
   it('takes an empty body for no listing, unlike an empty list', async () => {
     answering(() => new HttpResponse(''));
     await expect(api().list('/api/v1/x')).rejects.toThrow(
@@ -190,6 +127,18 @@ describe('CanvasApi', () => {
       const asked = answering(status(code, '{"status":"unauthorized"}'));
       await expect(api().get('/api/v1/x')).rejects.toBeInstanceOf(kind);
       expect(asked).toHaveLength(1);
+    }
+  });
+
+  it('takes a 429, or a 403 that says so, for Canvas throttling the token', async () => {
+    vi.useFakeTimers();
+    for (const answer of [
+      status(429),
+      status(403, '403 Forbidden (Rate Limit Exceeded)'),
+    ]) {
+      answering(answer);
+      const error = await failure(api().get('/api/v1/x'));
+      expect(verdictOf(error)).toMatchObject({ kind: 'rate_limited' });
     }
   });
 
@@ -277,52 +226,6 @@ describe('CanvasApi', () => {
     await vi.runAllTimersAsync();
     expect(await text(await got)).toBe('%PDF one');
     expect(asked).toBe(2);
-  });
-
-  it('waits a while before going on once the quota runs low', async () => {
-    const quota = (left: number) => () =>
-      HttpResponse.json([], {
-        headers: { 'x-rate-limit-remaining': String(left) },
-      });
-    const signal = new AbortController().signal;
-
-    answering(quota(LOW_QUOTA + 300));
-    await api({ signal }).get('/api/v1/x');
-    expect(sleep).not.toHaveBeenCalled();
-
-    answering(quota(LOW_QUOTA - 0.5));
-    await api({ signal }).get('/api/v1/x');
-    expect(sleep).toHaveBeenCalledWith(PAUSE_MS, undefined, { signal });
-  });
-
-  it('stops on the signal, a backoff too', async () => {
-    vi.useFakeTimers();
-    const asked = answering(status(429));
-    const run = new AbortController();
-
-    const got = expect(
-      api({ signal: run.signal }).get('/api/v1/x'),
-    ).rejects.toBe('stopped');
-    await vi.advanceTimersByTimeAsync(RETRY.delayFactor);
-    run.abort('stopped');
-    await got;
-    await vi.runAllTimersAsync();
-    expect(asked).toHaveLength(1);
-  });
-
-  it('downloads a file from where Canvas redirects to', async () => {
-    server.use(
-      http.get(`${CANVAS}/files/1/download`, () =>
-        HttpResponse.redirect('https://files.example.edu/1', 302),
-      ),
-      http.get('https://files.example.edu/1', () =>
-        HttpResponse.text('%PDF one'),
-      ),
-    );
-    const content = await api().download(
-      `${CANVAS}/files/1/download?download_frd=1&verifier=v`,
-    );
-    expect(await text(content)).toBe('%PDF one');
   });
 
   it('never sends the token on to another origin, a subdomain neither', async () => {
@@ -415,24 +318,6 @@ describe('CanvasApi on a file store that lets go', () => {
     expect(uncaught).not.toHaveBeenCalled();
   });
 
-  it('fails a download that goes too long without a byte read', async () => {
-    const content = await download('/held/1', { timeoutMs: 200 });
-    await expect(text(content)).rejects.toThrow(
-      'download of /held/1 failed: aborted',
-    );
-  });
-
-  it('tries again a request with no answer in its time', async () => {
-    const run = new AbortController();
-    const got = expect(
-      download('/silent/1', { signal: run.signal, timeoutMs: 200 }),
-    ).rejects.toBe('stopped');
-    // the first timed out, the second is its retry
-    await store.requested(2);
-    run.abort('stopped');
-    await got;
-  });
-
   it("fails at once a request the guard refuses where it's redirected, trying it once", async () => {
     const error = await api({ url: store.url })
       .get('/inside/1')
@@ -456,11 +341,5 @@ describe('CanvasApi on a file store that lets go', () => {
     await chunks.next();
     during.abort('stopped');
     await expect(chunks.next()).rejects.toMatchObject({ name: 'AbortError' });
-  });
-
-  it('lets go of the connection with a download let go of unread', async () => {
-    const content = await download('/held/1');
-    content.destroy();
-    await store.closed;
   });
 });

@@ -139,15 +139,14 @@ export const pages = (
 
 // where the fakes ask a wiki's lists
 export const changesAt = (wiki: string) => `${wiki}?n=Site.AllRecentChanges`;
-export const pagesAt = (wiki: string) =>
-  `${wiki}?n=Site.Search&action=search&q=%2F`;
+const pagesAt = (wiki: string) => `${wiki}?n=Site.Search&action=search&q=%2F`;
 
 // the made-up farm's course pages, by their own addresses
 export const ALGEBRA = `${ANA}Algebra/Html`;
 export const CALCULUS = `${ANA}Calculus`;
 export const TEACHING = `${ANA}Teaching`;
 export const STATISTICS = `${DEPT}Courses/Statistics`;
-export const COURSES = `${DEPT}Courses`;
+const COURSES = `${DEPT}Courses`;
 // a course's key: its address without the scheme
 export const keyOf = (url: string) => url.replace('https://', '');
 // a file's key: its course's, and its path

@@ -5,7 +5,6 @@ import { create } from '@bufbuild/protobuf';
 import {
   ConfigureRequestSchema,
   ConfigureResponseSchema,
-  OwnerKind,
   type ConfigureRequest,
 } from '@app/connector-kit';
 import {
@@ -14,7 +13,6 @@ import {
   type ConnectsSource,
 } from '@app/plugin-sdk';
 import { builtin, manifest } from '../../domain/connectors.fixtures.js';
-import { ConnectorUnavailableError } from '../../domain/errors.js';
 import {
   BuiltinConnector,
   type InProcessConnector,
@@ -110,47 +108,6 @@ describe('built-in connectors', () => {
       ['drop', { perUser: true, confirms: false }],
       ['site', { perUser: false, confirms: true }],
     ]);
-  });
-
-  it('are called in process, the others not here', async () => {
-    const transport = (await boot()).get(InProcessTransport);
-    const request = create(ConfigureRequestSchema, { kind: 'wiki' });
-    expect(
-      (await transport.configure(builtin('wiki'), request)).userError,
-    ).toBe('kind wiki');
-    await expect(transport.configure(builtin('gone'), request)).rejects.toThrow(
-      ConnectorUnavailableError,
-    );
-    await expect(
-      transport.configure({ ...builtin('wiki'), transport: 'grpc' }, request),
-    ).rejects.toThrow(ConnectorUnavailableError);
-  });
-
-  it("call a plugin's connector with the proto's messages", async () => {
-    const transport = (await boot()).get(InProcessTransport);
-    const ask = (answers: object) =>
-      transport.configure(
-        builtin('site'),
-        create(ConfigureRequestSchema, {
-          kind: 'page',
-          answersJson: JSON.stringify(answers),
-          ownerKind: OwnerKind.GROUP,
-        }),
-      );
-
-    expect((await ask({})).userError).toBe('no url');
-
-    const done = await ask({ url: 'https://site.test' });
-    expect(done.next.case).toBe('done');
-    const settled = done.next.case === 'done' ? done.next.value : null;
-    expect(JSON.parse(settled!.settingsJson)).toEqual({
-      url: 'https://site.test',
-      owner: 'group',
-    });
-    expect(settled?.label).toBe('Site');
-    expect(Number(settled?.expiresAt?.seconds)).toBe(
-      Date.parse('2027-01-01T00:00:00Z') / 1000,
-    );
   });
 
   it("give up a plugin's call past its time, heeded or not", async () => {

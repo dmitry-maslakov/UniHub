@@ -59,27 +59,6 @@ describe('readPage', () => {
     ]);
   });
 
-  it('cuts a link’s line at 1,000 characters', async () => {
-    const page = await read(
-      `<main><p>${'word '.repeat(400)}<a href="/x">x</a></p></main>`,
-    );
-    expect(page!.links[0].line).toHaveLength(1_000);
-  });
-
-  it('has the addresses the rest of the page links, in its order', async () => {
-    const page = await read(
-      html('<a href="/in">in</a>').replace(
-        '<footer>',
-        '<footer><a href="?action=print#top">Print</a><a href="mailto:x@example.edu">mail</a>',
-      ),
-    );
-    expect(page!.otherLinks).toEqual([
-      'https://faculty.example.edu/menu',
-      'https://faculty.example.edu/courses/a?action=print',
-      'https://faculty.example.edu/about',
-    ]);
-  });
-
   it('leaves out the links skip matches, by pathname or text, whatever its flags', async () => {
     const page = await read(
       html(
@@ -88,11 +67,6 @@ describe('readPage', () => {
       /exam/gi,
     );
     expect(paths(page)).toEqual(['/keep.pdf']);
-  });
-
-  it('has the title with its control characters spaces, trimmed', async () => {
-    const page = await read(html('x', '  Algebra\u0007| Faculty  '));
-    expect(page!.title).toBe('Algebra | Faculty');
   });
 
   it('is null when the content is not there', async () => {

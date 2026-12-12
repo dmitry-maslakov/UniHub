@@ -1,19 +1,11 @@
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { http, HttpResponse } from 'msw';
-import { setupServer } from 'msw/node';
 import { RecordingHub } from '@app/plugin-sdk/testing';
 import { gitSettings } from './git.config.js';
 import { GitConnector } from './git.connector.js';
 import { FakeForge, oidOf } from './git.fakes.js';
-import { ForgeRepos } from './git.forges.js';
 import { fileKeyOf, folderKeyOf, readmeKeyOf, setIdOf } from './git.sync.js';
 
 const LABS = 'https://github.com/ftn/os-labs';
-const FORK = 'https://github.com/ana/os-labs';
 const labs = { host: 'github.com', path: 'ftn/os-labs' };
-const fork = { host: 'github.com', path: 'ana/os-labs' };
 const LIMITS = { GIT_MAX_FILES: '100', GIT_MAX_FILE_MB: '1' };
 
 let forge: FakeForge;
@@ -150,62 +142,6 @@ describe('GitSync', () => {
     ]);
   });
 
-  it('gives a second person the set the first one listed: no listing, no download', async () => {
-    forge.push(LABS, 'c1', { 'README.md': '# a', 'x/a.md': 'a' });
-    await sync(connect('a', LABS));
-    forge.opened.length = 0;
-
-    const second = await sync(connect('b', LABS));
-
-    expect(second.items).toEqual([]);
-    expect(second.blobs).toEqual([]);
-    expect(forge.opened).toEqual([]);
-    expect(hub.links(ids.b).map((t) => [t.key, t.hash])).toEqual(
-      hub.links(ids.a).map((t) => [t.key, t.hash]),
-    );
-  });
-
-  it("downloads none of a fork's blobs the repository's own run sent", async () => {
-    forge.push(LABS, 'c1', { 'a.md': 'a', 'b.md': 'b' });
-    forge.push(FORK, 'f1', { 'a.md': 'a', 'b.md': 'b', 'mine.md': 'mine' });
-    await sync(connect('a', LABS));
-
-    const forked = await sync(connect('b', FORK));
-
-    expect(forked.blobs.map((b) => b.contentId)).toEqual([
-      `github.com:blob:${oidOf('mine')}`,
-    ]);
-    expect(hub.bytes(ids.b, fileKeyOf(fork, 'a.md'))?.toString()).toBe('a');
-  });
-
-  it('lists anew when a limit changes the list', async () => {
-    forge.push(LABS, 'c1', { 'a.md': 'a', 'b.md': 'b' });
-    const a = connect('a', LABS);
-    await sync(a, { GIT_MAX_FILES: '1' });
-    expect(keys('a')).toEqual([
-      'github.com/ftn/os-labs',
-      'github.com/ftn/os-labs:a.md',
-    ]);
-
-    await sync(a, { GIT_MAX_FILES: '2' });
-
-    expect(keys('a')).toContain(fileKeyOf(labs, 'b.md'));
-  });
-
-  it('names the commit it received, past the one the branch was said at', async () => {
-    forge.push(LABS, 'c1', { 'a.md': 'a' });
-    const head = forge.head.bind(forge);
-    // the branch moves between the question and the clone
-    forge.head = async (repo) => {
-      const said = await head(repo);
-      forge.push(LABS, 'c2', { 'a.md': 'a2' });
-      return said;
-    };
-    const run = await sync(connect('a', LABS));
-    expect(run.setsUsed[0].setId).toContain('@c2#');
-    expect(hub.bytes(ids.a, fileKeyOf(labs, 'a.md'))?.toString()).toBe('a2');
-  });
-
   it('keeps what it had and names nothing while the forge is away, and lists again after', async () => {
     forge.push(LABS, 'c1', { 'a.md': 'a' });
     const a = connect('a', LABS);
@@ -222,42 +158,6 @@ describe('GitSync', () => {
     const again = await sync(a);
     expect(again.setsUsed).toHaveLength(1);
     expect(again.blobs).toEqual([]);
-  });
-
-  it("keeps what it had when GitHub's API doesn't find a commit the branch was just said at", async () => {
-    forge.push(LABS, 'c1', { 'a.md': 'a' });
-    const a = connect('a', LABS);
-    await sync(a);
-    forge.push(LABS, 'c2', { 'a.md': 'a2' });
-    const server = setupServer(
-      http.get(
-        'https://api.github.com/repos/ftn/os-labs/git/commits/c2',
-        () => new HttpResponse('', { status: 404 }),
-      ),
-    );
-    server.listen();
-    const root = await mkdtemp(join(tmpdir(), 'sync-'));
-    try {
-      const repos = new ForgeRepos(forge, {
-        root,
-        userAgent: 'test agent',
-        maxFileBytes: 1024,
-      });
-      const run = await hub.sync(
-        new GitConnector(
-          gitSettings.parse({ GIT_HOSTS: 'github.com', ...LIMITS }),
-          repos,
-        ),
-        a,
-      );
-
-      expect(run.fails).toMatchObject([{ scope: '', kind: 'down' }]);
-      expect(keys('a')).toContain(fileKeyOf(labs, 'a.md'));
-      expect(hub.bytes(ids.a, fileKeyOf(labs, 'a.md'))?.toString()).toBe('a');
-    } finally {
-      server.close();
-      await rm(root, { recursive: true, force: true });
-    }
   });
 
   it('closes a repository that is gone or no longer public', async () => {

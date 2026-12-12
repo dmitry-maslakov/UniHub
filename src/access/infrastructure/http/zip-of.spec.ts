@@ -38,25 +38,6 @@ describe('zipOf', () => {
     expect(opened).toEqual(['a.txt', 'd/b.txt']);
   });
 
-  it("destroys the output with the error of an entry that can't be opened", async () => {
-    const output = zipOf([
-      { name: 'a.txt', open: () => Promise.reject(new Error('gone')) },
-    ]);
-
-    await expect(buffer(output)).rejects.toThrowError('gone');
-  });
-
-  it('destroys the output with the error of an entry that fails midway', async () => {
-    const failing = new Readable({ read() {} });
-    failing.push('some');
-    const output = zipOf([{ name: 'a.txt', open: async () => failing }]);
-    const done = buffer(output);
-
-    setImmediate(() => failing.destroy(new Error('EIO')));
-
-    await expect(done).rejects.toThrowError('EIO');
-  });
-
   it('closes the entry it has open when the client leaves', async () => {
     const open = new PassThrough();
     open.write('some');

@@ -8,17 +8,18 @@ import {
 import type { ConfigType } from '@nestjs/config';
 import { InjectQueue } from '@nestjs/bullmq';
 import { PrismaHealthIndicator } from '@nestjs/terminus';
-import type { Counter, Meter } from '@opentelemetry/api';
+import type { Meter } from '@opentelemetry/api';
 import { Worker, type Job, type Queue } from 'bullmq';
 import { PrismaService } from '../../platform/database/prisma.service.js';
 import { METER } from '../../platform/metrics/metrics.module.js';
 import { roleConfig } from '../../platform/role/role.config.js';
 import { ModelUnavailableError } from '@app/plugin-sdk';
-import { pluginOf, type PluginJob } from '../application/plugin-job.js';
+import type { PluginJob } from '../application/plugin-job.js';
 import { ProcessContent } from '../application/process-content.js';
 import { MODELS_QUEUE } from './models.queue.js';
 import { pendingJobs } from './models.pending.js';
-import { OUTAGE_PAUSE_MS, PAUSING, PausingWorker } from './pausing.worker.js';
+import { OUTAGE_PAUSE_MS, PAUSING } from './pausing.worker.js';
+import { PluginJobsWorker } from './plugin-jobs.worker.js';
 
 // how often a run looks for work left
 export const DRAIN_POLL_MS = 5_000;
@@ -34,17 +35,15 @@ export const MAX_UNAVAILABLE = 10;
 // BullMQ worker where the role says to, and the other roles never read the
 // queue.
 export class ModelsWorker
-  extends PausingWorker<PluginJob>
+  extends PluginJobsWorker
   implements OnApplicationBootstrap, OnModuleDestroy, OnApplicationShutdown
 {
   private consumer?: Worker<PluginJob>;
-  private readonly jobs: Counter;
-  private readonly deadLetters: Counter;
   // the job last run, and how many times running its model was away
   private streak = { id: undefined as string | undefined, count: 0 };
 
   constructor(
-    private readonly processContent: ProcessContent,
+    processContent: ProcessContent,
     health: PrismaHealthIndicator,
     prisma: PrismaService,
     @InjectQueue(MODELS_QUEUE) private readonly models: Queue<PluginJob>,
@@ -52,15 +51,7 @@ export class ModelsWorker
     @Inject(roleConfig.KEY)
     private readonly role: ConfigType<typeof roleConfig>,
   ) {
-    super(health, prisma, models);
-    this.jobs = meter.createCounter('unihub.plugin.jobs', {
-      description:
-        "plugins' jobs by processor, unpacker or aggregator: completed, or failed (tried again while attempts are left)",
-    });
-    this.deadLetters = meter.createCounter('unihub.plugin.dead_letters', {
-      description:
-        "plugins' jobs given up for good: out of attempts, or stalled too often",
-    });
+    super(processContent, health, prisma, models, meter);
   }
 
   // once every module is up, as the registrar starts the others: a job
@@ -79,17 +70,6 @@ export class ModelsWorker
       })
       .on('stalled', (id) => this.stalled(id))
       .on('error', (error) => this.logger.error(error.message, error.stack));
-  }
-
-  countCompleted(job: Job<PluginJob>) {
-    this.jobs.add(1, { plugin: pluginOf(job.data), outcome: 'completed' });
-  }
-
-  countFailed(job: Job<PluginJob> | undefined) {
-    if (!job) return;
-    const plugin = pluginOf(job.data);
-    this.jobs.add(1, { plugin, outcome: 'failed' });
-    if (job.finishedOn) this.deadLetters.add(1, { plugin });
   }
 
   // resolves once the queue has nothing waiting, active or delayed, or at
@@ -134,14 +114,6 @@ export class ModelsWorker
     this.logger.warn(
       `the database or a model is away (job ${this.streak.id}: ${err instanceof Error ? err.message : String(err)}), models wait ${OUTAGE_PAUSE_MS / 1000} s`,
     );
-  }
-
-  protected nameOf(job: Job<PluginJob>) {
-    return pluginOf(job.data);
-  }
-
-  protected async gaveUp({ data }: Job<PluginJob>) {
-    if (data.kind === 'process') await this.processContent.giveUp(data);
   }
 
   // a job being run goes back to wait, as the plugins' do

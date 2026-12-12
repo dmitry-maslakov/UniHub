@@ -2,6 +2,7 @@
 // which isn't exported here; the test kit is ./testing/index.ts.
 export {
   ContentHash,
+  Instance,
   MediaType,
   PortalId,
   Secret,

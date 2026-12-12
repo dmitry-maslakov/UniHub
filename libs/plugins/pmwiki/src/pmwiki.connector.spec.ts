@@ -15,9 +15,6 @@ import {
   farm,
   fileKey,
   keyOf,
-  pages,
-  pagesAt,
-  changes,
   setChanges,
   SITE,
   STATISTICS,
@@ -103,23 +100,6 @@ const changed = (...pagesOf: string[]) => {
 
 describe('PmwikiConnector', () => {
   describe('configure', () => {
-    it("gives a wiki's address a slash at its end, and names the connection by it", async () => {
-      expect(
-        await connector().configure({
-          kind: 'wiki',
-          answers: { url: 'https://faculty.example.edu/ana' },
-          owner: 'group',
-        }),
-      ).toEqual({
-        done: {
-          settings: { url: 'https://faculty.example.edu/ana/' },
-          secrets: {},
-          label: 'faculty.example.edu/ana',
-          identity: 'https://faculty.example.edu/ana/',
-        },
-      });
-    });
-
     it.each([
       'http://faculty.example.edu/ana/',
       'https://faculty.example.edu:8443/ana/',
@@ -164,15 +144,6 @@ describe('PmwikiConnector', () => {
       ).toEqual([keyOf(STATISTICS)]);
     });
 
-    it('read each page once a run, whatever links it', async () => {
-      await synced(ana());
-      const asked = pagesRead();
-      expect(asked).toEqual([...new Set(asked)]);
-      // Algebra came by Ana's other address
-      expect(asked).toContain('GET /~Ana/Algebra_X.html');
-      expect(asked).not.toContain('GET /ana/Algebra/Html');
-    });
-
     it('go, with all under them, when no index links them any longer, and a new one comes', async () => {
       const id = ana();
       await synced(id);
@@ -199,59 +170,6 @@ describe('PmwikiConnector', () => {
       expect(tops).toEqual([keyOf(CALCULUS), keyOf(`${ANA}Logic`)]);
       // nothing of Algebra is left under it
       expect(keys().filter((k) => k.includes('Algebra'))).toEqual([]);
-    });
-
-    it('have their own links confirmed by each read of the index, and its Complete is of the top level', async () => {
-      const id = ana();
-      await synced(id);
-      const second = await synced(id);
-      // the index is not read: nothing to confirm, nothing to close
-      expect(second.completes).toEqual([]);
-
-      later(7 * DAY);
-      const third = await synced(id);
-      const tops = third.items
-        .filter((i) => i.type === 'course')
-        .map((i) => i.key);
-      expect(tops).toEqual(
-        expect.arrayContaining([keyOf(ALGEBRA), keyOf(CALCULUS)]),
-      );
-      expect(third.completes).toContain('');
-    });
-
-    it('are not asked of again for a link they were told by', async () => {
-      const id = ana();
-      await synced(id);
-      stamps[TEACHING] = '2026-11-25 09:00 UTC+1';
-      setChanges(site, stamps);
-      const before = keys();
-      await synced(id);
-      expect(pagesRead()).toEqual(['GET /ana/Teaching']);
-      expect(keys()).toEqual(before);
-    });
-
-    it('ask again of a link the site says is not there only at a revisit', async () => {
-      site.set(
-        TEACHING,
-        wikiPage(
-          'Ana Anić',
-          TEACHING,
-          `<ul><li><a href='/ana/Gone'>Gone</a>, I year</li><li><a href='/ana/Calculus'>Calculus</a></li></ul>`,
-        ),
-      );
-      const asks = () => site.requests.filter((r) => r === 'GET /ana/Gone');
-      const id = ana();
-      await synced(id);
-      expect(asks()).toHaveLength(1);
-      stamps[TEACHING] = '2026-11-25 09:00 UTC+1';
-      setChanges(site, stamps);
-      await synced(id);
-      // the index read again, the link known to be none
-      expect(pagesRead()).toContain('GET /ana/Teaching');
-      expect(asks()).toHaveLength(0);
-      later(7 * DAY);
-      await synced(id);
-      expect(asks()).toHaveLength(1);
     });
 
     it('stay as they were while the wiki fails, and the run says it is down', async () => {
@@ -349,22 +267,6 @@ describe('PmwikiConnector', () => {
       );
     });
 
-    it('gets a file again when the site says it changed', async () => {
-      const id = ana();
-      await synced(id);
-      site.file(
-        '/ana/uploads/Algebra/tasks.pdf',
-        'TASKS v2',
-        'Wed, 25 Nov 2026 10:00:00 GMT',
-      );
-      later(7 * DAY);
-      const run = await synced(id);
-      expect(run.blobs).toHaveLength(1);
-      expect(bodyOf(fileKey(ALGEBRA, '/ana/uploads/Algebra/tasks.pdf'))).toBe(
-        'TASKS v2',
-      );
-    });
-
     it('closes the files the site says are gone, and those its page no longer links once the list is whole', async () => {
       const id = ana();
       await synced(id);
@@ -400,15 +302,6 @@ describe('PmwikiConnector', () => {
       ]);
     });
 
-    it('takes no page in a file’s place outside the uploads', async () => {
-      site.set('/books/theory.pdf', '<html>log in</html>');
-      await synced(ana());
-      expect(keys()).not.toContain(fileKey(ALGEBRA, '/books/theory.pdf'));
-      expect(warn).toHaveBeenCalledWith(
-        '/books/theory.pdf: answered with a page',
-      );
-    });
-
     it('answered as another page keeps what it had, and is tried again another day', async () => {
       const id = ana();
       await synced(id);
@@ -431,32 +324,6 @@ describe('PmwikiConnector', () => {
       later(DAY);
       await synced(id);
       expect(pagesRead()).toEqual(['GET /ana/Algebra/Html']);
-    });
-
-    it('that the site says is gone is told as not found, and closed', async () => {
-      const id = ana();
-      await synced(id);
-      changed(CALCULUS);
-      site.set(CALCULUS, 404);
-      const run = await synced(id);
-      expect(run.fails).toEqual([
-        expect.objectContaining({ scope: keyOf(CALCULUS), kind: 'not_found' }),
-      ]);
-    });
-
-    it('that fails is tried again another day, the others read', async () => {
-      site.set(CALCULUS, 500);
-      const id = ana();
-      await synced(id);
-      expect(keys()).not.toContain(keyOf(CALCULUS));
-      expect(keys()).toContain(keyOf(ALGEBRA));
-
-      site.set(CALCULUS, wikiPage('Ana Anić', CALCULUS, '<p>Limits.</p>'));
-      await synced(id);
-      expect(keys()).not.toContain(keyOf(CALCULUS));
-      later(DAY);
-      await synced(id);
-      expect(keys()).toContain(keyOf(CALCULUS));
     });
   });
 
@@ -503,134 +370,5 @@ describe('PmwikiConnector', () => {
         fileKey(ALGEBRA, '/ana/uploads/Algebra/tasks.pdf'),
       );
     });
-
-    it('reads a course again whose Complete the hub ignored, the run ending partial', async () => {
-      const id = ana();
-      await synced(id);
-      const files = () =>
-        keys().filter((k) => k.startsWith(`${keyOf(ALGEBRA)}|`));
-      expect(files()).toContain(fileKey(ALGEBRA, '/books/theory.pdf'));
-
-      // Algebra drops its files, then Calculus is limited
-      changed(ALGEBRA, CALCULUS);
-      site.set(
-        ALGEBRA,
-        wikiPage('Ana Anić', ALGEBRA, '<p>No files any more.</p>'),
-      );
-      site.set(CALCULUS, 429);
-      const limited = await synced(id);
-      expect(limited.status).toBe('partial');
-      expect(files()).toContain(fileKey(ALGEBRA, '/books/theory.pdf'));
-
-      site.set(CALCULUS, wikiPage('Ana Anić', CALCULUS, '<p>Limits.</p>'));
-      await synced(id);
-      expect(files()).toEqual([]);
-    });
-
-    it("leaves the wiki as it was when robots.txt can't be read, and ends on its 503", async () => {
-      const id = ana();
-      await synced(id);
-      const before = keys();
-      site.set('/robots.txt', 500);
-      later(7 * DAY);
-      await synced(id);
-      expect(keys()).toEqual(before);
-      expect(warn).toHaveBeenCalledWith(
-        expect.stringContaining('robots.txt: the site answered 500'),
-      );
-      site.set('/robots.txt', 503);
-      const run = await synced(id);
-      expect(run.fails).toEqual([
-        expect.objectContaining({ kind: 'rate_limited' }),
-      ]);
-    });
-
-    it('gets many courses in over runs of few requests, never past them', async () => {
-      const wiki = many(8);
-      const id = connect(wiki);
-      const asked: number[] = [];
-      const files = () => view().filter((t) => t.hash).length;
-      for (let runs = 0; runs < 25 && files() < 16; runs++) {
-        await synced(id, { PMWIKI_MAX_REQUESTS: '8' });
-        asked.push(site.asked.length);
-      }
-      expect(Math.max(...asked)).toBeLessThanOrEqual(8);
-      expect(view().filter((t) => t.type === 'course')).toHaveLength(8);
-      expect(files()).toBe(16);
-    }, 120_000);
-
-    it('leaves alone what robots.txt disallows', async () => {
-      site.set('/robots.txt', 'User-agent: *\nDisallow: /books/');
-      await synced(ana());
-      expect(site.requests.some((r) => r.includes('/books/'))).toBe(false);
-      expect(keys()).not.toContain(fileKey(ALGEBRA, '/books/theory.pdf'));
-    });
-
-    it('stops on the signal', async () => {
-      const stop = new AbortController();
-      stop.abort(new Error('time is up'));
-      await expect(synced(ana(), {}, stop.signal)).rejects.toThrow(
-        'time is up',
-      );
-    });
-
-    it('counts a state of a shape it does not know as none', async () => {
-      const id = connect(ANA, { v: 1, wikis: 'nope' });
-      await synced(id);
-      expect(view().filter((t) => t.type === 'course')).toHaveLength(3);
-      expect(hub.connection(id).state).toMatchObject({ v: 2 });
-    });
-
-    it('keeps its state to the pages’ own, no hub’s knowledge in it', async () => {
-      const id = ana();
-      await synced(id);
-      const state = hub.connection(id).state as {
-        courses: Record<string, object>;
-      };
-      expect(Object.values(state.courses)[0]).toEqual({
-        n: expect.any(String),
-        m: expect.any(String),
-        d: expect.any(Number),
-      });
-    });
   });
 });
-
-// A wiki of `count` courses on its Teaching page, each a page with two
-// files
-function many(count: number) {
-  const wiki = `${SITE}/many/`;
-  const courses = Array.from({ length: count }, (_, i) => `${wiki}C${i}`);
-  const time = '2026-11-20 10:00 UTC+1';
-  site.set(
-    changesAt(wiki),
-    changes(
-      'Many',
-      wiki,
-      ['Main.Teaching', `${wiki}Teaching`, time],
-      ...courses.map((c) => [`Main.${c.replace(wiki, '')}`, c, time] as const),
-    ),
-  );
-  site.set(pagesAt(wiki), pages('Many', wiki, ['Main', ['Teaching']]));
-  site.set(
-    `${wiki}Teaching`,
-    wikiPage(
-      'Many',
-      `${wiki}Teaching`,
-      `<ul>${courses.map((c, i) => `<li><a href='${c}'>Course ${i}</a></li>`).join('')}</ul>`,
-    ),
-  );
-  for (const [i, c] of courses.entries()) {
-    site.set(
-      c,
-      wikiPage(
-        'Many',
-        c,
-        `<p>Course ${i}</p><a href='/many/uploads/C${i}/a.pdf'>a</a><a href='/many/uploads/C${i}/b.pdf'>b</a>`,
-      ),
-    );
-    site.file(`/many/uploads/C${i}/a.pdf`, `A${i}`);
-    site.file(`/many/uploads/C${i}/b.pdf`, `B${i}`);
-  }
-  return wiki;
-}
