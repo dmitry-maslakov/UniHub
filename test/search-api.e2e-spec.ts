@@ -250,22 +250,18 @@ describe('search API', { timeout: 60_000 }, () => {
       ...new Set(results.map((r) => r.type)),
     ];
 
-    expect(kinds(await found(student, 'kolokvijum iz niti'))).toEqual(
-      expect.arrayContaining(['post']),
+    // a post's word and a file's
+    const q = 'kolokvijum semafor';
+    expect(kinds(await found(student, q))).toEqual(
+      expect.arrayContaining(['post', 'file']),
     );
-    const posted = (
-      await search(student, { q: 'kolokvijum iz niti', type: 'posts' }).expect(
-        200,
-      )
-    ).body.results as Result[];
-    const filed = (
-      await search(student, { q: 'kolokvijum iz niti', type: 'files' }).expect(
-        200,
-      )
-    ).body.results as Result[];
+    const posted = (await search(student, { q, type: 'posts' }).expect(200))
+      .body.results as Result[];
+    const filed = (await search(student, { q, type: 'files' }).expect(200)).body
+      .results as Result[];
     expect(kinds(posted)).toEqual(['post']);
-    expect(filed).toEqual([]);
-    const mcp = await tool(key, { q: 'kolokvijum iz niti', type: 'posts' });
+    expect(kinds(filed)).toEqual(['file']);
+    const mcp = await tool(key, { q, type: 'posts' });
     expect(JSON.parse(mcp.content[0].text)).toEqual({ results: posted });
     await search(student, { q: 'semafor', type: 'folders' }).expect(400);
   });

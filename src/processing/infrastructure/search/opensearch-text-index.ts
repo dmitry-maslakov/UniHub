@@ -52,9 +52,9 @@ type RecordFields = Omit<RecordKey, 'id'> & { record: RecordKey['id'] };
 type ManifestFields = RecordFields & { chunks: number };
 
 // The indices, the texts' and the records', made when first written to, so
-// the app starts while OpenSearch is away, and by every ensure() (the
-// hourly ReconcileIndex), which brings back one lost meanwhile. A search
-// reads both indices.
+// the app starts while OpenSearch is away, again after a write that failed,
+// and by every ensure() (the hourly ReconcileIndex), which brings back one
+// lost meanwhile. A search reads both indices.
 @Injectable()
 export class OpenSearchTextIndex extends TextIndex {
   private readonly index: string;
@@ -102,8 +102,8 @@ export class OpenSearchTextIndex extends TextIndex {
       ),
     );
     if (!body.found) return null;
-    const { record, chunks: _, ...key } = body._source as ManifestFields;
-    return { ...key, id: record } as RecordKey;
+    const { kind, record, fingerprint } = body._source as ManifestFields;
+    return { kind, id: record, fingerprint } as RecordKey;
   }
 
   // As a text is written, but a record's manifest waits for the refresh
@@ -244,11 +244,15 @@ export class OpenSearchTextIndex extends TextIndex {
     return this.ensured;
   }
 
-  // the indices made sure of once, then op
+  // the indices made sure of once, then op; made sure of again after an op
+  // that failed, so one lost meanwhile is made again by the next attempt
   private onIndex<T>(op: () => Promise<T>) {
     return this.translating(async () => {
       await this.ready();
-      return op();
+      return op().catch((err: unknown) => {
+        this.ensured = undefined;
+        throw err;
+      });
     });
   }
 
