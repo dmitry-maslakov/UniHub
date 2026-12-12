@@ -8,28 +8,27 @@ import { OfficeParser, type OfficeContentNode } from 'officeparser';
 //
 // `{ data }` posts `{ slides, pictures }`: the number of slides, and for each
 // slide with under `MIN_TEXT` characters that aren't white space,
-// `[slide (1-based), pictures]`, the bytes of its pictures (`MAX_PICTURES`
-// at most, in document order, of the types read). `{ refused: true }` when
-// it is not a deck that can be read, which is the file's fault.
+// `[slide (1-based), entries]`, the names of its pictures' entries in the
+// zip (`MAX_PICTURES` at most, in document order, of the types read), read
+// one by one by deck.ts. `{ refused: true }` when it is not a deck that can
+// be read, which is the file's fault. No media is inflated here.
 const MAX_PICTURES = 6;
 const MIN_TEXT = 30;
-const TYPES = new Set([
-  'image/png',
-  'image/jpeg',
-  'image/gif',
-  'image/webp',
-  'image/tiff',
-]);
+const EXTENSIONS = /\.(png|jpe?g|gif|webp|tiff?)$/i;
+// a deck's XML within the worker's heap (512 MB); its media isn't read
+const LIMITS = {
+  maxZipEntries: 20_000,
+  maxUncompressedBytes: 128 * 1024 * 1024,
+};
 
 async function scan(data: Uint8Array) {
   const ast = await OfficeParser.parseOffice(Buffer.from(data), {
-    extractAttachments: true,
     ignoreNotes: true,
+    decompressionLimits: LIMITS,
   });
   if (ast.type !== 'pptx') throw new Error('not a pptx');
-  const attachments = new Map(ast.attachments.map((a) => [a.name, a]));
   let slides = 0;
-  const pictures: [number, Buffer[]][] = [];
+  const pictures: [number, string[]][] = [];
   for (const slide of ast.content) {
     const number = slide.type === 'slide' && slide.metadata?.slideNumber;
     if (!number) continue;
@@ -38,21 +37,17 @@ async function scan(data: Uint8Array) {
     const names: string[] = [];
     const walk = (node: OfficeContentNode) => {
       if (!node.children?.length) text += node.text ?? '';
+      // officeparser names a picture by its file in ppt/media
       const name =
         node.type === 'image' &&
         (node.metadata as { attachmentName?: string } | undefined)
           ?.attachmentName;
-      if (name) names.push(name);
+      if (name && EXTENSIONS.test(name)) names.push(`ppt/media/${name}`);
       for (const child of node.children ?? []) walk(child);
     };
     walk(slide);
     if (text.replace(/\s/g, '').length >= MIN_TEXT) continue;
-    const found = names
-      .map((name) => attachments.get(name))
-      .filter((a) => a?.type === 'image' && TYPES.has(a.mimeType))
-      .slice(0, MAX_PICTURES)
-      .map((a) => Buffer.from(a!.data, 'base64'));
-    if (found.length) pictures.push([number, found]);
+    if (names.length) pictures.push([number, names.slice(0, MAX_PICTURES)]);
   }
   return { slides, pictures };
 }

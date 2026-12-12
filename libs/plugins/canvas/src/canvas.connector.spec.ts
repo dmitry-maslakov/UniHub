@@ -1,6 +1,7 @@
 import { http, HttpResponse, passthrough } from 'msw';
 import { connectorContract, RecordingHub } from '@app/plugin-sdk/testing';
 import { RETRY } from './canvas-api.js';
+import { canvasSettings } from './canvas.config.js';
 import { CanvasConnector } from './canvas.connector.js';
 import {
   CANVAS_URL,
@@ -509,3 +510,22 @@ describe('CanvasConnector, as a person connects', () => {
 function recordedTabs() {
   return new FakeCanvas().answers[`${COURSE}/tabs`];
 }
+
+describe('canvasSettings', () => {
+  it.each([
+    'https://school.instructure.com',
+    'https://canvas.ok.edu,instructure.com',
+  ])('refuses a site under instructure.com: %s', (sites) => {
+    expect(canvasSettings.safeParse({ CANVAS_SITES: sites }).success).toBe(
+      false,
+    );
+  });
+
+  it('takes the sites a school names', () => {
+    expect(
+      canvasSettings.parse({
+        CANVAS_SITES: 'canvas.example.edu, https://lms.uni.edu/x',
+      }).sites,
+    ).toEqual(['https://canvas.example.edu', 'https://lms.uni.edu']);
+  });
+});

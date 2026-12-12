@@ -17,7 +17,7 @@ import {
   type SitePage,
   type SiteRobots,
 } from '@app/plugin-sdk';
-import { stateOf, type State } from './pmwiki.state.js';
+import { fitted, stateOf, type State } from './pmwiki.state.js';
 import {
   changesIn,
   changesOf,
@@ -68,6 +68,8 @@ export interface SyncOptions {
   // the wiki's address, as wikiAddress gives it
   wiki: string;
   revisitDays: number;
+  // per run, as the client counts it
+  maxRequests: number;
   run: RunContext;
   client: SiteClient;
 }
@@ -133,7 +135,7 @@ export class Sync {
         throw error;
       }
     } finally {
-      this.run.state = this.state as unknown as Json;
+      this.run.state = fitted(this.state) as unknown as Json;
       this.logger.log(
         `read ${this.read} courses, stored ${this.stored} files, ${this.left} left due`,
       );
@@ -153,8 +155,9 @@ export class Sync {
   }
 
   // The wiki's recent changes, then its index, read again when it changed,
-  // is due, or wasn't got through, and the courses it links, each told
-  // again with every read of the index.
+  // is due, or wasn't got through, and the courses it links. What its links
+  // are is kept as each is told, so a run that stops partway goes on from
+  // there; at a revisit, those that were none are looked at again.
   private async wiki() {
     const s = this.state;
     const changes = await this.page(changesOf(this.o.wiki));
@@ -194,6 +197,7 @@ export class Sync {
     }
     if (!index) throw new PageFailedError(`${at}: no wiki page`);
     const own = ownAddress(index.page, index.at, this.hosts) ?? at;
+    const linked = new Set<string>();
     const found = new Map<string, string>();
     let untold = false;
     for (const { url, name } of courseLinks(
@@ -201,14 +205,22 @@ export class Sync {
       this.wikis,
       this.hosts,
     )) {
-      const course = await this.courseAt(url);
-      if (course === undefined) {
-        untold = true;
-        continue;
+      linked.add(url);
+      if (!(url in s.links) || (revisit && s.links[url] === null)) {
+        const told = await this.courseAt(url);
+        if (told === undefined) {
+          untold = true;
+          continue;
+        }
+        s.links[url] = told === url ? true : told;
       }
+      const link = s.links[url];
+      const course = link === true ? url : link;
       if (course && course !== own && !isHome(course, this.o.wiki))
         if (!found.has(course)) found.set(course, name);
     }
+    for (const url of Object.keys(s.links))
+      if (!linked.has(url)) delete s.links[url];
     // an index that holds documents of its own is a course of them
     if (documentsIn(index.page, this.o.wiki, this.hosts).length) {
       if (!found.has(own)) found.set(own, pageName(own));
@@ -357,8 +369,14 @@ export class Sync {
     );
   }
 
+  private spare() {
+    return this.o.maxRequests - this.o.client.requests;
+  }
+
   // The courses due, those never read first, then those read longest ago.
-  // Out of requests, the run ends partial and the next goes on.
+  // A course is passed whole when the run's requests leave one for its page
+  // and one for each of its files; one that wouldn't fit even a run of its
+  // own is passed as far as they go, and read again at its next revisit.
   private async sync() {
     const due = Object.entries(this.state.courses)
       .map(([id, cs]): Course => ({ id, url: `https://${id}`, name: cs.n }))
@@ -382,6 +400,7 @@ export class Sync {
     const { run } = this;
     const url = new URL(course.url);
     const cached = this.pages.get(course.url);
+    if (this.spare() < (cached ? 0 : 1)) return false;
     let read: Read | null;
     let robots: SiteRobots;
     try {
@@ -410,7 +429,16 @@ export class Sync {
     const linked = documentsIn(read.page, this.o.wiki, this.hosts).filter(
       (doc) => robots.allowed(new URL(doc.url)),
     );
-    let whole = true;
+    // a HEAD each, at least
+    const fits = linked.length <= this.spare();
+    if (!fits && linked.length + 1 <= this.o.maxRequests) {
+      this.logger.warn(
+        `${where(url)}: its ${linked.length} files wait for a run's requests`,
+      );
+      return false;
+    }
+    const files = linked.slice(0, this.spare());
+    let whole = files.length === linked.length;
     let soft = false;
 
     const change = this.changes.get(course.url) ?? null;
@@ -424,7 +452,7 @@ export class Sync {
       ...(at && { publishedAt: at }),
       text: read.page.body,
     });
-    for (const doc of linked) {
+    for (const doc of files) {
       const outcome = await this.file(course, doc);
       if (outcome === 'unknown') whole = false;
       if (outcome === 'unknown' || outcome === 'failed') soft = true;
@@ -438,7 +466,8 @@ export class Sync {
     this.state.courses[course.id] = {
       n: course.name,
       m: change,
-      d: whole ? this.today : 0,
+      // a course too large for any run is read again at its revisit
+      d: whole || !fits ? this.today : 0,
       ...(soft && { a: this.today }),
     };
     return whole;
@@ -451,6 +480,10 @@ export class Sync {
   private async file(course: Course, doc: Document) {
     const { run } = this;
     const key = `${course.id}|${doc.path}`;
+    // a request for its HEAD, and one for its bytes should the hub lack
+    // them: a Have the run can't follow with its bytes would hold them for
+    // other runs till its lease ends
+    if (this.spare() < 2) throw new OutOfBudgetError();
     const head = await this.headOf(doc);
     if (head === 'gone') {
       await run.remove([key]);

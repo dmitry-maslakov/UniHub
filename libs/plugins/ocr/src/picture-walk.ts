@@ -6,19 +6,11 @@ import {
   type ProcessesContent,
   type ProcessorInput,
 } from '@app/plugin-sdk';
+import { IMAGE_EXTENSIONS, MAX_PICTURE, Pictures } from './deck.js';
 import { fromWorker, Unreadable } from './unreadable.js';
 
-// a picture past this isn't read
-const MAX_PICTURE = 30 * 1024 * 1024;
-
 export const IMAGES = [
-  '.png',
-  '.jpg',
-  '.jpeg',
-  '.gif',
-  '.webp',
-  '.tif',
-  '.tiff',
+  ...IMAGE_EXTENSIONS,
   'image/png',
   'image/jpeg',
   'image/gif',
@@ -46,7 +38,7 @@ interface Scan {
 interface DeckScan {
   refused?: true;
   slides: number;
-  pictures: [number, Uint8Array[]][];
+  pictures: [number, string[]][];
 }
 interface Bitmap {
   width: number;
@@ -137,31 +129,34 @@ export abstract class PictureWalk implements ProcessesContent {
       firstMessage<DeckScan>(this.deckWorker({ data }), DECK_TIMEOUT_MS),
     );
     const pictures = new Map(scan.pictures);
-    return this.pages(
-      input,
-      scan.slides,
-      [...pictures.keys()],
-      async (slide, expired) => {
-        const texts: string[] = [];
-        for (const [i, bytes] of pictures.get(slide)!.entries()) {
-          if (expired()) break;
-          input.signal?.throwIfAborted();
-          // one bad picture is skipped, the slide keeps what was read
-          try {
-            if (bytes.length > MAX_PICTURE)
-              throw new Unreadable(`larger than ${MAX_PICTURE} bytes`);
-            const picture = await this.prepare(Buffer.from(bytes));
-            if (picture) texts.push(await this.read(picture, input));
-          } catch (error) {
-            if (!(error instanceof Unreadable)) throw error;
-            this.logger.warn(
-              `${input.name}: picture ${i + 1} on slide ${slide} can't be read: ${error.message}`,
-            );
+    const deck = await Pictures.open(data);
+    try {
+      return await this.pages(
+        input,
+        scan.slides,
+        [...pictures.keys()],
+        async (slide, expired) => {
+          const texts: string[] = [];
+          for (const entry of pictures.get(slide)!) {
+            if (expired()) break;
+            input.signal?.throwIfAborted();
+            // one bad picture is skipped, the slide keeps what was read
+            try {
+              const picture = await this.prepare(await deck.picture(entry));
+              if (picture) texts.push(await this.read(picture, input));
+            } catch (error) {
+              if (!(error instanceof Unreadable)) throw error;
+              this.logger.warn(
+                `${input.name}: ${entry} on slide ${slide} can't be read: ${error.message}`,
+              );
+            }
           }
-        }
-        return texts.filter(Boolean).join('\n\n');
-      },
-    );
+          return texts.filter(Boolean).join('\n\n');
+        },
+      );
+    } finally {
+      deck.close();
+    }
   }
 
   // The parts of a file of `total` pages, those in `todo` read one after

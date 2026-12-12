@@ -256,6 +256,68 @@ describe('OcrProcessor', () => {
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('slide 1'));
     });
 
+    // a slide of the given pictures, each a rel to ppt/media/<name>
+    const picturesSlide = (names: string[]) => {
+      const files = deckFiles(1);
+      files['ppt/slides/slide1.xml'] = `<p:sld ${NS}><p:cSld><p:spTree>${names
+        .map(
+          (_, i) =>
+            `<p:pic><p:blipFill><a:blip r:embed="rId${i + 1}"/></p:blipFill></p:pic>`,
+        )
+        .join('')}</p:spTree></p:cSld></p:sld>`;
+      files['ppt/slides/_rels/slide1.xml.rels'] = rels(
+        names
+          .map(
+            (name, i) =>
+              `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${name}"/>`,
+          )
+          .join(''),
+      );
+      return files;
+    };
+
+    it('reads at most 6 pictures of a slide, of the types read', async () => {
+      const files = picturesSlide(['a.emf', ...Array(7).fill('image0.png')]);
+      files['ppt/media/a.emf'] = 'emf';
+
+      const { parts } = await processor.process(
+        input('many.pptx', await zipOf(files)),
+      );
+
+      expect(tesseract.calls).toHaveLength(6);
+      expect(parts).toHaveLength(1);
+    });
+
+    it('keeps what was read of a slide when one of its pictures is bad', async () => {
+      const files = picturesSlide(['bad.png', 'image0.png']);
+      files['ppt/media/bad.png'] = 'not a picture';
+
+      expect(
+        await processor.process(input('b.pptx', await zipOf(files))),
+      ).toEqual({ parts: ['read 1'] });
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('bad.png'));
+    });
+
+    it('leaves a picture past 30 MiB, the rest is read', async () => {
+      const huge = Buffer.alloc(31 * 1024 * 1024);
+      const deck = await zipOf(deckFiles(2, file('blank.png'), { 1: huge }));
+
+      expect(await processor.process(input('h.pptx', deck))).toEqual({
+        parts: ['', 'read 1'],
+      });
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('slide 1'));
+    });
+
+    it('is nothing read past 20,000 entries', async () => {
+      const files = deckFiles(1);
+      for (let i = 0; i < 20_000; i++) files[`pad/${i}`] = '';
+
+      expect(
+        await processor.process(input('many.pptx', await zipOf(files))),
+      ).toEqual({ parts: [] });
+      expect(tesseract.calls).toHaveLength(0);
+    }, 60_000);
+
     it('is a warning when it is not a zip', async () => {
       expect(
         await processor.process(input('x.pptx', Buffer.from('not a deck'))),

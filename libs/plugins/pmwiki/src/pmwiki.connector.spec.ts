@@ -262,11 +262,9 @@ describe('PmwikiConnector', () => {
 
       later(7 * DAY);
       await synced(id);
-      // the index's links are read again, and their pages serve the pass
       expect(pagesRead()).toEqual(
-        expect.arrayContaining(['GET /ana/Teaching', 'GET /ana/Calculus']),
+        expect.arrayContaining(['GET /ana/Teaching', 'GET /ana/Algebra/Html']),
       );
-      expect(heads()).toContain('HEAD /ana/uploads/Main/limits.pdf');
     });
 
     it('closes the files the site says are gone, and those its page no longer links once the list is whole', async () => {
