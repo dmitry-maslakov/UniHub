@@ -3,7 +3,8 @@
 // is trusted; what it reads is in its manifest, opaque here.
 
 // builtin: in the hub's process; grpc: an operator's service, which calls
-// the hub
+// the hub. The database's type still has http, which nothing writes, until
+// a later migration drops it: a generated migration must not
 enum ConnectorTransport {
   builtin
   grpc
@@ -18,7 +19,9 @@ enum ConnectorTrust {
 
 // A connector, by its name, the space its trusted connections share. A
 // personal connector is perUser: any user makes one connection of it for
-// themselves.
+// themselves. Its url and ownerUserId columns, which nothing writes, stay in
+// the database without a field until a later migration drops them, so an app
+// from before can run during a rollout: a generated migration must not
 model Connector {
   id          String             @id
   transport   ConnectorTransport

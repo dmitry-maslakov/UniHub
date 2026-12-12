@@ -1,6 +1,8 @@
 // users and their sign-in data, made by Better Auth: npm run auth:generate
 // adds what new plugins need and keeps the rest. Group and GroupMember
-// are ours
+// are ours. The apikey table (personal API keys, gone since #260) stays in
+// the database without a model until a later migration drops it, so an app
+// from before can run during a rollout: a generated migration must not drop it
 
 model User {
   id            String        @id
