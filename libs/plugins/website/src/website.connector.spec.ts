@@ -499,6 +499,24 @@ describe('WebsiteConnector', () => {
       expect(state().pages['/p/a']).toMatchObject({ d: today() });
     });
 
+    it('have their names without control characters', async () => {
+      serve(
+        '/p/a',
+        `<p>${TEXT}</p>${doc('/d/a%00b%0A.pdf')}${doc('/d/x.pdf')}`,
+      );
+      site.set('/d/a%00b%0A.pdf', 'A');
+      site.set('/d/x.pdf', 'X');
+      const record = await run();
+      expect(sentOf(record, '/d/a%00b%0A.pdf')?.title).toBe('ab.pdf');
+    });
+
+    it('that robots.txt disallows are left alone', async () => {
+      site.set('/robots.txt', 'User-agent: *\nDisallow: /d/');
+      serve('/p/a', `<p>${TEXT}</p>${doc('/d/one.pdf')}`);
+      await run();
+      expect(keys().filter((key) => key.includes('/d/'))).toEqual([]);
+    });
+
     it('too large for the hub are shown, not given', async () => {
       hub = new RecordingHub({ maxContentBytes: 2 });
       open(files);
@@ -574,6 +592,24 @@ describe('WebsiteConnector', () => {
       expect(keys()).toEqual([k('/p/b'), SECTION]);
       expect(state().pages['/p/a']).toMatchObject({ d: 0, a: today() });
       expect(state().pages['/p/c']).toMatchObject({ d: 0, a: today() });
+    });
+
+    it('counts a redirect’s hop against the budget', async () => {
+      listed('/p/b');
+      site.set('/p/b', { status: 301, headers: { location: '/p/c' } });
+      serve('/p/c');
+      await run({ maxRequests: 3 });
+      expect(keys()).toEqual([SECTION]);
+    });
+
+    it('does not take a sitemap bigger than 16 MiB, and fails the run as the source down', async () => {
+      site.set('/sitemap.xml', 'x'.repeat(16 * 1024 * 1024 + 10));
+      const record = await run();
+      expect(keys()).toEqual([SECTION]);
+      expect(record.fails).toEqual([
+        expect.objectContaining({ scope: '', kind: 'down' }),
+      ]);
+      expect(warn).toHaveBeenCalled();
     });
   });
 

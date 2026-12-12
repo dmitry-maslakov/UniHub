@@ -82,6 +82,10 @@ describe('CourseReader', () => {
       await expect(r.content('ana', id)).rejects.toBeInstanceOf(
         NotReadableError,
       );
+      // nor a member of an archive in a file it may not read
+      await expect(r.content('ana', id, 'lab/main.c')).rejects.toThrowError(
+        new NotReadableError('file'),
+      );
     }
   });
 

@@ -302,6 +302,15 @@ describe('PmwikiConnector', () => {
       ]);
     });
 
+    it('takes no page in a file’s place outside the uploads', async () => {
+      site.set('/books/theory.pdf', '<html>log in</html>');
+      await synced(ana());
+      expect(keys()).not.toContain(fileKey(ALGEBRA, '/books/theory.pdf'));
+      expect(warn).toHaveBeenCalledWith(
+        '/books/theory.pdf: answered with a page',
+      );
+    });
+
     it('answered as another page keeps what it had, and is tried again another day', async () => {
       const id = ana();
       await synced(id);
@@ -368,6 +377,21 @@ describe('PmwikiConnector', () => {
       // what it held stays
       expect(keys()).toContain(
         fileKey(ALGEBRA, '/ana/uploads/Algebra/tasks.pdf'),
+      );
+    });
+
+    it('leaves alone what robots.txt disallows', async () => {
+      site.set('/robots.txt', 'User-agent: *\nDisallow: /books/');
+      await synced(ana());
+      expect(site.requests.some((r) => r.includes('/books/'))).toBe(false);
+      expect(keys()).not.toContain(fileKey(ALGEBRA, '/books/theory.pdf'));
+    });
+
+    it('stops on the signal', async () => {
+      const stop = new AbortController();
+      stop.abort(new Error('time is up'));
+      await expect(synced(ana(), {}, stop.signal)).rejects.toThrow(
+        'time is up',
       );
     });
   });

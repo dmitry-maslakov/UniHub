@@ -39,7 +39,10 @@ export abstract class PluginJobsWorker extends PausingWorker<PluginJob> {
     if (data.kind === 'process') await this.processContent.giveUp(data);
   }
 
-  // a job paused for an outage or put back at shutdown is neither
+  // The decorators wire these for PluginsWorker, a @Processor; ModelsWorker
+  // runs its own Worker and calls them by hand (no @Processor, so it would
+  // count each job twice). A job paused for an outage or put back at
+  // shutdown is neither.
   @OnWorkerEvent('completed')
   countCompleted(job: Job<PluginJob>) {
     this.jobs.add(1, { plugin: pluginOf(job.data), outcome: 'completed' });

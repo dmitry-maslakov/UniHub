@@ -118,4 +118,14 @@ describe('Downloads', () => {
       new NotReadableError('download'),
     );
   });
+
+  it('checks them again as it opens them', async () => {
+    const { downloads: d, files } = downloads();
+    await d.request('ana', [{ file: 'a1' }]);
+    delete files.a1;
+
+    await expect(d.open('ana', 'r1')).rejects.toThrowError(
+      new NotReadableError('file'),
+    );
+  });
 });

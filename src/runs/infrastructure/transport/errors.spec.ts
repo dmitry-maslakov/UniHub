@@ -1,4 +1,5 @@
-import { Code } from '@connectrpc/connect';
+import { Logger } from '@nestjs/common';
+import { Code, ConnectError } from '@connectrpc/connect';
 import { hubReasonOf } from '@app/connector-kit';
 import { ContentTooLargeError } from '../../../storage/contracts.js';
 import {
@@ -33,5 +34,18 @@ describe('toConnectError', () => {
       expect(answer.code).toBe(code);
       expect(hubReasonOf(answer)).toBe(reason);
     }
+  });
+
+  it('keeps a ConnectError as it is, and tells a bug nothing', () => {
+    const logged = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
+    const own = new ConnectError('no', Code.Unauthenticated);
+    expect(toConnectError(own)).toBe(own);
+    const bug = toConnectError(new Error('select * from secrets'));
+    expect(bug.code).toBe(Code.Internal);
+    expect(bug.rawMessage).toBe('the hub failed');
+    // it is for the log
+    expect(logged).toHaveBeenCalled();
   });
 });
