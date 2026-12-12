@@ -152,8 +152,14 @@ describe('lifecycle', { timeout: 60_000 }, () => {
 
     const swept = await gc();
 
-    expect(swept).toMatchObject({ refs: 1, texts: 1, hashes: 1 });
-    expect(swept!.items).toBeGreaterThanOrEqual(2);
+    // at least its own: other specs share the database, and leave refs
+    // their clocks made old
+    expect(swept).toMatchObject({
+      items: expect.toSatisfy((n: number) => n >= 2),
+      refs: expect.toSatisfy((n: number) => n >= 1),
+      texts: expect.toSatisfy((n: number) => n >= 1),
+      hashes: expect.toSatisfy((n: number) => n >= 1),
+    });
     expect(
       await prisma.item.count({ where: { key: { in: [`f-${n}`, `p-${n}`] } } }),
     ).toBe(0);
