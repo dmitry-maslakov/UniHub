@@ -1,10 +1,13 @@
-import { SourceDownError, type RunContext } from '@app/plugin-sdk';
+import {
+  SourceDownError,
+  type Instance,
+  type RunContext,
+} from '@app/plugin-sdk';
 import type { CanvasApi } from './canvas-api.js';
 import type { Course } from './canvas.types.js';
 import { CourseWalk } from './course-walk.js';
 import { NotVisibleError } from './errors.js';
 import { courseItem, Keys } from './records.js';
-import type { Site } from './site.js';
 
 // One run: every open course the token's user is in, sent as things of the
 // connection, then each course walked in a scope of its own (course-walk.ts).
@@ -17,7 +20,7 @@ export class CanvasSync {
   constructor(
     private readonly api: CanvasApi,
     private readonly run: RunContext,
-    private readonly site: Site,
+    private readonly site: Instance,
   ) {
     this.keys = new Keys(site);
   }

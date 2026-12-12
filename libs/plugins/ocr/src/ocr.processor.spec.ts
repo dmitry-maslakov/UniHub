@@ -33,12 +33,15 @@ const NS =
   'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
 const rels = (body: string) =>
   `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${body}</Relationships>`;
-const picSlide = (text = '') =>
-  `<p:sld ${NS}><p:cSld><p:spTree>${text && `<a:t>${text}</a:t>`}<p:pic><p:blipFill><a:blip r:embed="rId1"/></p:blipFill></p:pic></p:spTree></p:cSld></p:sld>`;
+const picSlide = () =>
+  `<p:sld ${NS}><p:cSld><p:spTree><p:pic><p:blipFill><a:blip r:embed="rId1"/></p:blipFill></p:pic></p:spTree></p:cSld></p:sld>`;
 const listOf = (ids: string[]) =>
   `<p:presentation ${NS}><p:sldIdLst>${ids
     .map((id, i) => `<p:sldId id="${256 + i}" r:id="${id}"/>`)
     .join('')}</p:sldIdLst></p:presentation>`;
+
+const TYPES =
+  '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="png" ContentType="image/png"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/></Types>';
 
 async function zipOf(files: Record<string, string | Buffer>) {
   const zip = new ZipFile();
@@ -57,12 +60,13 @@ function deckFiles(
 ) {
   const slides = Array.from({ length: n }, (_, i) => i + 1);
   const files: Record<string, string | Buffer> = {
+    '[Content_Types].xml': TYPES,
     'ppt/presentation.xml': listOf(slides.map((i) => `rId${i}`)),
     'ppt/_rels/presentation.xml.rels': rels(
       slides
         .map(
           (i) =>
-            `<Relationship Id="rId${i}" Type="slide" Target="slides/slide${i}.xml"/>`,
+            `<Relationship Id="rId${i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide${i}.xml"/>`,
         )
         .join(''),
     ),
@@ -70,7 +74,7 @@ function deckFiles(
   for (const i of slides) {
     files[`ppt/slides/slide${i}.xml`] = picSlide();
     files[`ppt/slides/_rels/slide${i}.xml.rels`] = rels(
-      `<Relationship Id="rId1" Type="image" Target="../media/image${pictures[i] ? i : 0}.png"/>`,
+      `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image${pictures[i] ? i : 0}.png"/>`,
     );
     if (pictures[i]) files[`ppt/media/image${i}.png`] = pictures[i];
   }
@@ -241,50 +245,6 @@ describe('OcrProcessor', () => {
       expect(tesseract.calls).toHaveLength(1);
     });
 
-    it('reads at most 6 pictures of a slide', async () => {
-      const zip = new ZipFile();
-      const NS =
-        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
-      const ids = [1, 2, 3, 4, 5, 6, 7, 8];
-      zip.addBuffer(
-        Buffer.from(
-          `<p:presentation ${NS}><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>`,
-        ),
-        'ppt/presentation.xml',
-      );
-      zip.addBuffer(
-        Buffer.from(
-          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="slides/slide1.xml"/></Relationships>',
-        ),
-        'ppt/_rels/presentation.xml.rels',
-      );
-      zip.addBuffer(
-        Buffer.from(
-          `<p:sld ${NS}>${ids.map((i) => `<a:blip r:embed="rId${i}"/>`).join('')}</p:sld>`,
-        ),
-        'ppt/slides/slide1.xml',
-      );
-      zip.addBuffer(
-        Buffer.from(
-          `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="../media/a.emf"/>${ids
-            .slice(1)
-            .map((i) => `<Relationship Id="rId${i}" Target="../media/p.png"/>`)
-            .join('')}</Relationships>`,
-        ),
-        'ppt/slides/_rels/slide1.xml.rels',
-      );
-      zip.addBuffer(file('blank.png'), 'ppt/media/p.png');
-      zip.end();
-
-      const { parts } = await processor.process(
-        input('many.pptx', await buffer(zip.outputStream)),
-      );
-
-      // the .emf is skipped, then six of the seven pngs are read
-      expect(tesseract.calls).toHaveLength(6);
-      expect(parts).toHaveLength(1);
-    });
-
     it('leaves only the slide whose picture is unreadable empty', async () => {
       const deck = await zipOf(
         deckFiles(3, file('blank.png'), { 1: Buffer.from('not a picture') }),
@@ -296,15 +256,40 @@ describe('OcrProcessor', () => {
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('slide 1'));
     });
 
-    it('keeps what was read of a slide when one of its pictures is bad', async () => {
+    // a slide of the given pictures, each a rel to ppt/media/<name>
+    const picturesSlide = (names: string[]) => {
       const files = deckFiles(1);
-      files['ppt/slides/slide1.xml'] = picSlide().replace(
-        '<p:pic>',
-        '<a:blip r:embed="rId2"/><p:pic>',
-      );
+      files['ppt/slides/slide1.xml'] = `<p:sld ${NS}><p:cSld><p:spTree>${names
+        .map(
+          (_, i) =>
+            `<p:pic><p:blipFill><a:blip r:embed="rId${i + 1}"/></p:blipFill></p:pic>`,
+        )
+        .join('')}</p:spTree></p:cSld></p:sld>`;
       files['ppt/slides/_rels/slide1.xml.rels'] = rels(
-        '<Relationship Id="rId1" Target="../media/bad.png"/><Relationship Id="rId2" Target="../media/image0.png"/>',
+        names
+          .map(
+            (name, i) =>
+              `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${name}"/>`,
+          )
+          .join(''),
       );
+      return files;
+    };
+
+    it('reads at most 6 pictures of a slide, of the types read', async () => {
+      const files = picturesSlide(['a.emf', ...Array(7).fill('image0.png')]);
+      files['ppt/media/a.emf'] = 'emf';
+
+      const { parts } = await processor.process(
+        input('many.pptx', await zipOf(files)),
+      );
+
+      expect(tesseract.calls).toHaveLength(6);
+      expect(parts).toHaveLength(1);
+    });
+
+    it('keeps what was read of a slide when one of its pictures is bad', async () => {
+      const files = picturesSlide(['bad.png', 'image0.png']);
       files['ppt/media/bad.png'] = 'not a picture';
 
       expect(
@@ -323,29 +308,6 @@ describe('OcrProcessor', () => {
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('slide 1'));
     });
 
-    it('is nothing read when its slide list is past 10 MiB', async () => {
-      const files = deckFiles(1);
-      files['ppt/presentation.xml'] =
-        listOf(['rId1']) + ' '.repeat(10 * 1024 * 1024 + 1);
-
-      expect(
-        await processor.process(input('x.pptx', await zipOf(files))),
-      ).toEqual({ parts: [] });
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('x.pptx'));
-      expect(tesseract.calls).toHaveLength(0);
-    });
-
-    it('skips a slide whose XML is past 10 MiB', async () => {
-      const files = deckFiles(2);
-      files['ppt/slides/slide1.xml'] =
-        picSlide() + ' '.repeat(10 * 1024 * 1024 + 1);
-
-      expect(
-        await processor.process(input('x.pptx', await zipOf(files))),
-      ).toEqual({ parts: ['', 'read 1'] });
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('slide 1'));
-    });
-
     it('is nothing read past 20,000 entries', async () => {
       const files = deckFiles(1);
       for (let i = 0; i < 20_000; i++) files[`pad/${i}`] = '';
@@ -355,30 +317,6 @@ describe('OcrProcessor', () => {
       ).toEqual({ parts: [] });
       expect(tesseract.calls).toHaveLength(0);
     }, 60_000);
-
-    it('reads XML that starts with a byte order mark', async () => {
-      const files = deckFiles(2);
-      for (const name of Object.keys(files))
-        if (name.endsWith('.xml') || name.endsWith('.rels'))
-          files[name] = '\uFEFF' + String(files[name]);
-
-      expect(
-        await processor.process(input('bom.pptx', await zipOf(files))),
-      ).toEqual({ parts: ['read 1', 'read 2'] });
-    });
-
-    it('is a warning when there is no slide list', async () => {
-      const zip = new ZipFile();
-      zip.addBuffer(Buffer.from('x'), 'ppt/slides/slide1.xml');
-      zip.end();
-
-      expect(
-        await processor.process(
-          input('empty.pptx', await buffer(zip.outputStream)),
-        ),
-      ).toEqual({ parts: [] });
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('empty.pptx'));
-    });
 
     it('is a warning when it is not a zip', async () => {
       expect(

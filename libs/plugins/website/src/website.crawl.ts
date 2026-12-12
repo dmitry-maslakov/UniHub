@@ -23,10 +23,7 @@ const MIB = 1024 * 1024;
 const SITEMAP_LIMIT = 16 * MIB;
 const PAGE_LIMIT = 8 * MIB;
 const FAILURES_IN_A_ROW = 20;
-// a page that looks gone or wrong (not found, its content gone or too short,
-// another page's answer) is removed when a later day says so too
-const DAYS_TO_CONFIRM = 2;
-const WRONG_IN_A_ROW = 5;
+// this many pages gone in a row is the site's doing, not the pages'
 const GONE_IN_A_ROW = 10;
 const DAY_MS = 86_400_000;
 const REMOVE_BATCH = 100;
@@ -82,10 +79,9 @@ export class Crawl {
   private readonly today = Math.floor(Date.now() / DAY_MS);
   private readonly sectionKey: string;
   private failures = 0;
-  private wrong = 0;
   private gone = 0;
-  // pages confirmed gone, removed once the run isn't stopped by a streak
-  private confirmed: string[] = [];
+  // pages the site said are gone, removed once no streak says it's the site
+  private confirmed: Listed[] = [];
   // the documents a page took in this run: another page that links one
   // leaves it where it is
   private readonly claimed = new Set<string>();
@@ -212,17 +208,10 @@ export class Crawl {
     for (const path of gone) delete this.state.pages[path];
   }
 
-  // read, and nothing in it to keep (a page that failed or looks gone is not
-  // known to be)
+  // read, and nothing in it to keep (a page that failed is not known to be)
   private notKept(path: string) {
     const read = this.state.pages[path];
-    return (
-      !!read &&
-      !!read.d &&
-      !read.k &&
-      read.a === undefined &&
-      read.b === undefined
-    );
+    return !!read && !!read.d && !read.k && read.a === undefined;
   }
 
   // the run's time is up: ends it like the request budget does
@@ -273,11 +262,9 @@ export class Crawl {
       this.left--;
       if (++this.gone >= GONE_IN_A_ROW)
         throw new SiteGoneError(`${GONE_IN_A_ROW} pages gone in a row`);
-      return this.suspect(
-        listing,
-        `${path}: the site answered ${status}`,
-        true,
-      );
+      this.logger.warn(`${path}: the site answered ${status}`);
+      this.confirmed.push(listing);
+      return;
     }
     if (this.gone) {
       this.gone = 0;
@@ -295,12 +282,10 @@ export class Crawl {
     if (!page || (page.textChars < MIN_TEXT_CHARS && !page.documents.length)) {
       if (!page)
         this.logger.warn(`${path}: none of ${section.content} on the page`);
-      // a post that was kept is not dropped on one look
-      if (prior?.k)
-        return this.suspect(listing, `${path}: nothing to keep in it`);
+      // a post that was kept stays, and the page is tried another day
+      if (prior?.k) return this.failed(path, `${path}: nothing to keep in it`);
       return this.mark(listing, false);
     }
-    this.wrong = 0;
 
     const key = this.pageKey(path);
     const stamp = new Date(listing.lastmod ?? NaN);
@@ -438,23 +423,6 @@ export class Crawl {
     if (k) this.sent.add(path);
   }
 
-  // The page looks gone or wrong, which one look can't tell from the site
-  // having a bad day: it stays as it is, tried again another day, and goes
-  // when a later day agrees. `gone` is the site's 404 or 410.
-  private async suspect(listing: Listed, message: string, gone = false) {
-    const { path } = listing;
-    this.logger.warn(message);
-    const next = { ...(this.state.pages[path] ?? unread()) };
-    next.b = (next.b ?? 0) + 1;
-    next.a = this.today;
-    this.state.pages[path] = next;
-    if (!gone && ++this.wrong >= WRONG_IN_A_ROW)
-      throw new StopRunError(`${WRONG_IN_A_ROW} pages looked wrong in a row`);
-    if (next.b < DAYS_TO_CONFIRM || !next.k) return;
-    if (gone) this.confirmed.push(path);
-    else await this.drop(listing);
-  }
-
   // the page stays as it was, and is tried again another day
   private failed(path: string, message: string) {
     this.logger.warn(message);
@@ -464,27 +432,16 @@ export class Crawl {
       throw new StopRunError(`${FAILURES_IN_A_ROW} requests failed in a row`);
   }
 
-  // the pages 404 or 410 confirmed gone, once no streak says it's the site
+  // the pages the site said are gone, and the documents under them
   private async removeConfirmed() {
-    const paths = this.confirmed;
+    const listings = this.confirmed;
     this.confirmed = [];
-    for (const path of paths) await this.removePage(path);
-  }
-
-  // a page whose post is gone, and the documents under it
-  private async drop(listing: Listed) {
-    await this.o.run.remove([this.pageKey(listing.path)]);
-    this.removed++;
-    this.mark(listing, false);
-  }
-
-  private async removePage(path: string) {
-    const read = this.state.pages[path];
-    if (!read) return;
-    if (read.k) {
-      await this.o.run.remove([this.pageKey(path)]);
-      this.removed++;
+    for (const listing of listings) {
+      if (this.state.pages[listing.path]?.k) {
+        await this.o.run.remove([this.pageKey(listing.path)]);
+        this.removed++;
+      }
+      this.mark(listing, false);
     }
-    delete this.state.pages[path];
   }
 }

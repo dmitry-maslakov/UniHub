@@ -3,6 +3,7 @@ import type { ConfigType } from '@nestjs/config';
 import { z } from 'zod';
 import {
   Connector,
+  Instance,
   type ConfigureAnswer,
   type ConfigureInput,
   type ConnectsSource,
@@ -11,6 +12,7 @@ import {
 import { CanvasApi } from './canvas-api.js';
 import { CanvasSync } from './canvas-sync.js';
 import { canvasConfig } from './canvas.config.js';
+import { hostOf } from './records.js';
 import { CANVAS_MANIFEST } from './canvas.manifest.js';
 import type { Token } from './canvas.types.js';
 import {
@@ -21,8 +23,6 @@ import {
   TokenRejectedError,
   visible,
 } from './errors.js';
-import { hostedByInstructure } from './instructure.js';
-import { hostOf, Site } from './site.js';
 
 // how Canvas finds a token without the whole of it
 const HINT_LENGTH = 5;
@@ -42,13 +42,12 @@ async function expiryOf(api: CanvasApi, token: string) {
 // avatar), only the id is read, and an answer without one is no Canvas's
 const User = z.object({ id: z.number().int() });
 
-const Settings = z.object({ site: Site });
+const Settings = z.object({ site: Instance });
 const Secrets = z.object({ token: z.string().min(1) });
 
 // A school's Canvas, read with each person's own token: what the token's
 // user sees of their courses, each connection on its own, owned by that
-// person. The sites it takes are the school's to name (CANVAS_SITES); one
-// Instructure hosts takes no pasted token and is refused here.
+// person. The sites it takes are the school's to name (CANVAS_SITES).
 @Connector({ manifest: CANVAS_MANIFEST })
 @Injectable()
 export class CanvasConnector implements ConnectsSource {
@@ -58,15 +57,14 @@ export class CanvasConnector implements ConnectsSource {
   ) {}
 
   // Whose a pasted token is, by Canvas's id for its user (nothing else of
-  // what Canvas answers about them), and when it expires. A Canvas that
-  // Instructure hosts takes no pasted token, so the token isn't sent there
-  // at all; a token Canvas doesn't take is refused; an address where no
-  // Canvas shows the token's user is no Canvas.
+  // what Canvas answers about them), and when it expires. A site the
+  // school hasn't named gets no token; a token Canvas doesn't take is
+  // refused; an address where no Canvas shows the token's user is no Canvas.
   async configure(
     input: ConfigureInput,
     signal: AbortSignal,
   ): Promise<ConfigureAnswer> {
-    const asked = Site.safeParse(input.answers.site);
+    const asked = Instance.safeParse(input.answers.site);
     if (!asked.success)
       return {
         error:
@@ -76,14 +74,8 @@ export class CanvasConnector implements ConnectsSource {
     const token =
       typeof input.answers.token === 'string' ? input.answers.token.trim() : '';
     if (!token) return { error: 'Paste the access token made in Canvas.' };
-    if (this.config.sites && !this.config.sites.includes(site))
+    if (!this.config.sites.includes(site))
       return { error: `This hub reads no Canvas at ${hostOf(site)}.` };
-    // asked before any token is sent
-    if (await hostedByInstructure(site, signal))
-      return {
-        error:
-          'This Canvas does not take pasted tokens: Instructure hosts it, and allows apps a token by sign-in only.',
-      };
     const api = this.api(site, token, signal);
     try {
       const user = User.safeParse(await api.get('/api/v1/users/self'));
@@ -123,7 +115,7 @@ export class CanvasConnector implements ConnectsSource {
     await new CanvasSync(api, run, site).sync();
   }
 
-  private api(site: Site, token: string, signal: AbortSignal) {
+  private api(site: Instance, token: string, signal: AbortSignal) {
     return new CanvasApi({
       url: site,
       token,

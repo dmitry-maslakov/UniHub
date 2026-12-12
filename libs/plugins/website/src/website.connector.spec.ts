@@ -357,33 +357,18 @@ describe('WebsiteConnector', () => {
       expect(pagesAsked()).toEqual([]);
     });
 
-    it('with too little text, but sent before, stays until a later day agrees, then is removed and left out of the next run', async () => {
+    it('with too little text, but sent before, stays and is tried another day', async () => {
       serve('/p/a');
       await run();
-      expect(thing('/p/a')).toBeDefined();
 
       listed(['/p/a', '2026-05-05']);
       serve('/p/a', '<p>short</p>');
       await run();
       expect(thing('/p/a')).toBeDefined();
-      expect(state().pages['/p/a']).toMatchObject({
-        b: 1,
-        a: today(),
-        k: true,
-      });
+      expect(state().pages['/p/a']).toMatchObject({ a: today(), k: true });
 
       // not asked again the same day
       site.asked = [];
-      await run();
-      expect(pagesAsked()).toEqual([]);
-
-      later(DAY);
-      await run();
-      expect(thing('/p/a')).toBeUndefined();
-      expect(state().pages['/p/a']).not.toHaveProperty('k');
-
-      site.asked = [];
-      later(DAY);
       await run();
       expect(pagesAsked()).toEqual([]);
     });
@@ -531,7 +516,7 @@ describe('WebsiteConnector', () => {
   });
 
   describe('what the site answers', () => {
-    it('removes a page it answers 404 or 410 to, once a later day agrees', async () => {
+    it('removes a page it answers 404 or 410 to', async () => {
       listed('/p/a', '/p/b');
       serve('/p/a');
       serve('/p/b');
@@ -541,18 +526,13 @@ describe('WebsiteConnector', () => {
       site.set('/p/a', 404);
       site.set('/p/b', 410);
       await run();
-      expect(keys()).toHaveLength(3);
-      expect(state().pages['/p/a']).toMatchObject({ b: 1, k: true });
+      expect(keys()).toEqual([SECTION]);
 
-      // not asked again the same day
+      // not asked again until its lastmod changes
       site.asked = [];
-      await run();
-      expect(pagesAsked()).toEqual([]);
-
       later(DAY);
       await run();
-      expect(keys()).toEqual([SECTION]);
-      expect(state().pages).toEqual({});
+      expect(pagesAsked()).toEqual([]);
     });
 
     it('stops the run on 429 or 503, state saved, access kept', async () => {

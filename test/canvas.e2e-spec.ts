@@ -20,11 +20,6 @@ import { accounts } from './accounts.js';
 import { bootApp } from './app.js';
 import { sha256 } from './sha256.js';
 
-// no DNS in a spec (its own spec checks the CNAMEs)
-vi.mock('@app/plugins/canvas/instructure.js', () => ({
-  hostedByInstructure: vi.fn(async () => false),
-}));
-
 const COURSE = '/api/v1/courses/101';
 
 // The canvas plugin as the hub runs it, against a made-up Canvas: found by
@@ -49,6 +44,7 @@ describe('canvas', { timeout: 40_000 }, () => {
     // the app's other connections (postgres, redis) aren't HTTP; the
     // tests' own requests would be
     canvas.server.listen({ onUnhandledFrame: 'bypass' });
+    vi.stubEnv('CANVAS_SITES', CANVAS_URL);
     vi.stubEnv('CONNECTION_SECRETS', `1:${randomBytes(32).toString('base64')}`);
     app = await bootApp({ mails, imports: [CanvasModule] });
     await signUp('canvas-ana@uni.test');

@@ -1,4 +1,4 @@
-import type { RunItem } from '@app/plugin-sdk';
+import type { Instance, RunItem } from '@app/plugin-sdk';
 import type {
   Assignment,
   CanvasFile,
@@ -7,7 +7,6 @@ import type {
   Page,
   Topic,
 } from './canvas.types.js';
-import { hostOf, type Site } from './site.js';
 import { raw } from './visibility.js';
 
 // Canvas's objects as the hub's things. A key carries the site's name
@@ -17,10 +16,13 @@ import { raw } from './visibility.js';
 // differs by person (dates, the title a student gave a course) is metadata,
 // which lies on each one's own link.
 
+// what the keys begin with: the site's own name
+export const hostOf = (site: Instance) => new URL(site).host;
+
 export class Keys {
   private readonly host: string;
 
-  constructor(site: Site) {
+  constructor(site: Instance) {
     this.host = hostOf(site);
   }
 
@@ -49,7 +51,7 @@ const at = (site: string, path: string) => new URL(path, site).href;
 
 export const courseItem = (
   keys: Keys,
-  site: Site,
+  site: Instance,
   course: Course,
 ): RunItem => ({
   key: keys.course(course.id),
@@ -85,7 +87,7 @@ export const tabItem = (
 
 export const moduleItem = (
   keys: Keys,
-  site: Site,
+  site: Instance,
   course: number,
   module: Module,
 ): RunItem => ({
@@ -162,7 +164,7 @@ export const fileContentId = (keys: Keys, file: CanvasFile) =>
 // this token: one locked for the user (no download url) is shown without.
 export const fileItem = (
   keys: Keys,
-  site: Site,
+  site: Instance,
   course: number,
   file: CanvasFile,
   { parent, path }: { parent: string; path?: string },

@@ -39,7 +39,6 @@ interface DeckScan {
   refused?: true;
   slides: number;
   pictures: [number, string[]][];
-  unreadable: number[];
 }
 interface Bitmap {
   width: number;
@@ -129,8 +128,6 @@ export abstract class PictureWalk implements ProcessesContent {
     const scan = await fromWorker(
       firstMessage<DeckScan>(this.deckWorker({ data }), DECK_TIMEOUT_MS),
     );
-    for (const slide of scan.unreadable)
-      this.logger.warn(`${input.name}: slide ${slide} can't be read`);
     const pictures = new Map(scan.pictures);
     const deck = await Pictures.open(data);
     try {

@@ -42,6 +42,10 @@ async function deckOf(n: number, pictures = 1) {
   const add = (data: string | Buffer, name: string) =>
     zip.addBuffer(Buffer.from(data), name);
   add(
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="png" ContentType="image/png"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/></Types>',
+    '[Content_Types].xml',
+  );
+  add(
     `<p:presentation ${NS}><p:sldIdLst>${slides.map((i) => `<p:sldId id="${255 + i}" r:id="rId${i}"/>`).join('')}</p:sldIdLst></p:presentation>`,
     'ppt/presentation.xml',
   );
@@ -50,7 +54,7 @@ async function deckOf(n: number, pictures = 1) {
       slides
         .map(
           (i) =>
-            `<Relationship Id="rId${i}" Type="slide" Target="slides/slide${i}.xml"/>`,
+            `<Relationship Id="rId${i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide${i}.xml"/>`,
         )
         .join(''),
     ),
@@ -66,7 +70,7 @@ async function deckOf(n: number, pictures = 1) {
         ids
           .map(
             (id) =>
-              `<Relationship Id="rId${id}" Type="image" Target="../media/image.png"/>`,
+              `<Relationship Id="rId${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image.png"/>`,
           )
           .join(''),
       ),

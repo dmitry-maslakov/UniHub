@@ -10,11 +10,9 @@ const PageState = z.object({
   // the day it was read, in UTC days since the epoch; 0 for a page not read
   // yet
   d: z.number().int(),
-  // its post was sent (a page that was kept is not dropped on one look)
+  // its post was sent
   k: z.boolean().optional(),
-  // how many days in a row it looked gone or wrong, not yet confirmed
-  b: z.number().int().optional(),
-  // the day it last failed or looked wrong: not tried again that day
+  // the day it last failed: not tried again that day
   a: z.number().int().optional(),
 });
 export type PageState = z.infer<typeof PageState>;

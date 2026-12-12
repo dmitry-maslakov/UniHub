@@ -1,4 +1,4 @@
-import type { RunContext, RunItem } from '@app/plugin-sdk';
+import type { Instance, RunContext, RunItem } from '@app/plugin-sdk';
 import type { CanvasApi } from './canvas-api.js';
 import type {
   Assignment,
@@ -23,7 +23,6 @@ import {
   type Keys,
   type TabName,
 } from './records.js';
-import type { Site } from './site.js';
 
 // One course as the token's user sees it, sent as a tree under the course:
 // a tab for each of what the connector reads, and under it what that tab
@@ -53,7 +52,7 @@ export class CourseWalk {
     private readonly api: CanvasApi,
     private readonly run: RunContext,
     private readonly keys: Keys,
-    private readonly site: Site,
+    private readonly site: Instance,
     private readonly course: number,
   ) {
     this.path = `/api/v1/courses/${course}`;
