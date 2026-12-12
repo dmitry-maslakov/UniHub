@@ -4,7 +4,6 @@ import { ConfigModule, type ConfigType } from '@nestjs/config';
 import { EventBus } from '@nestjs/cqrs';
 import { AuthModule } from '@thallesp/nestjs-better-auth';
 import { PrismaService } from '../platform/database/prisma.service.js';
-import { AuthenticateAgent } from './application/authenticate-agent.js';
 import {
   AddMemberHandler,
   CreateGroupHandler,
@@ -18,7 +17,6 @@ import {
 import { IsAdminHandler } from './application/is-admin.handler.js';
 import { StandingHandler } from './application/standing.handler.js';
 import { AccessTokens } from './domain/access-tokens.js';
-import { ApiKeys } from './domain/api-keys.js';
 import { UserDeletedEvent } from './domain/events.js';
 import { GroupRepository } from './domain/groups.js';
 import { Mailer } from './domain/mailer.js';
@@ -26,7 +24,6 @@ import { ReaderRepository } from './domain/reader.js';
 import { identityConfig } from './identity.config.js';
 import { createAuth } from './infrastructure/better-auth.js';
 import { BetterAuthAccessTokens } from './infrastructure/better-auth-access-tokens.js';
-import { BetterAuthApiKeys } from './infrastructure/better-auth-api-keys.js';
 import {
   CLIENT_METADATA_FETCH,
   ClientMetadataModule,
@@ -103,15 +100,19 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
     ListGroupsHandler,
     ListGroupMembersHandler,
     IsAdminHandler,
-    AuthenticateAgent,
     ...mcpSettings,
-    { provide: ApiKeys, useClass: BetterAuthApiKeys },
     { provide: AccessTokens, useClass: BetterAuthAccessTokens },
     { provide: ReaderRepository, useClass: PrismaReaderRepository },
     { provide: GroupRepository, useClass: PrismaGroupRepository },
   ],
   // for AgentGuard and AgentChallengeFilter, wherever a route says
   // @McpAuth(), for MCP's Origin check, and for the pages its tools name
-  exports: [AuthenticateAgent, McpResource, TrustedOrigins, HubPages],
+  exports: [
+    AccessTokens,
+    ReaderRepository,
+    McpResource,
+    TrustedOrigins,
+    HubPages,
+  ],
 })
 export class IdentityModule {}

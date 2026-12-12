@@ -96,6 +96,8 @@ model DeviceCode {
   @@map("deviceCode")
 }
 
+// Personal API keys, removed (#260): nothing reads or writes them. Kept
+// until no app from before can run beside the new one (README, Updating)
 model Apikey {
   id                  String    @id
   configId            String    @default("default")

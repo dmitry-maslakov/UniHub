@@ -34,7 +34,6 @@ export function PrivacyPage() {
             <List.Item>{t('stored.items.email')}</List.Item>
             <List.Item>{t('stored.items.password')}</List.Item>
             <List.Item>{t('stored.items.sessions')}</List.Item>
-            <List.Item>{t('stored.items.keys')}</List.Item>
             <List.Item>{t('stored.items.consents')}</List.Item>
           </List>
           <Text>{t('stored.tokens')}</Text>

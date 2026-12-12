@@ -8,8 +8,7 @@ import {
   isInsufficientScopeError,
   verifyAccessTokenRequest,
 } from 'better-auth/oauth2';
-import { AccessTokens } from '../domain/access-tokens.js';
-import type { TokenRequest } from '../domain/agent-credential.js';
+import { AccessTokens, type TokenRequest } from '../domain/access-tokens.js';
 import { MCP_SCOPES, type Auth } from './better-auth.js';
 import { McpResource } from './mcp-settings.js';
 

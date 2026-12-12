@@ -1,6 +1,3 @@
-import { AccessTokens, type TokenCheck } from '../domain/access-tokens.js';
-import type { TokenRequest } from '../domain/agent-credential.js';
-import { ApiKeys } from '../domain/api-keys.js';
 import {
   Group,
   GroupRepository,
@@ -18,30 +15,6 @@ export class InMemoryReaders extends ReaderRepository {
 
   async findById(userId: string) {
     return this.byId.get(userId) ?? null;
-  }
-}
-
-// keys by their secret
-export class FakeApiKeys extends ApiKeys {
-  constructor(
-    readonly byKey = new Map<string, { keyId: string; userId: string }>(),
-  ) {
-    super();
-  }
-
-  async verify(key: string) {
-    return this.byKey.get(key) ?? null;
-  }
-}
-
-// what each token checks as, by the Authorization it comes in
-export class FakeAccessTokens extends AccessTokens {
-  constructor(readonly byAuthorization = new Map<string, TokenCheck>()) {
-    super();
-  }
-
-  async verify({ authorization }: TokenRequest) {
-    return this.byAuthorization.get(authorization) ?? null;
   }
 }
 

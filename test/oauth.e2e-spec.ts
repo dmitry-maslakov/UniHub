@@ -1,10 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
-import { AuthService } from '@thallesp/nestjs-better-auth';
-import type { Auth } from '../src/identity/infrastructure/better-auth.js';
 import type { Mail } from '../src/identity/domain/mailer.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
-import { accounts, ORIGIN } from './accounts.js';
+import { accounts, CLIENT_ID, ISSUER, ORIGIN, RESOURCE } from './accounts.js';
 import { bootApp } from './app.js';
 
 // An AI app connecting by OAuth, as claude.ai or ChatGPT does, through the
@@ -15,9 +13,6 @@ import { bootApp } from './app.js';
 // checks the hub's settings and wiring. The app listens: the hub fetches its
 // own keys over loopback.
 
-const ISSUER = `${ORIGIN}/api/auth`;
-const RESOURCE = `${ORIGIN}/api/mcp`;
-const CLIENT_ID = 'https://agent.example/oauth/client.json';
 const REDIRECT_URI = 'https://agent.example/oauth/callback';
 
 // the app's metadata document, at a made-up host the fake transport serves
@@ -48,7 +43,7 @@ const claimsOf = (jwt: string) =>
 describe('OAuth for MCP clients', { timeout: 20_000 }, () => {
   let app: INestApplication;
   const mails: Mail[] = [];
-  const { http, post, signUp, signIn, userId, ban } = accounts(
+  const { http, post, signUp, signIn, ban, accessToken } = accounts(
     () => app,
     mails,
   );
@@ -132,23 +127,8 @@ describe('OAuth for MCP clients', { timeout: 20_000 }, () => {
   }
 
   // a JWT the hub signs as it does access tokens, with other claims
-  const signed = async (claims: Record<string, unknown>) => {
-    const { token } = await app
-      .get<AuthService<Auth>>(AuthService)
-      .api.signJWT({
-        body: {
-          payload: {
-            iss: ISSUER,
-            aud: RESOURCE,
-            azp: CLIENT_ID,
-            sub: await userId('ana@oauth.test'),
-            scope: 'courses:read',
-            ...claims,
-          },
-        },
-      });
-    return token;
-  };
+  const signed = (claims: Record<string, unknown>) =>
+    accessToken('ana@oauth.test', claims);
 
   beforeAll(async () => {
     app = await bootApp({ mails, clientMetadata });
@@ -212,6 +192,8 @@ describe('OAuth for MCP clients', { timeout: 20_000 }, () => {
     for (const headers of [
       {} as Record<string, string>,
       { authorization: 'Bearer not.a.token' },
+      // as API keys were sent, before there were none
+      { authorization: 'Bearer uh_4fQkeyWithoutDots' },
       {
         authorization: `Bearer ${await signed({ aud: `${ORIGIN}/api/other` })}`,
       },

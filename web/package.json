@@ -16,7 +16,6 @@
     "api:generate": "openapi-typescript ./openapi.json -o ./src/shared/api/schema.d.ts"
   },
   "dependencies": {
-    "@better-auth/api-key": "^1.7.15",
     "@better-auth/oauth-provider": "^1.7.15",
     "@fontsource-variable/onest": "^5.3.1",
     "@mantine/core": "^9.7.5",

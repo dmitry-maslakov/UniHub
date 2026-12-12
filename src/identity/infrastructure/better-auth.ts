@@ -7,7 +7,6 @@ import {
   isAPIError,
 } from 'better-auth/api';
 import { admin, bearer, deviceAuthorization, jwt } from 'better-auth/plugins';
-import { apiKey } from '@better-auth/api-key';
 import { createCimdClientDiscovery } from '@better-auth/cimd';
 import { mcp } from '@better-auth/mcp';
 import type { ClientMetadataResourceFetch } from '@better-auth/oauth-provider';
@@ -25,14 +24,10 @@ export const WEB_DEVICE_CLIENT = 'unihub-web';
 // our own apps that may sign in by QR code (device authorization)
 export const DEVICE_CLIENTS = [WEB_DEVICE_CLIENT, 'unihub-app'];
 
-// what a session does that outlasts it: makes an API key, approves a
-// screen's sign-in by QR, which gives that screen a session of its own, or
-// lets an AI app in by OAuth, which keeps it in by refresh tokens
-const FRESH_SESSION_PATHS = [
-  '/api-key/create',
-  '/device/approve',
-  '/oauth2/consent',
-];
+// what a session does that outlasts it: approves a screen's sign-in by QR,
+// which gives that screen a session of its own, or lets an AI app in by
+// OAuth, which keeps it in by refresh tokens
+const FRESH_SESSION_PATHS = ['/device/approve', '/oauth2/consent'];
 
 // what MCP's tools take of an OAuth client: reading courses, read-only
 export const MCP_SCOPES = ['courses:read'];
@@ -47,9 +42,6 @@ export const ASKED_SCOPES = [...MCP_SCOPES, 'offline_access'];
 // (RFC 8707): exactly the URL a user gives an AI app
 export const mcpResource = (baseURL: string) =>
   new URL('/api/mcp', baseURL).href;
-
-// 90 days; the plugin reads it in seconds, whatever its docs say
-export const API_KEY_LIFETIME_SECONDS = 90 * 24 * 60 * 60;
 
 // a screen signed in by QR not to be remembered (`?remember=false`) gets
 // what an email sign-in with `rememberMe` false does: a session of a day,
@@ -106,16 +98,14 @@ export function createAuth({
         logger.error(`mail to ${mail.to} failed`, err as Error),
       );
 
-  // A new password ends what MCP clients got under the old one, API keys
-  // and OAuth refresh tokens (a JWT access token ends within the hour), and
-  // the consents, so an app let in has to be let in again: a stolen session,
-  // or a screen signed in by QR, may have let some in, and none needs a
-  // session to work. Neither plugin has a call for all of a user's; both
-  // keep them in the database only (no secondaryStorage here), so this is
-  // all of them.
+  // A new password ends what MCP clients got under the old one, OAuth
+  // refresh tokens (a JWT access token ends within the hour) and the
+  // consents, so an app let in has to be let in again: a stolen session, or
+  // a screen signed in by QR, may have let some in, and none needs a session
+  // to work. The plugin has no call for all of a user's; it keeps them in the
+  // database only (no secondaryStorage here), so this is all of them.
   const dropAgentCredentials = (userId: string) =>
     prisma.$transaction([
-      prisma.apikey.deleteMany({ where: { referenceId: userId } }),
       prisma.oauthRefreshToken.deleteMany({ where: { userId } }),
       prisma.oauthConsent.deleteMany({ where: { userId } }),
     ]);
@@ -154,7 +144,7 @@ export function createAuth({
       ...(clientIpHeaders && {
         ipAddress: { ipAddressHeaders: clientIpHeaders },
       }),
-      // work that can wait until the response is out (API key bookkeeping)
+      // work that can wait until the response is out (mail, rate-limit bookkeeping)
       backgroundTasks: {
         handler: (task) =>
           void task.catch((err: unknown) =>
@@ -195,8 +185,7 @@ export function createAuth({
     // signed in within freshAge when they have none (Google)
     user: { deleteUser: { enabled: true } },
     // run once the delete has committed (Better Auth queues them after its
-    // transaction), so nothing goes for a user still there. API keys name
-    // their user without a relation, so they go here.
+    // transaction), so nothing goes for a user still there
     databaseHooks: {
       session: {
         create: {
@@ -223,12 +212,11 @@ export function createAuth({
       },
     },
     hooks: {
-      // A key outlives the session that made it, a screen approved by QR
-      // gets a session of its own, new and so fresh, and an AI app let in
-      // keeps refreshing its tokens. So only a session signed in within a
-      // day (freshAge, fresh-session.ts) does any of them: an
-      // old cookie someone stole doesn't, nor does a session kept alive for
-      // weeks. Before hooks all get the request as it came, before bearer()
+      // A screen approved by QR gets a session of its own, new and so
+      // fresh, and an AI app let in keeps refreshing its tokens. So only a
+      // session signed in within a day (freshAge, fresh-session.ts) does
+      // either: an old cookie someone stole doesn't, nor does a session kept
+      // alive for weeks. Before hooks all get the request as it came, before bearer()
       // turns a token into the cookie, so the session is read through
       // auth.api, which runs bearer() first, and left where the middleware
       // and the endpoint look for it.
@@ -317,20 +305,6 @@ export function createAuth({
         validateClient: (clientId) => DEVICE_CLIENTS.includes(clientId),
         // the web app's approve page, on the hub's own origin
         verificationUri: '/device',
-      }),
-      // for MCP clients. The plugin's limit only resets after a quiet
-      // window, so a steadily working agent gets locked out; MCP routes
-      // throttle per user instead
-      // a key's last use is written after the answer, not before it.
-      // Keys expire; clients can't pick their own expiry, since
-      // /api-key/update with expiresIn: null would make a key permanent
-      apiKey({
-        rateLimit: { enabled: false },
-        deferUpdates: true,
-        keyExpiration: {
-          defaultExpiresIn: API_KEY_LIFETIME_SECONDS,
-          disableCustomExpiresTime: true,
-        },
       }),
       // signs OAuth access tokens, its keys at /api/auth/jwks; no JWT in a
       // session's headers either (Better Auth's MCP docs)

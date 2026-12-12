@@ -12,7 +12,7 @@ import { authMessage } from '@/shared/lib';
 import { newPasswordSchema } from '../model/schema';
 
 // Sets the new password. Better Auth signs out every session and the hub
-// drops the user's API keys with it, so they sign in afresh.
+// disconnects the user's AI apps with it, so they sign in afresh.
 export function NewPasswordForm({ token }: { token: string }) {
   const { t } = useTranslation('auth');
   const schema = useMemo(() => newPasswordSchema(t), [t]);

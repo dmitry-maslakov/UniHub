@@ -41,9 +41,6 @@ export function AppGuides() {
           </Stack>
         </Tabs.Panel>
       </Tabs>
-      <Text size="sm" c="dimmed">
-        {t('guides.other')}
-      </Text>
     </Section>
   );
 }

@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 
 // The signed-in user's id. The auth guard puts the user on the request (a
-// session's or an API key's), so other modules don't need to know how they
+// session's or an access token's), so other modules don't need to know how they
 // signed in. A route that lets anyone in has none: 401.
 export const userIdOf = (request: { user?: { id: string } | null }) => {
   const id = request.user?.id;

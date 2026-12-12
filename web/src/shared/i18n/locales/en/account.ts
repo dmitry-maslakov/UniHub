@@ -17,7 +17,7 @@ export default {
   password: {
     title: 'Password',
     description:
-      'Changing it signs out your other devices, revokes your API keys and disconnects your AI apps.',
+      'Changing it signs out your other devices and disconnects your AI apps.',
     none: "You sign in with Google, so there's no password here to change.",
     current: {
       label: 'Current password',
@@ -72,7 +72,7 @@ export default {
   delete: {
     title: 'Delete your account',
     description:
-      'Deletes your account with its API keys, linked portal accounts, picked courses and connected apps, and what only your accounts brought in. Course content others can see stays.',
+      'Deletes your account with its linked portal accounts, picked courses and connected apps, and what only your accounts brought in. Course content others can see stays.',
     open: 'Delete account…',
     confirm: {
       title: 'Delete your account?',

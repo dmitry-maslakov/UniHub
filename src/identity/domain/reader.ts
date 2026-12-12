@@ -24,7 +24,7 @@ export class Reader {
 
   // Admins read everything but other users' own connections (access's
   // scope), everyone else what access gives them. A ban ends sessions, but
-  // anything that found the user earlier (an API key) must not read either.
+  // anything that found the user earlier (an OAuth token) must not read either.
   standing(now = new Date()): Standing {
     if (this.bannedAt(now)) return { kind: 'banned' };
     if (this.adminAt(now)) return { kind: 'admin' };

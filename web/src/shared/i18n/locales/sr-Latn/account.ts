@@ -20,7 +20,7 @@ export default {
   password: {
     title: 'Lozinka',
     description:
-      'Promena odjavljuje ostale uređaje, opoziva tvoje API ključeve i isključuje AI aplikacije.',
+      'Promena odjavljuje ostale uređaje i isključuje AI aplikacije.',
     none: 'Prijavljuješ se preko Google-a, pa ovde nema lozinke za promenu.',
     current: {
       label: 'Trenutna lozinka',
@@ -75,7 +75,7 @@ export default {
   delete: {
     title: 'Brisanje naloga',
     description:
-      'Briše nalog sa API ključevima, povezanim nalozima na portalima, izabranim predmetima i povezanim aplikacijama, i ono što su doneli samo tvoji nalozi. Sadržaj predmeta koji drugi vide ostaje.',
+      'Briše nalog sa povezanim nalozima na portalima, izabranim predmetima i povezanim aplikacijama, i ono što su doneli samo tvoji nalozi. Sadržaj predmeta koji drugi vide ostaje.',
     open: 'Obriši nalog…',
     confirm: {
       title: 'Obrisati nalog?',

@@ -31,7 +31,7 @@ export class AgentChallengeFilter implements ExceptionFilter {
       exception instanceof InsufficientScopeException
         ? createInsufficientScopeError(MCP_SCOPES)
         : new APIError('UNAUTHORIZED', {
-            message: 'an API key or an access token is needed',
+            message: 'an access token is needed',
           });
     const challenge = createResourceServerChallenge(
       refused,

@@ -47,21 +47,6 @@ describe('the shell', () => {
     expect(router.state.location.pathname).toBe('/');
   });
 
-  it('takes the old API keys address to Connect AI', async () => {
-    hub();
-    server.use(
-      http.get('http://localhost:3000/api/auth/api-key/list', () =>
-        HttpResponse.json({ apiKeys: [], total: 0 }),
-      ),
-    );
-    const { router } = renderApp('/settings/api-keys');
-
-    expect(
-      await screen.findByRole('heading', { name: 'Connect AI', level: 1 }),
-    ).toBeVisible();
-    expect(router.state.location.pathname).toBe('/connect');
-  });
-
   it('has My courses, My files, Search, Connections and Connect AI in the navigation, and nothing of the account', async () => {
     hub();
     renderApp('/');

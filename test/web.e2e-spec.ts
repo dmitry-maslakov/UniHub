@@ -31,11 +31,7 @@ describe('web', () => {
   });
 
   it("answers the app's paths with index.html, never cached", async () => {
-    for (const path of [
-      '/',
-      '/device?user_code=ABCD2345',
-      '/settings/api-keys',
-    ]) {
+    for (const path of ['/', '/device?user_code=ABCD2345', '/connect']) {
       const res = await http().get(path).expect(200);
       expect(res.text).toContain('<title>app</title>');
       expect(res.headers['cache-control']).toBe('no-store');

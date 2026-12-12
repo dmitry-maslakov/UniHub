@@ -96,7 +96,7 @@ export default {
   },
   newPassword: {
     title: 'Choose a new password',
-    description: 'Every sign-in ends, and your API keys stop working.',
+    description: 'Every sign-in ends, and your AI apps are disconnected.',
     label: 'New password',
     help: 'At least 8 characters.',
     confirm: 'New password again',
