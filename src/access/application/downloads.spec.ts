@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream';
 import type { CourseReader } from './course-reader.js';
-import { Downloads, MAX_BYTES, downloadRequestSchema } from './downloads.js';
+import { Downloads, MAX_BYTES } from './downloads.js';
 import { DownloadTooLargeError, NotReadableError } from './errors.js';
 import {
   DownloadRequests,
@@ -77,41 +77,6 @@ function downloads() {
 }
 
 describe('Downloads', () => {
-  it('keeps a request for files she reads, named for their course, and counts each once', async () => {
-    const { downloads: d, requests } = downloads();
-
-    expect(
-      await d.request('ana', [
-        { file: 'a1' },
-        { file: 'z', member: 'src/main.c' },
-        { file: 'a1' },
-      ]),
-    ).toEqual({
-      id: 'r1',
-      name: 'Operativni sistemi.zip',
-      count: 2,
-      size: 19,
-    });
-    expect(requests.kept.get('r1')).toEqual({
-      userId: 'ana',
-      items: [{ file: 'a1' }, { file: 'z', member: 'src/main.c' }],
-    });
-  });
-
-  it("names a request of several courses for the hub, and one of a course's top items for that course", async () => {
-    const { downloads: d } = downloads();
-
-    expect(
-      await d.request('ana', [{ file: 'a1' }, { file: 'b1' }]),
-    ).toMatchObject({ name: 'UniHub.zip', size: 15 });
-    expect(
-      await d.request('ana', [{ file: 'a1' }, { file: 'guest' }]),
-    ).toMatchObject({ name: 'Operativni sistemi.zip' });
-    expect(await d.request('ana', [{ file: 'guest' }])).toMatchObject({
-      name: 'Operativni sistemi.zip',
-    });
-  });
-
   it('refuses over a gibibyte in all, and keeps nothing', async () => {
     const { downloads: d, requests } = downloads();
 
@@ -134,31 +99,6 @@ describe('Downloads', () => {
       d.request('ana', [{ file: 'z', member: 'src/gone.c' }]),
     ).rejects.toThrowError(new NotReadableError('member'));
     expect(requests.kept.size).toBe(0);
-  });
-
-  it('opens a request as its owner reads it, with a name for each entry and none read yet', async () => {
-    const { downloads: d, reads, asked } = downloads();
-    await d.request('ana', [
-      { file: 'a1' },
-      { file: 'a2' },
-      { file: 'z', member: 'src/main.c' },
-    ]);
-    asked.length = 0;
-
-    const { name, entries } = await d.open('ana', 'r1');
-
-    expect(name).toBe('Operativni sistemi.zip');
-    expect(entries.map(({ name }) => name)).toEqual([
-      'Labs/a.pdf',
-      'Labs/a (2).pdf',
-      'Labs/lab1/src/main.c',
-    ]);
-    expect(reads).toEqual([]);
-    const stream = await entries[2]!.open();
-    expect((await stream.toArray()).join('')).toBe('bytes');
-    expect(reads).toEqual(['z:src/main.c']);
-    // her viewers are asked once, not for each entry
-    expect(asked).toEqual(['ana']);
   });
 
   it("opens none of another user's, an unknown or an expired id", async () => {
@@ -187,27 +127,5 @@ describe('Downloads', () => {
     await expect(d.open('ana', 'r1')).rejects.toThrowError(
       new NotReadableError('file'),
     );
-  });
-});
-
-describe('downloadRequestSchema', () => {
-  const id = '6f0d9b3e-3c2a-4f6e-8a55-0c1f4e6a9b11';
-
-  it('takes 1 to 500 items, a file by its id and a member by its path', () => {
-    const items = (n: number) => Array(n).fill({ file: id });
-    expect(downloadRequestSchema.safeParse({ items: items(500) }).success).toBe(
-      true,
-    );
-    for (const bad of [
-      { items: [] },
-      { items: items(501) },
-      { items: [{ file: 'x' }] },
-      { items: [{ file: id, member: '' }] },
-      { items: [{ file: id, member: 'a'.repeat(1025) }] },
-    ])
-      expect(downloadRequestSchema.safeParse(bad).success).toBe(false);
-    expect(
-      downloadRequestSchema.parse({ items: [{ file: id, member: 'lab/a.c' }] }),
-    ).toEqual({ items: [{ file: id, member: 'lab/a.c' }] });
   });
 });

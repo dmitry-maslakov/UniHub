@@ -1,6 +1,6 @@
 import { load } from 'cheerio';
 import { z } from 'zod';
-import { settings, stableHash } from '@app/plugin-sdk';
+import { Instance, settings, stableHash } from '@app/plugin-sdk';
 
 const unset = (v: unknown) => (v === '' ? undefined : v);
 
@@ -39,30 +39,6 @@ export const websiteSettings = z
 export const websiteConfig = settings('website', websiteSettings);
 export type WebsiteConfig = z.output<typeof websiteSettings>;
 
-// A site's origin: https and a DNS name in lower case, with no port (443),
-// path or userinfo, and never an IP literal. The address of any page of it
-// gives it, its scheme left out too: 'Faculty.Example.edu/courses' is
-// 'https://faculty.example.edu'.
-const site = z
-  .string()
-  .trim()
-  .transform((value) =>
-    /^[a-z][a-z\d+.-]*:/i.test(value) ? value : `https://${value}`,
-  )
-  .pipe(z.url({ protocol: /^https$/, hostname: z.regexes.domain }))
-  .transform((value, ctx) => {
-    const url = new URL(value);
-    if (url.port || url.username || url.password) {
-      ctx.addIssue({
-        code: 'custom',
-        message: 'an https address with no port and no user in it',
-        input: value,
-      });
-      return z.NEVER;
-    }
-    return url.origin;
-  });
-
 const source = (flags = '') =>
   z
     .string()
@@ -98,7 +74,7 @@ const given = (answers: Record<string, unknown>) =>
 // whoever the connection's group is reads
 const sectionSettings = z.strictObject({
   // the site: https://faculty.example.edu (any page of it names it)
-  url: site,
+  url: Instance,
   // what the course is called
   name: z.string().trim().min(1).max(200),
   // a path on the site: /sitemap.xml (a second / or a \ would name another site)

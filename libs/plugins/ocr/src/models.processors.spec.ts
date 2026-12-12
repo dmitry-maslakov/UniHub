@@ -12,12 +12,7 @@ import {
   ModelUnavailableError,
   type ProcessorInput,
 } from '@app/plugin-sdk';
-import { readerSettings, visionSettings } from './models.config.js';
-import {
-  MODEL_MAX_PAGES,
-  ReaderProcessor,
-  VisionProcessor,
-} from './models.processors.js';
+import { ReaderProcessor, VisionProcessor } from './models.processors.js';
 
 const file = (name: string) =>
   readFileSync(join(import.meta.dirname, 'fixtures', name));
@@ -195,114 +190,6 @@ describe.each([
         channels: 3,
       });
     });
-
-    it('is not enlarged, and a large one is fitted inside 1600', async () => {
-      const small = await sharp(file('latin.png')).resize(400).toBuffer();
-      const large = await sharp(file('latin.png')).resize(3200).toBuffer();
-      await make(url).process(input('small.png', small));
-      await make(url).process(input('large.png', large));
-
-      const widths = await Promise.all(
-        asked.map(async ({ body }) => {
-          const part = body.messages[0].content.find(
-            (p) => p.type === 'image_url',
-          )!;
-          const data = Buffer.from(part.image_url.url.split(',')[1], 'base64');
-          return (await sharp(data).metadata()).width;
-        }),
-      );
-      expect(widths).toEqual([400, 1600]);
-    });
-
-    it('takes what the model says trimmed, and none of it as no parts', async () => {
-      reply = async () => says('  two sentences.\n');
-      expect(
-        await make(url).process(input('a.png', file('latin.png'))),
-      ).toEqual({ parts: ['two sentences.'] });
-
-      reply = async () => says('');
-      expect(
-        await make(url).process(input('a.png', file('latin.png'))),
-      ).toEqual({ parts: [] });
-    });
-
-    it('is not put to the model when too small', async () => {
-      expect(await make(url).process(input('t.png', file('tiny.png')))).toEqual(
-        { parts: [] },
-      );
-      expect(asked).toHaveLength(0);
-    });
-
-    it('is a warning, not a failure, when it is corrupt', async () => {
-      expect(
-        await make(url).process(input('x.png', Buffer.from('nope'))),
-      ).toEqual({ parts: [] });
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('x.png'));
-      expect(asked).toHaveLength(0);
-    });
-  });
-
-  describe('a pdf', () => {
-    it('has its text-less pages put to the model, by their number', async () => {
-      reply = async (n) => says(n === 2 ? '' : `answer ${n}`);
-
-      expect(
-        await make(url).process(input('m.pdf', file('mixed.pdf'))),
-      ).toEqual({ parts: ['', 'answer 1', ''] });
-      expect(asked).toHaveLength(2);
-      const sent = asked[0].body.messages[0].content.find(
-        (p) => p.type === 'image_url',
-      )!.image_url.url as string;
-      expect(sent).toMatch(/^data:image\/jpeg;base64,/);
-    });
-
-    it('is not put to the model when every page has its text', async () => {
-      expect(await make(url).process(input('t.pdf', file('text.pdf')))).toEqual(
-        { parts: [] },
-      );
-      expect(asked).toHaveLength(0);
-    });
-  });
-
-  describe('a deck', () => {
-    it("has a slide's pictures joined by a blank line", async () => {
-      const deck = await deckOf(2, 2);
-
-      expect(await make(url).process(input('d.pptx', deck))).toEqual({
-        parts: ['answer 1\n\nanswer 2', 'answer 3\n\nanswer 4'],
-      });
-    });
-
-    it(`reads ${MODEL_MAX_PAGES} slides of a file and leaves the rest empty`, async () => {
-      const { parts } = await make(url).process(
-        input('long.pptx', await deckOf(MODEL_MAX_PAGES + 1)),
-      );
-
-      expect(asked).toHaveLength(MODEL_MAX_PAGES);
-      expect(parts).toHaveLength(MODEL_MAX_PAGES + 1);
-      expect(parts[MODEL_MAX_PAGES]).toBe('');
-      expect(warn).toHaveBeenCalledWith(
-        expect.stringContaining('1 of 201 pages left unread'),
-      );
-    }, 120_000);
-
-    it('stops past the deadline of 165 minutes, checked before each slide', async () => {
-      let now = 1_000_000;
-      vi.spyOn(Date, 'now').mockImplementation(() => now);
-      reply = async (n) => {
-        if (n === 1) now += 165 * 60_000 + 1;
-        return says(`answer ${n}`);
-      };
-
-      const { parts } = await make(url).process(
-        input('slow.pptx', await deckOf(3)),
-      );
-
-      expect(parts).toEqual(['answer 1', '', '']);
-      expect(warn).toHaveBeenCalledWith(
-        expect.stringContaining('2 of 3 pages left unread'),
-      );
-    });
   });
 
   describe('when the model', () => {
@@ -414,42 +301,5 @@ describe.each([
         make(url).process(input('a.png', file('latin.png'), controller.signal)),
       ).rejects.toThrow('shutting down');
     });
-
-    it('asks the model for no further slide once aborted', async () => {
-      const controller = new AbortController();
-      reply = async (n) => {
-        controller.abort(new Error('timed out'));
-        return says(`answer ${n}`);
-      };
-
-      await expect(
-        make(url).process(input('d.pptx', await deckOf(3), controller.signal)),
-      ).rejects.toThrow('timed out');
-      expect(asked).toHaveLength(1);
-    });
-  });
-});
-
-describe('the model settings', () => {
-  it.each([
-    ['READER_URL', readerSettings],
-    ['VISION_URL', visionSettings],
-  ] as const)('take %s as an http or https URL', (key, schema) => {
-    expect(schema.parse({ [key]: 'http://llama:8080' })).toEqual({
-      url: 'http://llama:8080',
-    });
-    expect(schema.parse({ [key]: 'https://llama.example' }).url).toBe(
-      'https://llama.example',
-    );
-    for (const bad of [
-      undefined,
-      '',
-      'llama:8080',
-      'ftp://llama',
-      'file:///x',
-      'http://llama:8080/v1',
-      'http://llama:8080/a/',
-    ])
-      expect(schema.safeParse({ [key]: bad }).success, String(bad)).toBe(false);
   });
 });

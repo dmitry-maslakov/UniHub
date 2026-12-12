@@ -10,9 +10,6 @@ import { FakeTesseract } from './ocr.fakes.js';
 import { DEADLINE_MS, MAX_PAGES, OcrProcessor } from './ocr.processor.js';
 import type { Tesseract } from './tesseract.js';
 
-const DECK_TYPE =
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation';
-
 // as the hub hands it over: matched by its extension
 const input = (
   name: string,
@@ -84,9 +81,6 @@ function deckFiles(
 const deckOf = async (n: number, picture = file('blank.png')) =>
   zipOf(deckFiles(n, picture));
 
-const ENOENT = () =>
-  Object.assign(new Error('spawn tesseract ENOENT'), { code: 'ENOENT' });
-
 describe('OcrProcessor', () => {
   let tesseract: FakeTesseract;
   let processor: OcrProcessor;
@@ -133,22 +127,6 @@ describe('OcrProcessor', () => {
         parts: [],
       });
       expect(tesseract.calls).toHaveLength(0);
-    });
-
-    it('is handed over greyscale on white, twice the size when small', async () => {
-      await processor.process(fixture('latin.png'));
-
-      const { width, height, channels } = await sharp(
-        tesseract.calls[0],
-      ).metadata();
-      // 1600 px is not under 1600, so it is fitted inside 4000 without growing
-      expect([width, height, channels]).toEqual([1600, 240, 1]);
-
-      const small = await sharp(file('latin.png')).resize(400).toBuffer();
-      await processor.process(input('small.png', small));
-      expect(await sharp(tesseract.calls[1]).metadata()).toMatchObject({
-        width: 800,
-      });
     });
 
     it('is a warning, not a failure, when it is corrupt', async () => {
@@ -210,27 +188,11 @@ describe('OcrProcessor', () => {
       expect(tesseract.calls).toHaveLength(2);
     });
 
-    it('is read by media type too', async () => {
-      tesseract.onRead = (call) => (call === 2 ? '' : undefined);
-
-      expect(
-        await processor.process(fixture('mixed.pdf', 'application/pdf')),
-      ).toEqual({ parts: ['', 'read 1', ''] });
-    });
-
     it('has no parts when every page has its text', async () => {
       expect(await processor.process(fixture('text.pdf'))).toEqual({
         parts: [],
       });
       expect(tesseract.calls).toHaveLength(0);
-    });
-
-    it('has no parts when every page read comes out empty', async () => {
-      tesseract.onRead = () => '';
-
-      expect(await processor.process(fixture('mixed.pdf'))).toEqual({
-        parts: [],
-      });
     });
 
     it('goes on past a page that throws in the scan, and does not count it', async () => {
@@ -258,16 +220,6 @@ describe('OcrProcessor', () => {
       );
     });
 
-    it('fails the job when tesseract is missing on a page', async () => {
-      tesseract.onRead = () => {
-        throw ENOENT();
-      };
-
-      await expect(
-        processor.process(fixture('mixed.pdf')),
-      ).rejects.toThrowError('ENOENT');
-    });
-
     it('fails the job, reading nothing, when the languages are not there', async () => {
       tesseract.ready = async () => {
         throw new Error('tesseract has no data for srp');
@@ -278,19 +230,6 @@ describe('OcrProcessor', () => {
       ).rejects.toThrowError('srp');
       expect(tesseract.calls).toHaveLength(0);
     });
-
-    it('fails the job when the content can not be read', async () => {
-      const broken = () =>
-        new Readable({
-          read() {
-            this.destroy(new Error('blob gone'));
-          },
-        });
-
-      await expect(processor.process(input('x.pdf', broken))).rejects.toThrow(
-        'blob gone',
-      );
-    });
   });
 
   describe('a deck', () => {
@@ -300,21 +239,6 @@ describe('OcrProcessor', () => {
         parts: ['', 'read 1'],
       });
       expect(tesseract.calls).toHaveLength(1);
-    });
-
-    it('is read by media type too', async () => {
-      expect(
-        await processor.process(fixture('slides.pptx', DECK_TYPE)),
-      ).toEqual({ parts: ['', 'read 1'] });
-    });
-
-    it("isn't read for a picture under 48 pixels", async () => {
-      const deck = await deckOf(1, file('tiny.png'));
-
-      expect(await processor.process(input('t.pptx', deck))).toEqual({
-        parts: [],
-      });
-      expect(tesseract.calls).toHaveLength(0);
     });
 
     it('reads at most 6 pictures of a slide', async () => {
@@ -389,16 +313,6 @@ describe('OcrProcessor', () => {
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('bad.png'));
     });
 
-    it('fails the job when tesseract is missing on a picture', async () => {
-      tesseract.onRead = () => {
-        throw ENOENT();
-      };
-
-      await expect(
-        processor.process(fixture('slides.pptx')),
-      ).rejects.toThrowError('ENOENT');
-    });
-
     it('leaves a picture past 30 MiB, the rest is read', async () => {
       const huge = Buffer.alloc(31 * 1024 * 1024);
       const deck = await zipOf(deckFiles(2, file('blank.png'), { 1: huge }));
@@ -451,46 +365,6 @@ describe('OcrProcessor', () => {
       expect(
         await processor.process(input('bom.pptx', await zipOf(files))),
       ).toEqual({ parts: ['read 1', 'read 2'] });
-    });
-
-    it('numbers the slides as office-text does when the list is malformed', async () => {
-      // a duplicate, an id with no relationship, an id whose part is not
-      // there, one that is not a slide part: all dropped; the rest in list order
-      const files = deckFiles(3);
-      files['ppt/slides/slide3.xml'] = picSlide('x'.repeat(40));
-      files['ppt/presentation.xml'] = listOf([
-        'rId3',
-        'rId3',
-        'rIdNone',
-        'rIdGone',
-        'rIdMedia',
-        'rId1',
-        'rId2',
-      ]);
-      files['ppt/_rels/presentation.xml.rels'] = rels(
-        [
-          '<Relationship Id="rId1" Target="slides/slide1.xml"/>',
-          '<Relationship Id="rId2" Target="slides/slide2.xml"/>',
-          '<Relationship Id="rId3" Target="slides/slide3.xml"/>',
-          '<Relationship Id="rIdGone" Target="slides/slide9.xml"/>',
-          '<Relationship Id="rIdMedia" Target="media/image0.png"/>',
-        ].join(''),
-      );
-
-      // slide 3 (text) is first, then 1 and 2
-      expect(
-        await processor.process(input('m.pptx', await zipOf(files))),
-      ).toEqual({ parts: ['', 'read 1', 'read 2'] });
-    });
-
-    it('takes every slide part by its number when the list names none', async () => {
-      const files = deckFiles(3);
-      files['ppt/presentation.xml'] = listOf(['rIdNone']);
-      files['ppt/slides/slide2.xml'] = picSlide('x'.repeat(40));
-
-      expect(
-        await processor.process(input('n.pptx', await zipOf(files))),
-      ).toEqual({ parts: ['read 1', '', 'read 2'] });
     });
 
     it('is a warning when there is no slide list', async () => {

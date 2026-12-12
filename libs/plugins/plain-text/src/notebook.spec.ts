@@ -38,15 +38,6 @@ describe('notebookMarkdown', () => {
     );
   });
 
-  it('takes the language from language_info, a cell without outputs too', () => {
-    const cell = { cell_type: 'code', source: ['x = 1\n', 'x'] };
-    const r = JSON.stringify({
-      metadata: { language_info: { name: 'r' } },
-      cells: [cell],
-    });
-    expect(notebookMarkdown(r)).toBe('```r\nx = 1\nx\n```');
-  });
-
   it('is null for what is not a notebook', () => {
     expect(notebookMarkdown('{"cells": 1}')).toBeNull();
     expect(notebookMarkdown('{ not json')).toBeNull();

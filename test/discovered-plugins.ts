@@ -1,4 +1,3 @@
-import type { ConfigType } from '@nestjs/config';
 import type {
   HandlesMessages,
   ProcessesContent,
@@ -12,10 +11,6 @@ import {
   ProcessorSpec,
   UnpackerSpec,
 } from '../src/plugins/domain/specs.js';
-import {
-  pluginsSettings,
-  type pluginsConfig,
-} from '../src/plugins/plugins.config.js';
 
 // Plugins as discovery would find them, for the unit specs of plugins and
 // of processing, which reads them through PluginCatalog.
@@ -51,7 +46,3 @@ export function catalogOf(found: Partial<Found>) {
   catalog.onModuleInit();
   return catalog;
 }
-
-// the plugins' settings as the app reads them, these set
-export const pluginSettings = (env: Record<string, string> = {}) =>
-  pluginsSettings.parse(env) as ConfigType<typeof pluginsConfig>;
