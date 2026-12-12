@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { NoRunnableConnectionError } from '../domain/errors.js';
 import type { RunStatus } from '../domain/run.js';
-import { RunConnections } from '../infrastructure/run-connections.js';
+import { RunConnections } from '../../connections/contracts.js';
 import { RunHistory } from '../infrastructure/run.repository.js';
 
 // What runs a connection had and how they went: its status is its last

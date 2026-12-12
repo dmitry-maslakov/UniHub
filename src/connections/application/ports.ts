@@ -25,28 +25,3 @@ export abstract class ConnectorTransport {
     request: ConfigureRequest,
   ): Promise<ConfigureResponse>;
 }
-
-// Identity's groups (connectors-v3.md, §2), as connections need them: which
-// a user is in now, the implicit one everyone is in included
-export abstract class GroupsPort {
-  abstract groupsOf(userId: string): Promise<string[]>;
-}
-
-// a group as the seed declares it, by the slug the hub knows it by
-export interface DeclaredGroup {
-  slug: string;
-  name: string;
-  emailDomains: readonly string[];
-}
-
-// Identity's groups as the seed (connections:seed) sets them, through its
-// own commands: the ones there are, a new one, one changed
-export abstract class GroupDirectory {
-  abstract list(): Promise<(DeclaredGroup & { id: string })[]>;
-  // the new group's id
-  abstract create(group: DeclaredGroup): Promise<string>;
-  abstract update(
-    id: string,
-    group: Omit<DeclaredGroup, 'slug'>,
-  ): Promise<void>;
-}

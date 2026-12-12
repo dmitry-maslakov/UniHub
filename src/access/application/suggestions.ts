@@ -17,7 +17,7 @@ export interface SuggestedHost {
 // ids, the one sharing the most contents with it, at least MIN_SHARED,
 // each content counted once however many of its top items hold it; of two
 // alike, the first by slug. Only what the user reads counts on either side
-// (catalog's SharedContentQuery), so what they don't read can't tip it.
+// (catalog's CourseReads.shared()), so what they don't read can't tip it.
 export function suggestedHost(
   shared: readonly SharedContentDto[],
   candidates: ReadonlyMap<string, { slug: string; name: string }>,

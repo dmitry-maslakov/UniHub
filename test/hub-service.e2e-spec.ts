@@ -1,5 +1,3 @@
-import type { ICommandHandler, IQueryHandler } from '@nestjs/cqrs';
-import { CommandHandler, CqrsModule, QueryHandler } from '@nestjs/cqrs';
 import { ThrottlerStorageService } from '@nestjs/throttler';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
@@ -12,10 +10,8 @@ import {
   ManifestSchema,
   stableHash,
 } from '@app/connector-kit';
-import {
-  AnnounceManifestCommand,
-  ConnectorOfKeyQuery,
-} from '../src/connections/contracts.js';
+import type { Manifest } from '@app/connector-kit';
+import { ConnectorKeys, Connectors } from '../src/connections/contracts.js';
 import { ErrorsModule } from '../src/platform/errors/errors.module.js';
 import { roleConfig } from '../src/platform/role/role.config.js';
 import type { RunConnection } from '../src/connections/contracts.js';
@@ -30,33 +26,30 @@ import { sha256 } from './sha256.js';
 
 // The Hub service over a real socket, on runs' use cases and the run
 // writer on Postgres (runs-rig.ts); the connectors' keys and what they
-// announce are handlers of the spec's.
+// announce are stand-ins of the spec's.
 
 const KEY = 'ck_the-key-of-wiki';
 const OTHER_KEY = 'ck_the-key-of-other';
 
-@QueryHandler(ConnectorOfKeyQuery)
-class KeyHandler implements IQueryHandler<ConnectorOfKeyQuery> {
-  async execute({ key }: ConnectorOfKeyQuery) {
-    return key === KEY ? 'wiki' : key === OTHER_KEY ? 'other' : null;
-  }
-}
+const keys = {
+  connectorOf: async (key: string) =>
+    key === KEY ? 'wiki' : key === OTHER_KEY ? 'other' : null,
+};
 
-const announced: AnnounceManifestCommand[] = [];
+const announced: { connectorId: string; manifest: Manifest }[] = [];
 
-@CommandHandler(AnnounceManifestCommand)
-class AnnounceHandler implements ICommandHandler<AnnounceManifestCommand> {
-  async execute(command: AnnounceManifestCommand) {
-    announced.push(command);
-  }
-}
+const connectors = {
+  announce: async (connectorId: string, manifest: Manifest) => {
+    announced.push({ connectorId, manifest });
+  },
+};
 
 async function bootHub({ callsPerMinute = 600 } = {}) {
   announced.length = 0;
   const rig = await runsRig({
     runners: [runner('wiki'), runner('other')],
     realWriter: true,
-    imports: [CqrsModule.forRoot(), ErrorsModule],
+    imports: [ErrorsModule],
     providers: [
       {
         provide: transportConfig.KEY,
@@ -76,8 +69,8 @@ async function bootHub({ callsPerMinute = 600 } = {}) {
       CallerAuth,
       HubService,
       ConnectRouter,
-      KeyHandler,
-      AnnounceHandler,
+      { provide: ConnectorKeys, useValue: keys },
+      { provide: Connectors, useValue: connectors },
     ],
   });
   // the connections of the spec, by name

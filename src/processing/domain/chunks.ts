@@ -5,7 +5,7 @@
 export const CHUNK_CHARS = 1200;
 
 export interface TextChunk {
-  // from 1, as GetTextPageQuery counts pages
+  // from 1, as TextReads.page() counts pages
   page: number;
   // from 0 within its page
   chunk: number;

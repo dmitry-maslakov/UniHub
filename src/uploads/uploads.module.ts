@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { CatalogModule } from '../catalog/catalog.module.js';
+import { AccessModule } from '../access/contracts.js';
+import { CatalogModule } from '../catalog/contracts.js';
+import { ConnectionsModule } from '../connections/contracts.js';
 import { RunsModule } from '../runs/runs.module.js';
 import { StorageModule } from '../storage/contracts.js';
 import {
@@ -11,9 +13,9 @@ import {
 } from './application/ports.js';
 import { Uploads } from './application/uploads.js';
 import {
-  CqrsUploadCourses,
-  CqrsUploadSpaces,
-  CqrsUploadTree,
+  OwnUploadSpaces,
+  OwnUploadTree,
+  PlacedUploadCourses,
   WriterUploadRuns,
 } from './infrastructure/adapters.js';
 import { TusController } from './infrastructure/http/tus.controller.js';
@@ -31,7 +33,9 @@ import { uploadsConfig } from './uploads.config.js';
 @Module({
   imports: [
     ConfigModule.forFeature(uploadsConfig),
+    AccessModule,
     CatalogModule,
+    ConnectionsModule,
     RunsModule,
     StorageModule,
   ],
@@ -41,10 +45,10 @@ import { uploadsConfig } from './uploads.config.js';
     UploadsConnector,
     Uploads,
     TusUploads,
-    { provide: UploadSpaces, useClass: CqrsUploadSpaces },
-    { provide: UploadTree, useClass: CqrsUploadTree },
+    { provide: UploadSpaces, useClass: OwnUploadSpaces },
+    { provide: UploadTree, useClass: OwnUploadTree },
     { provide: UploadRuns, useClass: WriterUploadRuns },
-    { provide: UploadCourses, useClass: CqrsUploadCourses },
+    { provide: UploadCourses, useClass: PlacedUploadCourses },
   ],
 })
 export class UploadsModule {}

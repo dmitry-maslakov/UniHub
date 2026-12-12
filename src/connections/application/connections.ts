@@ -8,8 +8,7 @@ import {
 } from '../domain/errors.js';
 import { ConnectionRemovedEvent, RunRequestedEvent } from '../domain/events.js';
 import { groupOwner, userOwner } from '../domain/owner.js';
-import { SecretsVault, secretsFor } from '../domain/secrets-vault.js';
-import { GroupsPort } from './ports.js';
+import { Groups } from '../../identity/contracts.js';
 import { connectionView, type ConnectionView } from './views.js';
 
 // Connections as their owners see them: a user's own are theirs to change
@@ -20,8 +19,7 @@ export class Connections {
   constructor(
     private readonly connections: ConnectionRepository,
     private readonly connectors: ConnectorRepository,
-    private readonly vault: SecretsVault,
-    private readonly groups: GroupsPort,
+    private readonly groups: Groups,
     private readonly events: EventBus,
   ) {}
 
@@ -33,7 +31,7 @@ export class Connections {
   // (connectors-v3.md, §3), as they stand; whether one is read through now
   // (active, not expired) is the connection's to say
   async accessible(userId: string): Promise<Connection[]> {
-    const groups = await this.groups.groupsOf(userId);
+    const groups = await this.groups.of(userId);
     return this.connections.ofOwners([
       userOwner(userId),
       ...groups.map(groupOwner),
@@ -92,33 +90,5 @@ export class Connections {
     return connections.map((c) =>
       connectionView(c, perUser.has(c.snapshot.connectorId)),
     );
-  }
-
-  // The source refused its credential (a run's Fail(auth)): read through no
-  // longer till configured again. NoSuchConnectionError for none
-  async reject(id: string) {
-    const connection = await this.connections.find(id);
-    if (!connection) throw new NoSuchConnectionError(id);
-    connection.reject();
-    await this.connections.saveStatus(connection);
-  }
-
-  // The connection with its secrets open, for a run of it
-  async withSecrets(id: string) {
-    const connection = await this.connections.find(id);
-    if (!connection) throw new NoSuchConnectionError(id);
-    const sealed = await this.connections.sealedOf(id);
-    const { connectorId, settings } = connection.snapshot;
-    const secrets = sealed
-      ? secretsFor(
-          this.vault.open(sealed, {
-            connectionId: id,
-            owner: connection.owner,
-            connectorId,
-          }),
-          settings,
-        )
-      : {};
-    return { connection, secrets };
   }
 }

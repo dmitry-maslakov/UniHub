@@ -1,18 +1,12 @@
 import type { INestApplication } from '@nestjs/common';
-import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { topSlug } from '../src/catalog/contracts.js';
-import {
-  ALL_GROUP,
-  CreateGroupCommand,
-  GroupsOfUserQuery,
-  UpdateGroupCommand,
-} from '../src/identity/contracts.js';
+import { ALL_GROUP, Groups } from '../src/identity/contracts.js';
 import type { Mail } from '../src/identity/domain/mailer.js';
 import { bootApp } from './app.js';
 import { accounts, ORIGIN } from './accounts.js';
 import { noneForEveryone, sources } from './sources.js';
 
-// Groups on postgres, made and changed as the seed does (its commands),
+// Groups on postgres, made and changed as the seed does (Groups),
 // listed and given manual members by admins, and a group's connection
 // reaching its members through access's reads: by the email rule and by
 // hand, the group made after they signed up, a change counted on the very
@@ -33,13 +27,11 @@ describe('groups', { timeout: 30_000 }, () => {
       http().delete(path).set('origin', ORIGIN).set('cookie', cookie),
   });
   const create = (slug: string, emailDomains: string[] = []) =>
-    app
-      .get(CommandBus)
-      .execute(new CreateGroupCommand({ slug, name: slug, emailDomains }));
+    app.get(Groups).create({ slug, name: slug, emailDomains });
   const update = (id: string, emailDomains: string[]) =>
-    app.get(CommandBus).execute(new UpdateGroupCommand(id, { emailDomains }));
+    app.get(Groups).update(id, { emailDomains });
   const groupsOf = async (email: string) =>
-    app.get(QueryBus).execute(new GroupsOfUserQuery(await userId(email)));
+    app.get(Groups).of(await userId(email));
   const courses = async (cookie: string) =>
     (await as(cookie).get('/api/courses').expect(200)).body.map(
       (c: { slug: string }) => c.slug,

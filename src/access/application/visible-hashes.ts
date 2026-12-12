@@ -1,9 +1,8 @@
 import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { ContentHash } from '@app/kernel';
-import { QueryBus } from '@nestjs/cqrs';
-import { VisibleHashesQuery, type LinkScope } from '../../catalog/contracts.js';
-import { ListContainedQuery } from '../../processing/contracts.js';
+import { AccessReads, type LinkScope } from '../../catalog/contracts.js';
+import { MemberReads } from '../../processing/contracts.js';
 import type {
   CoursePlacement,
   CourseSetting,
@@ -27,7 +26,7 @@ export abstract class VisibleHashCache {
 // hash (an admin's reads), else the set of them, none for a scope that
 // reads nothing. An admin reads no other user's own connections, yet looks
 // through every hash: what the index finds is shown only by the links the
-// scope reads (CourseSearch's ListFindingsQuery), so bytes only another
+// scope reads (CourseSearch's AccessReads.findings()), so bytes only another
 // user's own connection names find nothing. They may take places among the
 // hits that the admin's own files would have had, a window cut short;
 // listing an admin's hashes would cost a list of nearly all. `rootIds`
@@ -37,7 +36,8 @@ export abstract class VisibleHashCache {
 @Injectable()
 export class VisibleHashes {
   constructor(
-    private readonly queries: QueryBus,
+    private readonly reads: AccessReads,
+    private readonly members: MemberReads,
     private readonly cache: VisibleHashCache,
   ) {}
 
@@ -46,7 +46,7 @@ export class VisibleHashes {
     { rootIds }: { rootIds?: readonly string[] } = {},
   ): Promise<ReadonlySet<string> | null> {
     return this.kept(scope, rootIds, '', (links) =>
-      this.queries.execute(new VisibleHashesQuery(links, { rootIds })),
+      this.reads.visibleHashes(links, { rootIds }),
     );
   }
 
@@ -58,7 +58,7 @@ export class VisibleHashes {
     { rootIds }: { rootIds?: readonly string[] } = {},
   ): Promise<ReadonlySet<string> | null> {
     return this.kept(scope, rootIds, ':searchable', (links) =>
-      searchableOf(this.queries, links, rootIds),
+      this.searchableOf(links, rootIds),
     );
   }
 
@@ -84,6 +84,19 @@ export class VisibleHashes {
     return rootIds;
   }
 
+  // the hashes a search finds among the links of a scope, of these top
+  // items alone if named: their bytes and texts, and the members with a
+  // text of the bytes that are archives
+  async searchableOf(links: LinkScope, rootIds?: readonly string[]) {
+    const named = await this.reads.visibleHashes(links, {
+      texts: true,
+      rootIds,
+    });
+    if (!named.length) return named;
+    const contained = await this.members.contained(named as ContentHash[]);
+    return [...new Set([...named, ...contained.map(({ hash }) => hash)])];
+  }
+
   private async kept(
     scope: AccessScope,
     rootIds: readonly string[] | undefined,
@@ -107,21 +120,3 @@ export class VisibleHashes {
 // lines as a part of a cache key
 const digest = (lines: readonly string[]) =>
   createHash('sha256').update(lines.join('\n')).digest('base64url');
-
-// the hashes a search finds among the links of a scope, of these top items
-// alone if named: their bytes and texts, and the members with a text of the
-// bytes that are archives
-export async function searchableOf(
-  queries: QueryBus,
-  links: LinkScope,
-  rootIds?: readonly string[],
-) {
-  const named = await queries.execute(
-    new VisibleHashesQuery(links, { texts: true, rootIds }),
-  );
-  if (!named.length) return named;
-  const contained = await queries.execute(
-    new ListContainedQuery(named as ContentHash[]),
-  );
-  return [...new Set([...named, ...contained.map(({ hash }) => hash)])];
-}

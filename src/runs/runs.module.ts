@@ -4,6 +4,7 @@ import { DiscoveryModule } from '@nestjs/core';
 import { BullModule } from '@nestjs/bullmq';
 import { ThrottlerStorageService } from '@nestjs/throttler';
 import { CatalogModule } from '../catalog/catalog.module.js';
+import { ConnectionsModule } from '../connections/connections.module.js';
 import { roleConfig } from '../platform/role/role.config.js';
 import { Executor } from './application/executor.js';
 import {
@@ -22,7 +23,6 @@ import {
   RunSchedules,
 } from './infrastructure/bullmq/run-schedules.js';
 import { RunWorkers } from './infrastructure/bullmq/run-workers.js';
-import { RunConnections } from './infrastructure/run-connections.js';
 import {
   AdminRunsController,
   RunsController,
@@ -62,6 +62,7 @@ import { runsConfig } from './runs.config.js';
       defaultJobOptions: { removeOnComplete: true, removeOnFail: 100 },
     }),
     CatalogModule,
+    ConnectionsModule,
   ],
   controllers: [RunsController, AdminRunsController, BlobsController],
   providers: [
@@ -70,7 +71,6 @@ import { runsConfig } from './runs.config.js';
     RunQueue,
     RunSchedules,
     OpenedLeases,
-    RunConnections,
     BuiltinRunners,
     RunMetrics,
     Runs,

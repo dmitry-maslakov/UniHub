@@ -12,7 +12,7 @@ import { Run, runState } from '../domain/run.js';
 import { runsConfig } from '../runs.config.js';
 import { RunSessions, type RunSession } from './run-sessions.js';
 import { ctxOf } from './runs.js';
-import { RunConnections } from '../infrastructure/run-connections.js';
+import { RunConnections } from '../../connections/contracts.js';
 import { RunMetrics } from '../infrastructure/run-metrics.js';
 import { RunRepository } from '../infrastructure/run.repository.js';
 import { OpenedLeases } from '../infrastructure/opened-leases.js';

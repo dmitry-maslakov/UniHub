@@ -1,14 +1,13 @@
-import { FakeBus } from '../../../test/fake-bus.js';
-import { SetsInUseQuery, type SetInUse } from '../../catalog/contracts.js';
+import type { AccessReads, SetInUse } from '../../catalog/contracts.js';
 import {
   ALL_GROUP,
-  StandingQuery,
+  type Groups,
   type Standing,
+  type Standings,
 } from '../../identity/contracts.js';
 import {
   AccessScopes,
   OwnedConnections,
-  UserGroups,
   type ConnectionStanding,
 } from './scope.js';
 
@@ -32,7 +31,7 @@ const connection = (
   ...more,
 });
 
-// the world, as the ports and the bus answer it
+// the world, as identity, catalog and the port answer it
 class World {
   standing = new Map<string, Standing>();
   groups = new Map<string, string[]>();
@@ -40,21 +39,36 @@ class World {
   sets: SetInUse[] = [];
 
   scopes() {
-    const bus = new FakeBus([
-      [
-        StandingQuery,
-        ({ userId }: StandingQuery) =>
-          this.standing.get(userId) ?? { kind: 'reader' },
-      ],
-      [
-        SetsInUseQuery,
-        ({ connectionIds }: SetsInUseQuery) =>
-          this.sets.filter((s) => connectionIds.includes(s.connectionId)),
-      ],
-    ]);
-    const groups = new WorldGroups(this);
+    const asked: string[] = [];
+    const standings = {
+      of: async (userId: string) => {
+        asked.push('standing');
+        return this.standing.get(userId) ?? { kind: 'reader' };
+      },
+    };
+    // members' groups, never everyone's
+    const groups = {
+      of: async (userId: string) => {
+        asked.push('groups');
+        return this.groups.get(userId) ?? [];
+      },
+    };
+    const reads = {
+      setsInUse: async (connectionIds: readonly string[]) => {
+        asked.push('sets');
+        return this.sets.filter((s) => connectionIds.includes(s.connectionId));
+      },
+    };
     const connections = new WorldConnections(this);
-    return { scopes: new AccessScopes(bus.queries, groups, connections), bus };
+    return {
+      scopes: new AccessScopes(
+        standings as Standings,
+        groups as unknown as Groups,
+        reads as AccessReads,
+        connections,
+      ),
+      asked,
+    };
   }
 
   of(userId: string, at = now) {
@@ -69,17 +83,6 @@ const standingOf = ({
   expiresAt,
   epoch,
 }: Owned): ConnectionStanding => ({ id, ownerType, status, expiresAt, epoch });
-
-class WorldGroups extends UserGroups {
-  constructor(private readonly world: World) {
-    super();
-  }
-
-  // as the Prisma adapter answers: members' groups, never everyone's
-  async groupIdsOf(userId: string) {
-    return this.world.groups.get(userId) ?? [];
-  }
-}
 
 class WorldConnections extends OwnedConnections {
   constructor(private readonly world: World) {
@@ -161,12 +164,12 @@ describe('AccessScope', () => {
 
   it('reads nothing while banned, and asks nothing more', async () => {
     world.standing.set('ana', { kind: 'banned' });
-    const { scopes, bus } = world.scopes();
+    const { scopes, asked } = world.scopes();
     const scope = await scopes.of('ana', now);
     expect(scope.readsNothing).toBe(true);
     for (const links of [scope.links()])
       expect(links).toEqual({ all: false, connectionIds: [], setIds: [] });
-    expect(bus.sent).toHaveLength(1);
+    expect(asked).toEqual(['standing']);
   });
 
   it("reads everything but other users' own connections as an admin", async () => {

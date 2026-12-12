@@ -10,7 +10,7 @@ import { RunLostError } from '../domain/errors.js';
 import { hashOfToken, isRunToken } from '../domain/run-token.js';
 import { runState } from '../domain/run.js';
 import { ctxOf } from './runs.js';
-import { RunConnections } from '../infrastructure/run-connections.js';
+import { RunConnections } from '../../connections/contracts.js';
 import { RunMetrics } from '../infrastructure/run-metrics.js';
 import { RunRepository } from '../infrastructure/run.repository.js';
 import { OpenedLeases } from '../infrastructure/opened-leases.js';

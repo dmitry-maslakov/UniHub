@@ -1,12 +1,14 @@
 import { Readable } from 'node:stream';
 import { MediaType } from '@app/kernel';
-import { FakeBus } from '../../../test/fake-bus.js';
 import { InMemoryBlobs } from '../../../test/in-memory-blobs.js';
 import { sha256 } from '../../../test/sha256.js';
-import {
-  GetCourseFileQuery,
-  type CourseFileDto,
+import type {
+  CourseFileDto,
+  CourseReads,
+  Reader,
 } from '../../catalog/contracts.js';
+import type { RunConnections } from '../../connections/contracts.js';
+import type { MemberReads, TextReads } from '../../processing/contracts.js';
 import { readableOn } from './access.fakes.js';
 import { CourseReader, MAX_WAITING, VIEW_SLOTS } from './course-reader.js';
 import { NotReadableError, NotViewableError, ViewBusyError } from './errors.js';
@@ -53,19 +55,19 @@ class FakeRenderer extends PageRenderer {
 }
 
 function reader(renderer: PageRenderer = new FakeRenderer()) {
-  const queries = new FakeBus([
-    [
-      GetCourseFileQuery,
-      ({ itemId }: GetCourseFileQuery) =>
-        files.find((f) => f.id === itemId && f.rootId === 'os-2026') ?? null,
-    ],
-  ]);
+  const reads = {
+    file: async (_: Reader, itemId: string) =>
+      files.find((f) => f.id === itemId && f.rootId === 'os-2026') ?? null,
+  };
   const blobs = new InMemoryBlobs({ holding: [content, picture] });
   return {
     blobs,
     reader: new CourseReader(
-      queries.queries,
-      readableOn(queries),
+      reads as unknown as CourseReads,
+      {} as RunConnections,
+      {} as TextReads,
+      {} as MemberReads,
+      readableOn({ reads }),
       blobs,
       renderer,
     ),

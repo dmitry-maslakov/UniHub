@@ -1,5 +1,6 @@
 import { Global, Module } from '@nestjs/common';
 import { HubReader, SitePace } from '@app/plugin-sdk';
+import { CatalogModule } from '../../../catalog/contracts.js';
 import { StorageModule } from '../../../storage/contracts.js';
 import { CoreHubReader } from './core-hub-reader.js';
 import { RedisSitePace } from './redis-site-pace.js';
@@ -9,7 +10,7 @@ import { RedisSitePace } from './redis-site-pace.js';
 // and can't import hub modules
 @Global()
 @Module({
-  imports: [StorageModule],
+  imports: [CatalogModule, StorageModule],
   providers: [
     { provide: HubReader, useClass: CoreHubReader },
     { provide: SitePace, useClass: RedisSitePace },

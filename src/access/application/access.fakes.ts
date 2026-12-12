@@ -1,11 +1,20 @@
-import type { FakeBus } from '../../../test/fake-bus.js';
-import type { CourseDto, Reader, TopItemDto } from '../../catalog/contracts.js';
+import type {
+  CourseDto,
+  CourseReads,
+  Reader,
+  TopItemDto,
+} from '../../catalog/contracts.js';
+import type {
+  CoursePlacements,
+  CourseSettings,
+} from '../../connections/contracts.js';
 import { Readable } from './readable.js';
 import { AccessScope, type AccessScopes } from './scope.js';
 
-// What access's use cases are checked on: Readable over a fake bus, each
-// user's scope their own connection alone (`<user>-c`), so an answer of the
-// bus can tell users apart by the reader it's asked with. Who reads what is
+// What access's use cases are checked on: Readable over stand-ins for
+// catalog's and connections' reads, each user's scope their own connection
+// alone (`<user>-c`), so a stand-in can tell users apart by the reader it's
+// asked with. Who reads what is
 // scope.spec's and catalog's; here it's only passed along.
 
 export const NOW = new Date('2026-12-09T12:00:00Z');
@@ -31,7 +40,25 @@ const scopes = {
     }),
 } as unknown as AccessScopes;
 
-export const readableOn = (bus: FakeBus) => new Readable(bus.queries, scopes);
+// what the stand-ins answer; a user's settings and placements are none
+// unless given
+export interface ReadsOf {
+  reads?: Partial<CourseReads>;
+  settings?: Partial<CourseSettings>;
+  placements?: Partial<CoursePlacements>;
+}
+
+export const readableOn = ({
+  reads = {},
+  settings = {},
+  placements = {},
+}: ReadsOf) =>
+  new Readable(
+    reads as CourseReads,
+    { of: async () => [], ...settings } as CourseSettings,
+    { of: async () => [], ...placements } as CoursePlacements,
+    scopes,
+  );
 
 // the user a reader is of
 export const userOf = ({ scope }: Reader) =>

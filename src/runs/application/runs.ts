@@ -20,7 +20,7 @@ import {
 import { hubStarts, type Runner } from '../domain/runner.js';
 import { runsConfig } from '../runs.config.js';
 import { RunQueue } from '../infrastructure/bullmq/run-queue.js';
-import { RunConnections } from '../infrastructure/run-connections.js';
+import { RunConnections } from '../../connections/contracts.js';
 import { RunMetrics } from '../infrastructure/run-metrics.js';
 import { RunRepository } from '../infrastructure/run.repository.js';
 import { OpenedLeases } from '../infrastructure/opened-leases.js';

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ConnectionRepository } from '../domain/connection.js';
+import { ConnectionRepository, type Connection } from '../domain/connection.js';
 import {
   ConnectionExistsError,
   NoSuchConnectorError,
@@ -8,6 +8,12 @@ import {
 import { userOwner } from '../domain/owner.js';
 import { Configure } from './configure.js';
 import { Connectors } from './connectors.js';
+import type { OwnConnection } from './queries.js';
+
+const ownConnection = ({ snapshot: s }: Connection): OwnConnection => ({
+  id: s.id,
+  space: s.space,
+});
 
 // A user's one connection of a perUser connector (connectors-v3.md, §5),
 // for a part of the hub that writes to it for them (uploads): found, or
@@ -27,16 +33,15 @@ export class OwnConnections {
 
   // the user's connection of the connector, null for none yet
   async of(userId: string, connectorId: string) {
-    return (
-      (await this.connections.ofOwner(userOwner(userId))).find(
-        (c) => c.snapshot.connectorId === connectorId,
-      ) ?? null
+    const found = (await this.connections.ofOwner(userOwner(userId))).find(
+      (c) => c.snapshot.connectorId === connectorId,
     );
+    return found ? ownConnection(found) : null;
   }
 
   // The same, made when there's none. NoSuchConnectorError for a connector
   // that isn't perUser
-  async ensure(userId: string, connectorId: string) {
+  async ensure(userId: string, connectorId: string): Promise<OwnConnection> {
     const found = await this.of(userId, connectorId);
     if (found) return found;
     const connector = await this.connectors.get(connectorId);
@@ -44,7 +49,9 @@ export class OwnConnections {
     if (!connector.perUser || !kind)
       throw new NoSuchConnectorError(connectorId);
     try {
-      return await this.configure.perUser(userId, connector, kind.id);
+      return ownConnection(
+        await this.configure.perUser(userId, connector, kind.id),
+      );
     } catch (error) {
       // made meanwhile, by a first use at the same time
       if (

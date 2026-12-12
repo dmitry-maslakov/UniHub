@@ -15,12 +15,10 @@ import { CoursePlacements } from '../src/connections/application/course-placemen
 import { CourseSettings } from '../src/connections/application/course-settings.js';
 import { ConnectorKeys } from '../src/connections/application/keys.js';
 import { OwnConnections } from '../src/connections/application/own-connections.js';
+import { RunConnections } from '../src/connections/application/run-connections.js';
 import {
   BuiltinConnectors,
   ConnectorTransport,
-  GroupDirectory,
-  GroupsPort,
-  type DeclaredGroup,
 } from '../src/connections/application/ports.js';
 import { Seed } from '../src/connections/application/seed.js';
 import { ConnectionRepository } from '../src/connections/domain/connection.js';
@@ -44,6 +42,7 @@ import { PrismaConnectorKeyRepository } from '../src/connections/infrastructure/
 import { PrismaConnectorRepository } from '../src/connections/infrastructure/prisma-connector.repository.js';
 import { PrismaCoursePlacementRepository } from '../src/connections/infrastructure/prisma-course-placement.repository.js';
 import { PrismaCourseSettingRepository } from '../src/connections/infrastructure/prisma-course-setting.repository.js';
+import { Groups, type GroupData } from '../src/identity/contracts.js';
 import { DatabaseModule } from '../src/platform/database/database.module.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
 
@@ -114,23 +113,29 @@ export const done = (
   },
 });
 
-// identity's groups, as the seed sets them
-class FakeGroupDirectory extends GroupDirectory {
-  readonly rows: (DeclaredGroup & { id: string })[] = [];
+// identity's groups: the ones a user is in, and those the seed sets
+class FakeGroups {
+  readonly rows: (GroupData & { id: string })[] = [];
   readonly calls: string[] = [];
+
+  constructor(private readonly members: Record<string, string[]>) {}
+
+  async of(userId: string) {
+    return ['all', ...(this.members[userId] ?? [])];
+  }
 
   async list() {
     return this.rows.map((g) => ({ ...g }));
   }
 
-  async create(group: DeclaredGroup) {
+  async create(group: GroupData) {
     const id = `group-${this.rows.length + 1}`;
     this.rows.push({ id, ...group });
     this.calls.push(`create ${group.slug}`);
-    return id;
+    return { id };
   }
 
-  async update(id: string, group: Omit<DeclaredGroup, 'slug'>) {
+  async update(id: string, group: Omit<GroupData, 'slug'>) {
     Object.assign(
       this.rows.find((g) => g.id === id)!,
       group,
@@ -179,10 +184,7 @@ export async function connectionsRig(
   const transport = new FakeTransport(answer);
   const events = new FakeEvents();
   const builtinFound = new FakeBuiltin();
-  const directory = new FakeGroupDirectory();
-  const groups = {
-    groupsOf: async (userId: string) => ['all', ...(members[userId] ?? [])],
-  };
+  const directory = new FakeGroups(members);
   const module = await Test.createTestingModule({
     imports: [ConfigModule.forRoot({ isGlobal: true }), DatabaseModule],
     providers: [
@@ -203,11 +205,11 @@ export async function connectionsRig(
       { provide: SecretsVault, useClass: FakeVault },
       { provide: BuiltinConnectors, useValue: builtinFound },
       { provide: ConnectorTransport, useValue: transport },
-      { provide: GroupsPort, useValue: groups },
-      { provide: GroupDirectory, useValue: directory },
+      { provide: Groups, useValue: directory },
       { provide: EventBus, useValue: events },
       Connectors,
       Connections,
+      RunConnections,
       Configure,
       ConnectorKeys,
       CourseSettings,
@@ -245,6 +247,7 @@ export async function connectionsRig(
     vault: module.get(SecretsVault),
     registry: module.get(Connectors),
     owned: module.get(Connections),
+    forRuns: module.get(RunConnections),
     configure: module.get(Configure),
     seed: module.get(Seed),
     own: module.get(OwnConnections),

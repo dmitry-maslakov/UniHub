@@ -1,16 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { QueryBus } from '@nestjs/cqrs';
 import type { ContentHash } from '@app/kernel';
-import { ListFindingsQuery, type FindingDto } from '../../catalog/contracts.js';
+import { AccessReads, type FindingDto } from '../../catalog/contracts.js';
 import {
-  CoursePlacementsOfQuery,
-  CourseSettingsOfQuery,
+  CoursePlacements,
+  CourseSettings,
   type CoursePlacement,
 } from '../../connections/contracts.js';
-import {
-  ListContainersQuery,
-  SearchTextsQuery,
-} from '../../processing/contracts.js';
+import { MemberReads, SearchTexts } from '../../processing/contracts.js';
 import { Readable } from './readable.js';
 import { AccessScopes, type AccessScope } from './scope.js';
 import {
@@ -20,7 +16,7 @@ import {
   type SearchView,
 } from './search-views.js';
 import type { SearchRequest, SearchScope } from './search-request.js';
-import { searchableOf, VisibleHashes } from './visible-hashes.js';
+import { VisibleHashes } from './visible-hashes.js';
 
 // a promise made on first asking, and the same one after
 const once = <T>(make: () => Promise<T>) => {
@@ -50,10 +46,14 @@ interface Read {
 @Injectable()
 export class CourseSearch {
   constructor(
-    private readonly queries: QueryBus,
     private readonly scopes: AccessScopes,
     private readonly visible: VisibleHashes,
     private readonly readable: Readable,
+    private readonly reads: AccessReads,
+    private readonly settings: CourseSettings,
+    private readonly placements: CoursePlacements,
+    private readonly members: MemberReads,
+    private readonly texts: SearchTexts,
   ) {}
 
   async search(
@@ -74,9 +74,7 @@ export class CourseSearch {
     // for once in a search, by whatever needs them first
     const read: Read = {
       courses: once(() => this.readable.coursesIn(scope)),
-      placements: once(() =>
-        this.queries.execute(new CoursePlacementsOfQuery(scope.userId)),
-      ),
+      placements: once(() => this.placements.of(scope.userId)),
     };
     const rootIds = course
       ? (await this.readable.courseIn(scope, course, read.courses())).rootIds
@@ -84,33 +82,27 @@ export class CourseSearch {
         ? await this.byDefault(scope, read)
         : undefined;
     const hashes = course
-      ? new Set(await searchableOf(this.queries, links, rootIds))
+      ? new Set(await this.visible.searchableOf(links, rootIds))
       : await this.visible.searchable(scope, { rootIds });
     if (hashes && !hashes.size) return { results: [] };
-    const hits = await this.queries.execute(
-      new SearchTextsQuery(
-        q,
-        {
-          hashes: hashes && ([...hashes] as ContentHash[]),
-          contents: type !== 'posts',
-          texts: type !== 'files',
-        },
-        limit,
-      ),
+    const hits = await this.texts.search(
+      q,
+      {
+        hashes: hashes && ([...hashes] as ContentHash[]),
+        contents: type !== 'posts',
+        texts: type !== 'files',
+      },
+      limit,
     );
     if (!hits.length) return { results: [] };
     const found = hashesOf(hits);
-    const containers = await this.queries.execute(
-      new ListContainersQuery(found),
-    );
+    const containers = await this.members.containers(found);
     const findings = await this.placed(
       read,
-      await this.queries.execute(
-        new ListFindingsQuery(
-          links,
-          [...new Set([...found, ...containers.map((c) => c.container)])],
-          { rootIds },
-        ),
+      await this.reads.findings(
+        links,
+        [...new Set([...found, ...containers.map((c) => c.container)])],
+        { rootIds },
       ),
     );
     // a title matched is looked for as either (the index can't tell a
@@ -147,7 +139,7 @@ export class CourseSearch {
   // (kept a while: VisibleHashes.rootsByDefault)
   private async byDefault(scope: AccessScope, read: Read) {
     const [settings, placements] = await Promise.all([
-      this.queries.execute(new CourseSettingsOfQuery(scope.userId)),
+      this.settings.of(scope.userId),
       read.placements(),
     ]);
     return this.visible.rootsByDefault(

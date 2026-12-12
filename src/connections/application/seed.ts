@@ -6,7 +6,7 @@ import { NoSuchConnectorError } from '../domain/errors.js';
 import { Configure, type SeedOutcome } from './configure.js';
 import { Connections } from './connections.js';
 import { Connectors } from './connectors.js';
-import { GroupDirectory } from './ports.js';
+import { Groups } from '../../identity/contracts.js';
 
 // the group everyone is in: there already, never declared
 const ALL_GROUP = 'all';
@@ -83,7 +83,7 @@ const domainsOf = (domains: readonly string[]) =>
 @Injectable()
 export class Seed {
   constructor(
-    private readonly groups: GroupDirectory,
+    private readonly groups: Groups,
     private readonly connectors: Connectors,
     private readonly configure: Configure,
     private readonly connections: Connections,
@@ -112,7 +112,10 @@ export class Seed {
         const kept = bySlug.get(group.id);
         const declared = { name: group.name, emailDomains: group.emailDomains };
         if (!kept) {
-          const id = await this.groups.create({ slug: group.id, ...declared });
+          const { id } = await this.groups.create({
+            slug: group.id,
+            ...declared,
+          });
           bySlug.set(group.id, { id, slug: group.id, ...declared });
           return { outcome: 'created' };
         }

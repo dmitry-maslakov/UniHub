@@ -1,14 +1,13 @@
 import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { QueryBus } from '@nestjs/cqrs';
 import {
-  SetsInUseQuery,
+  AccessReads,
   type LinkScope,
   type LinkTier,
   type Reader,
   type SetInUse,
 } from '../../catalog/contracts.js';
-import { ALL_GROUP, StandingQuery } from '../../identity/contracts.js';
+import { ALL_GROUP, Groups, Standings } from '../../identity/contracts.js';
 
 // Who reads what (connectors-v3.md, §3), the one rule every read, count and
 // search goes through: a user reads a link of a connection they or one of
@@ -34,14 +33,6 @@ export interface ConnectionStanding {
 export const readableAt = (connection: ConnectionStanding, at: Date) =>
   connection.status === 'active' &&
   (connection.expiresAt === null || connection.expiresAt > at);
-
-// The groups a user is in now (identity's, step 3): asked on every scope,
-// so joining or leaving one counts from the next request on. The group of
-// everyone (ALL_GROUP) is implicit: the scope counts everyone in it whether
-// the answer names it or not
-export abstract class UserGroups {
-  abstract groupIdsOf(userId: string): Promise<readonly string[]>;
-}
 
 // Connections by their owners (connections')
 export abstract class OwnedConnections {
@@ -158,7 +149,7 @@ export class AccessScope {
     }));
   }
 
-  // what catalog's reader queries take: the links read, and the preference
+  // what catalog's reads take: the links read, and the preference
   reader(): Reader {
     return { scope: this.links(), prefer: this.preference() };
   }
@@ -202,20 +193,23 @@ export class AccessScope {
 @Injectable()
 export class AccessScopes {
   constructor(
-    private readonly queries: QueryBus,
-    private readonly groups: UserGroups,
+    private readonly standings: Standings,
+    private readonly groups: Groups,
+    private readonly reads: AccessReads,
     private readonly connections: OwnedConnections,
   ) {}
 
   async of(userId: string, at = new Date()): Promise<AccessScope> {
-    const standing = await this.queries.execute(new StandingQuery(userId));
+    const standing = await this.standings.of(userId);
     if (standing.kind === 'banned') return AccessScope.banned(userId, at);
+    // asked on every scope, so joining or leaving a group counts from the
+    // next request on; everyone is in ALL_GROUP, named or not
     const groupIds = [
-      ...new Set([ALL_GROUP, ...(await this.groups.groupIdsOf(userId))]),
+      ...new Set([ALL_GROUP, ...(await this.groups.of(userId))]),
     ];
     const connections = await this.connections.ownedBy({ userId, groupIds });
     const read = connections.filter((c) => readableAt(c, at)).map((c) => c.id);
-    const sets = await this.queries.execute(new SetsInUseQuery(read));
+    const sets = await this.reads.setsInUse(read);
     return AccessScope.of({
       userId,
       admin: standing.kind === 'admin',

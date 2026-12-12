@@ -1,4 +1,4 @@
-import type { QueryBus } from '@nestjs/cqrs';
+import type { RecordReads } from '../../../catalog/contracts.js';
 import type { ContentHash } from '@app/kernel';
 import type { BlobStore } from '../../../storage/contracts.js';
 import { CoreHubReader } from './core-hub-reader.js';
@@ -11,7 +11,7 @@ describe('CoreHubReader', () => {
         throw new Error('not a sha256 in hex');
       },
     } as unknown as BlobStore;
-    const reader = new CoreHubReader({} as QueryBus, blobs);
+    const reader = new CoreHubReader({} as RecordReads, blobs);
 
     // a plugin's .catch() or allSettled() has to see it
     const read = reader.content('not a hash' as ContentHash);

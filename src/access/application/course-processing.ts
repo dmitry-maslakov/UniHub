@@ -1,13 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { QueryBus } from '@nestjs/cqrs';
 import type { ContentHash } from '@app/kernel';
 import {
-  ListCourseContentsQuery,
+  CourseReads,
   type CourseContentDto,
   type CourseSlug,
 } from '../../catalog/contracts.js';
 import {
-  ListWaitingQuery,
+  WaitingContents,
   type WaitingContent,
 } from '../../processing/contracts.js';
 import { Readable } from './readable.js';
@@ -43,21 +42,20 @@ export function progressOf(
 
 // What the processors still have to read of a user's courses, over the
 // files they read whose bytes the hub has. Members of archives
-// aren't counted: only top-level files, as existing queries list them.
+// aren't counted: only top-level files, as catalog lists them.
 @Injectable()
 export class CourseProcessing {
   private readonly logger = new Logger(CourseProcessing.name);
 
   constructor(
-    private readonly queries: QueryBus,
+    private readonly reads: CourseReads,
+    private readonly contents: WaitingContents,
     private readonly readable: Readable,
   ) {}
 
   async of(userId: string, slug: CourseSlug) {
     const { reader, rootIds } = await this.readable.course(userId, slug);
-    const files = await this.queries.execute(
-      new ListCourseContentsQuery(reader, rootIds),
-    );
+    const files = await this.reads.contents(reader, rootIds);
     return progressOf(files, await this.waiting(files));
   }
 
@@ -75,9 +73,7 @@ export class CourseProcessing {
     let counted;
     try {
       const files = rootIds.length
-        ? await this.queries.execute(
-            new ListCourseContentsQuery(reader, rootIds),
-          )
+        ? await this.reads.contents(reader, rootIds)
         : [];
       counted = { files, waiting: await this.waiting(files) };
     } catch (err) {
@@ -101,10 +97,8 @@ export class CourseProcessing {
 
   private async waiting(files: readonly CourseContentDto[]) {
     if (!files.length) return new Map<ContentHash, WaitingContent>();
-    const found = await this.queries.execute(
-      new ListWaitingQuery(
-        files.map(({ hash, name, mime }) => ({ hash, name, mime })),
-      ),
+    const found = await this.contents.of(
+      files.map(({ hash, name, mime }) => ({ hash, name, mime })),
     );
     return new Map(found.map((content) => [content.hash, content]));
   }

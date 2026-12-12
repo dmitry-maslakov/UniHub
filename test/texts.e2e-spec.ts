@@ -1,18 +1,12 @@
 import { readFileSync } from 'node:fs';
 import type { INestApplication } from '@nestjs/common';
-import { QueryBus } from '@nestjs/cqrs';
 import iconv from 'iconv-lite';
 import sharp from 'sharp';
 import { PluginName } from '@app/kernel';
 import { PlainTextModule } from '@app/plugins/plain-text';
 import type { Mail } from '../src/identity/domain/mailer.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
-import {
-  GetPageTextsQuery,
-  GetTextPageQuery,
-  ListMembersQuery,
-  ListTextsQuery,
-} from '../src/processing/contracts.js';
+import { MemberReads, TextReads } from '../src/processing/contracts.js';
 import { UnpackingRepository } from '../src/processing/domain/unpacking.js';
 import { accounts } from './accounts.js';
 import { bootApp } from './app.js';
@@ -42,7 +36,8 @@ describe('texts', { timeout: 30_000 }, () => {
   let app: INestApplication;
   const mails: Mail[] = [];
   const { http, signUp, userId, agent } = accounts(() => app, mails);
-  let queries: QueryBus;
+  let texts: TextReads;
+  let members: MemberReads;
   const hash = sha256('texts: a scanned lecture');
   const split = sha256('texts: a document split differently');
   const picture = sha256('texts: a picture');
@@ -93,7 +88,8 @@ describe('texts', { timeout: 30_000 }, () => {
     });
     // the hub fetches its own keys over loopback to check a token
     await app.listen(0);
-    queries = app.get(QueryBus);
+    texts = app.get(TextReads);
+    members = app.get(MemberReads);
     const prisma = app.get(PrismaService);
     const representation = (
       content: string,
@@ -195,14 +191,14 @@ describe('texts', { timeout: 30_000 }, () => {
   afterAll(() => app.close());
 
   it("lists each processor's newest text, the largest first, none that has no parts", async () => {
-    expect(await queries.execute(new ListTextsQuery(hash))).toEqual([
+    expect(await texts.list(hash)).toEqual([
       { processor: 'ocr', version: 1, pages: 2 },
       { processor: 'office-text', version: 2, pages: 2 },
     ]);
   });
 
   it("reads a page's longest text when no processor is named", async () => {
-    expect(await queries.execute(new GetTextPageQuery(hash, 2))).toEqual({
+    expect(await texts.page(hash, 2)).toEqual({
       processor: 'ocr',
       version: 1,
       pages: 2,
@@ -210,18 +206,14 @@ describe('texts', { timeout: 30_000 }, () => {
       text: 'text read off the second slide',
     });
     // ocr found nothing on page 1
-    expect(await queries.execute(new GetTextPageQuery(hash, 1))).toMatchObject({
+    expect(await texts.page(hash, 1)).toMatchObject({
       processor: 'office-text',
       text: 'slide',
     });
   });
 
   it('reads the page of the processor named, as it did', async () => {
-    expect(
-      await queries.execute(
-        new GetTextPageQuery(hash, 2, processor('office-text')),
-      ),
-    ).toMatchObject({
+    expect(await texts.page(hash, 2, processor('office-text'))).toMatchObject({
       processor: 'office-text',
       version: 2,
       text: 'second slide',
@@ -233,34 +225,31 @@ describe('texts', { timeout: 30_000 }, () => {
       [1, 'aa-off'],
       [1, 'zz-empty'],
     ] as const)
-      expect(
-        await queries.execute(
-          new GetTextPageQuery(hash, page, processor(name)),
-        ),
-      ).toBeNull();
-    expect(await queries.execute(new GetTextPageQuery(hash, 3))).toBeNull();
+      expect(await texts.page(hash, page, processor(name))).toBeNull();
+    expect(await texts.page(hash, 3)).toBeNull();
   });
 
   it('answers from the largest text when they are split differently', async () => {
     // ocr has more pages and a longer page 2, but it isn't the main text
-    expect(await queries.execute(new GetTextPageQuery(split, 2))).toMatchObject(
-      { processor: 'office-text', pages: 2, text: 'b' },
-    );
-    expect(await queries.execute(new GetTextPageQuery(split, 3))).toBeNull();
+    expect(await texts.page(split, 2)).toMatchObject({
+      processor: 'office-text',
+      pages: 2,
+      text: 'b',
+    });
+    expect(await texts.page(split, 3)).toBeNull();
     // named, each has its own
-    expect(
-      await queries.execute(new GetTextPageQuery(split, 2, processor('ocr'))),
-    ).toMatchObject({ text: 'longer second' });
+    expect(await texts.page(split, 2, processor('ocr'))).toMatchObject({
+      text: 'longer second',
+    });
     // every row that has the page is still every row
-    expect(
-      (await queries.execute(new GetPageTextsQuery(split, 2))).map(
-        (t) => t.processor,
-      ),
-    ).toEqual(['ocr', 'office-text']);
+    expect((await texts.pageTexts(split, 2)).map((t) => t.processor)).toEqual([
+      'ocr',
+      'office-text',
+    ]);
   });
 
   it('reads every text of a page, the longest first', async () => {
-    expect(await queries.execute(new GetPageTextsQuery(hash, 2))).toEqual([
+    expect(await texts.pageTexts(hash, 2)).toEqual([
       expect.objectContaining({ processor: 'ocr', text: expect.any(String) }),
       expect.objectContaining({
         processor: 'office-text',
@@ -269,24 +258,19 @@ describe('texts', { timeout: 30_000 }, () => {
     ]);
     // a page whose text is empty is a row, last
     expect(
-      (await queries.execute(new GetPageTextsQuery(hash, 1))).map((t) => [
-        t.processor,
-        t.text,
-      ]),
+      (await texts.pageTexts(hash, 1)).map((t) => [t.processor, t.text]),
     ).toEqual([
       ['office-text', 'slide'],
       ['ocr', ''],
     ]);
-    expect(await queries.execute(new GetPageTextsQuery(hash, 3))).toEqual([]);
-    expect(await queries.execute(new GetPageTextsQuery(hash, 0))).toEqual([]);
+    expect(await texts.pageTexts(hash, 3)).toEqual([]);
+    expect(await texts.pageTexts(hash, 0)).toEqual([]);
   });
 
   it("lists a member's texts only if it has parts", async () => {
-    const members = await queries.execute(
-      new ListMembersQuery(sha256('texts: an archive'), 0, 10),
-    );
+    const listed = await members.list(sha256('texts: an archive'), 0, 10);
 
-    expect(members.map(({ path, texts }) => [path, texts])).toEqual([
+    expect(listed.map(({ path, texts }) => [path, texts])).toEqual([
       ['a.png', [{ processor: 'ocr', version: 1, pages: 1 }]],
       ['b.png', []],
     ]);
@@ -295,15 +279,15 @@ describe('texts', { timeout: 30_000 }, () => {
   it('turns a text file into pages a reader gets', async () => {
     await vi.waitFor(
       async () =>
-        expect(
-          await queries.execute(new ListTextsQuery(sha256(notesBytes))),
-        ).toEqual([{ processor: 'plain-text', version: 1, pages: 2 }]),
+        expect(await texts.list(sha256(notesBytes))).toEqual([
+          { processor: 'plain-text', version: 1, pages: 2 },
+        ]),
       { timeout: 20_000, interval: 200 },
     );
 
-    expect(
-      await queries.execute(new GetTextPageQuery(sha256(notesBytes), 2)),
-    ).toMatchObject({ text: '# Zadatak\n\nŠta se dešava?\n' });
+    expect(await texts.page(sha256(notesBytes), 2)).toMatchObject({
+      text: '# Zadatak\n\nŠta se dešava?\n',
+    });
   });
 
   const jpegOf = async (data: Buffer) => {

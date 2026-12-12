@@ -1,19 +1,13 @@
 import type { Readable } from 'node:stream';
 import { Injectable } from '@nestjs/common';
-import { CommandBus, QueryBus } from '@nestjs/cqrs';
-import { PlaceCourseCommand } from '../../access/contracts.js';
+import { CoursePlacing } from '../../access/contracts.js';
 import {
   AcademicYear,
   CourseSlug,
-  OwnItemQuery,
-  OwnSubtreeQuery,
-  OwnUsageQuery,
+  OwnReads,
   RunWriter,
 } from '../../catalog/contracts.js';
-import {
-  EnsureOwnConnectionCommand,
-  OwnConnectionQuery,
-} from '../../connections/contracts.js';
+import { OwnConnections } from '../../connections/contracts.js';
 import { UserRuns } from '../../runs/contracts.js';
 import { UPLOADS, type Entry } from '../domain/tree.js';
 import {
@@ -25,47 +19,40 @@ import {
   type Writes,
 } from '../application/ports.js';
 
-// uploads' ports over the buses and the run writer
+// uploads' ports over the other modules and the run writer
 
 @Injectable()
-export class CqrsUploadSpaces extends UploadSpaces {
-  constructor(
-    private readonly queries: QueryBus,
-    private readonly commands: CommandBus,
-  ) {
+export class OwnUploadSpaces extends UploadSpaces {
+  constructor(private readonly own: OwnConnections) {
     super();
   }
 
   of(userId: string) {
-    return this.queries.execute(new OwnConnectionQuery(userId, UPLOADS));
+    return this.own.of(userId, UPLOADS);
   }
 
   ensure(userId: string) {
-    return this.commands.execute(
-      new EnsureOwnConnectionCommand(userId, UPLOADS),
-    );
+    return this.own.ensure(userId, UPLOADS);
   }
 }
 
 @Injectable()
-export class CqrsUploadTree extends UploadTree {
-  constructor(private readonly queries: QueryBus) {
+export class OwnUploadTree extends UploadTree {
+  constructor(private readonly reads: OwnReads) {
     super();
   }
 
   item(connectionId: string, by: { itemId: string } | { key: string }) {
-    return this.queries.execute(new OwnItemQuery(connectionId, by));
+    return this.reads.item(connectionId, by);
   }
 
   subtree(connectionId: string, itemId: string) {
-    return this.queries.execute(new OwnSubtreeQuery(connectionId, itemId));
+    return this.reads.subtree(connectionId, itemId);
   }
 
   // a user with no connection yet uses none of a quota they have whole
   usage(space: OwnSpace | null) {
-    return this.queries.execute(
-      new OwnUsageQuery(space?.id ?? '', space?.space ?? ''),
-    );
+    return this.reads.usage(space?.id ?? '', space?.space ?? '');
   }
 }
 
@@ -94,8 +81,8 @@ export class WriterUploadRuns extends UploadRuns {
 }
 
 @Injectable()
-export class CqrsUploadCourses extends UploadCourses {
-  constructor(private readonly commands: CommandBus) {
+export class PlacedUploadCourses extends UploadCourses {
+  constructor(private readonly placing: CoursePlacing) {
     super();
   }
 
@@ -108,19 +95,15 @@ export class CqrsUploadCourses extends UploadCourses {
     course: string,
     year: number | null,
   ) {
-    await this.commands.execute(
-      new PlaceCourseCommand(
-        userId,
-        itemId,
-        CourseSlug.parse(course),
-        year === null ? null : AcademicYear.parse(year),
-      ),
+    await this.placing.place(
+      userId,
+      itemId,
+      CourseSlug.parse(course),
+      year === null ? null : AcademicYear.parse(year),
     );
   }
 
   async stop(userId: string, itemId: string) {
-    await this.commands.execute(
-      new PlaceCourseCommand(userId, itemId, null, null),
-    );
+    await this.placing.place(userId, itemId, null, null);
   }
 }

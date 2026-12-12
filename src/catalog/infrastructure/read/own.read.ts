@@ -1,12 +1,11 @@
-import { QueryHandler, type IQueryHandler } from '@nestjs/cqrs';
+import { Inject, Injectable } from '@nestjs/common';
+import type { ConfigType } from '@nestjs/config';
 import { InjectTransactionHost } from '@nestjs-cls/transactional';
 import { Prisma } from '../../../generated/prisma/client.js';
 import type { PrismaTxHost } from '../../../platform/database/prisma.service.js';
-import {
-  OwnItemQuery,
-  OwnSubtreeQuery,
-  type OwnItemDto,
-} from '../../application/own.queries.js';
+import type { OwnItemDto, OwnUsageDto } from '../../application/own.queries.js';
+import { catalogConfig } from '../../catalog.config.js';
+import { RunStore } from '../run.store.js';
 
 // A connection's own links as its tree (own.queries.ts). A tree is at most
 // 64 deep here, as a path is (links.sql.ts)
@@ -32,11 +31,18 @@ const dtoOf = ({ size, ancestorIds, ...row }: Row): OwnItemDto => ({
   ancestorIds: ancestorIds ?? [],
 });
 
-@QueryHandler(OwnItemQuery)
-export class OwnItemHandler implements IQueryHandler<OwnItemQuery> {
-  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
+@Injectable()
+export class OwnReads {
+  constructor(
+    @InjectTransactionHost() private readonly txHost: PrismaTxHost,
+    private readonly store: RunStore,
+    @Inject(catalogConfig.KEY)
+    private readonly config: ConfigType<typeof catalogConfig>,
+  ) {}
 
-  async execute({ connectionId, by }: OwnItemQuery) {
+  // the connection's link of the item, by its Item id or the connector's
+  // key; null for none
+  async item(connectionId: string, by: { itemId: string } | { key: string }) {
     const which =
       'itemId' in by
         ? Prisma.sql`l."itemId" = ${by.itemId}`
@@ -57,13 +63,10 @@ export class OwnItemHandler implements IQueryHandler<OwnItemQuery> {
       FROM l ${joins}`;
     return row ? dtoOf(row) : null;
   }
-}
 
-@QueryHandler(OwnSubtreeQuery)
-export class OwnSubtreeHandler implements IQueryHandler<OwnSubtreeQuery> {
-  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
-
-  async execute({ connectionId, itemId }: OwnSubtreeQuery) {
+  // The item and all under it, a parent before its children (ancestorIds
+  // left empty); none for an item the connection has no link of
+  async subtree(connectionId: string, itemId: string) {
     const rows = await this.txHost.tx.$queryRaw<Row[]>`
       WITH RECURSIVE t("itemId", depth) AS (
         SELECT "itemId", 0 FROM "Link"
@@ -80,5 +83,21 @@ export class OwnSubtreeHandler implements IQueryHandler<OwnSubtreeQuery> {
       ${joins}
       ORDER BY t.depth, i.key`;
     return rows.map(dtoOf);
+  }
+
+  // a personal connection's quota (PERSONAL_MAX_ITEMS, PERSONAL_MAX_BYTES)
+  // and what of it its links use, as the run writer counts them: the bytes
+  // some link of its space names, its links
+  async usage(connectionId: string, space: string): Promise<OwnUsageDto> {
+    const [bytes, items] = await Promise.all([
+      this.store.bytesOf(space),
+      this.store.countLinks(connectionId),
+    ]);
+    return {
+      bytes,
+      items,
+      maxBytes: this.config.personalMaxBytes,
+      maxItems: this.config.personalMaxItems,
+    };
   }
 }

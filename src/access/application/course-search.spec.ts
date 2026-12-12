@@ -1,22 +1,16 @@
 import { PluginName, type ContentHash } from '@app/kernel';
-import { FakeBus } from '../../../test/fake-bus.js';
 import { sha256 } from '../../../test/sha256.js';
-import {
-  ListFindingsQuery,
-  VisibleHashesQuery,
-  type FindingDto,
-} from '../../catalog/contracts.js';
-import {
-  ListContainedQuery,
-  ListContainersQuery,
-  SearchTextsQuery,
-  type ContainedMember,
-  type RecordMatch,
-  type TextHit,
+import type { AccessReads, FindingDto } from '../../catalog/contracts.js';
+import type {
+  ContainedMember,
+  MemberReads,
+  RecordMatch,
+  SearchTexts,
+  TextHit,
 } from '../../processing/contracts.js';
-import {
-  CoursePlacementsOfQuery,
-  CourseSettingsOfQuery,
+import type {
+  CoursePlacements,
+  CourseSettings,
 } from '../../connections/contracts.js';
 import { CourseSearch } from './course-search.js';
 import type { Readable } from './readable.js';
@@ -131,30 +125,21 @@ class InMemoryCache extends VisibleHashCache {
 
 // the index finds what a spec says, catalog holds ana's links above
 function searching(found: TextHit[]) {
-  const queries = new FakeBus([
-    [CourseSettingsOfQuery, () => []],
-    [CoursePlacementsOfQuery, () => []],
-    [VisibleHashesQuery, () => [slides, notes, labs, exam]],
-    [
-      ListContainedQuery,
-      ({ hashes }: ListContainedQuery) =>
-        contained.filter(({ container }) => hashes.includes(container)),
-    ],
-    [SearchTextsQuery, () => found],
-    [
-      ListContainersQuery,
-      ({ hashes }: ListContainersQuery) =>
-        contained.filter(({ hash }) => hashes.includes(hash)),
-    ],
-    [
-      ListFindingsQuery,
-      ({ hashes }: ListFindingsQuery) =>
-        findings.filter(
-          ({ contentHash, textHash }) =>
-            hashes.includes(contentHash!) || hashes.includes(textHash!),
-        ),
-    ],
-  ]);
+  const reads = {
+    visibleHashes: async () => [slides, notes, labs, exam],
+    findings: async (_: unknown, hashes: readonly ContentHash[]) =>
+      findings.filter(
+        ({ contentHash, textHash }) =>
+          hashes.includes(contentHash!) || hashes.includes(textHash!),
+      ),
+  } as unknown as AccessReads;
+  const members = {
+    contained: async (hashes: readonly ContentHash[]) =>
+      contained.filter(({ container }) => hashes.includes(container)),
+    containers: async (hashes: readonly ContentHash[]) =>
+      contained.filter(({ hash }) => hashes.includes(hash)),
+  } as unknown as MemberReads;
+  const none = { of: async () => [] };
   const scopes = { of: async () => scope } as unknown as AccessScopes;
   const readable = {
     coursesIn: async () => ({
@@ -169,10 +154,14 @@ function searching(found: TextHit[]) {
   } as unknown as Readable;
   return {
     search: new CourseSearch(
-      queries.queries,
       scopes,
-      new VisibleHashes(queries.queries, new InMemoryCache()),
+      new VisibleHashes(reads, members, new InMemoryCache()),
       readable,
+      reads,
+      none as unknown as CourseSettings,
+      none as unknown as CoursePlacements,
+      members,
+      { search: async () => found } as unknown as SearchTexts,
     ),
   };
 }

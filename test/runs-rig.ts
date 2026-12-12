@@ -24,7 +24,7 @@ import { UserRuns } from '../src/runs/application/user-runs.js';
 import type { RunStatus } from '../src/runs/domain/run.js';
 import type { Runner } from '../src/runs/domain/runner.js';
 import { RunQueue } from '../src/runs/infrastructure/bullmq/run-queue.js';
-import { RunConnections } from '../src/runs/infrastructure/run-connections.js';
+import { RunConnections } from '../src/connections/contracts.js';
 import { BuiltinRunners } from '../src/runs/infrastructure/in-process/builtin-runners.js';
 import { RunMetrics } from '../src/runs/infrastructure/run-metrics.js';
 import {

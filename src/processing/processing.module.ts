@@ -4,11 +4,10 @@ import type { DefaultJobOptions } from 'bullmq';
 import { TerminusModule } from '@nestjs/terminus';
 import { ConfigModule } from '@nestjs/config';
 import { roleConfig } from '../platform/role/role.config.js';
+import { CatalogModule } from '../catalog/contracts.js';
 import { PluginsModule } from '../plugins/contracts.js';
 import { StorageModule } from '../storage/contracts.js';
-import { ListWaiting } from './application/list-waiting.js';
 import { ReleaseContent } from './application/release-content.js';
-import { PostTextHandler } from './application/post-text.handler.js';
 import { DeliverMessage } from './application/deliver-message.js';
 import { Dispatch } from './application/dispatch.js';
 import { Holders } from './application/holders.js';
@@ -23,6 +22,7 @@ import { ProcessContent } from './application/process-content.js';
 import { Reconcile } from './application/reconcile.js';
 import { SearchTexts } from './application/search-texts.js';
 import { UnpackContent } from './application/unpack-content.js';
+import { WaitingContents } from './application/waiting-contents.js';
 import { RepresentationRepository } from './domain/representation.js';
 import { UnpackingRepository } from './domain/unpacking.js';
 import { BullmqPluginJobQueue } from './infrastructure/bullmq-plugin-job-queue.js';
@@ -36,17 +36,8 @@ import { PluginsWorker } from './infrastructure/plugins.worker.js';
 import { OutboxReleasedAnnouncer } from './infrastructure/outbox-released.announcer.js';
 import { PrismaRepresentationRepository } from './infrastructure/prisma-representation.repository.js';
 import { PrismaUnpackingRepository } from './infrastructure/prisma-unpacking.repository.js';
-import {
-  GetPageTextsHandler,
-  GetTextPageHandler,
-  ListTextsHandler,
-} from './infrastructure/read/texts.read.js';
-import {
-  FindMemberHandler,
-  ListContainedHandler,
-  ListContainersHandler,
-  ListMembersHandler,
-} from './infrastructure/read/members.read.js';
+import { TextReads } from './infrastructure/read/texts.read.js';
+import { MemberReads } from './infrastructure/read/members.read.js';
 import { ReconcileSchedule } from './infrastructure/reconcile.schedule.js';
 import { TextSearchModule } from './infrastructure/search/text-search.module.js';
 
@@ -75,20 +66,16 @@ const JOB_OPTIONS: DefaultJobOptions = {
     TerminusModule,
     StorageModule,
     PluginsModule,
+    // the names and texts links give bytes (CatalogContentFacts)
+    CatalogModule,
     HtmlTextModule,
     TextSearchModule,
   ],
   providers: [
-    ListTextsHandler,
-    GetPageTextsHandler,
-    GetTextPageHandler,
-    ListMembersHandler,
-    FindMemberHandler,
-    ListContainedHandler,
-    ListContainersHandler,
-    PostTextHandler,
+    TextReads,
+    MemberReads,
     ReleaseContent,
-    ListWaiting,
+    WaitingContents,
     SearchTexts,
     Dispatch,
     IndexMessages,
@@ -111,7 +98,16 @@ const JOB_OPTIONS: DefaultJobOptions = {
     { provide: SearchMetrics, useClass: OtelSearchMetrics },
   ],
   // for PluginsOutboxTransport: the outbox makes it, with this module's
-  // exports (AppModule wires it into messaging)
-  exports: [Dispatch, PluginJobQueue, IndexMessages, ReleaseContent],
+  // exports (AppModule wires it into messaging); and what access reads
+  exports: [
+    Dispatch,
+    PluginJobQueue,
+    IndexMessages,
+    ReleaseContent,
+    TextReads,
+    MemberReads,
+    WaitingContents,
+    SearchTexts,
+  ],
 })
 export class ProcessingModule {}

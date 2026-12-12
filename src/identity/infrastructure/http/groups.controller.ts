@@ -7,7 +7,6 @@ import {
   Param,
   Put,
 } from '@nestjs/common';
-import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
   ApiBearerAuth,
   ApiForbiddenResponse,
@@ -19,11 +18,7 @@ import {
 } from '@nestjs/swagger';
 import { StoredText } from '@app/kernel';
 import { Roles } from '@thallesp/nestjs-better-auth';
-import {
-  AddMemberCommand,
-  RemoveMemberCommand,
-} from '../../application/commands.js';
-import { ListGroupsQuery, type GroupDto } from '../../application/queries.js';
+import { Groups, type GroupDto } from '../groups.js';
 import { ADMIN_ROLE } from '../../domain/reader.js';
 
 const id = { schema: StoredText.min(1) };
@@ -49,15 +44,12 @@ class GroupResponse implements GroupDto {
 @Roles([ADMIN_ROLE])
 @Controller('admin/groups')
 export class GroupsController {
-  constructor(
-    private readonly commands: CommandBus,
-    private readonly queries: QueryBus,
-  ) {}
+  constructor(private readonly groups: Groups) {}
 
   @Get()
   @ApiOkResponse({ type: [GroupResponse], description: 'by name' })
   list(): Promise<GroupResponse[]> {
-    return this.queries.execute(new ListGroupsQuery());
+    return this.groups.list();
   }
 
   @Put(':groupId/members/:userId')
@@ -68,7 +60,7 @@ export class GroupsController {
     @Param('groupId', id) groupId: string,
     @Param('userId', id) userId: string,
   ) {
-    await this.commands.execute(new AddMemberCommand(groupId, userId));
+    await this.groups.addMember(groupId, userId);
   }
 
   @Delete(':groupId/members/:userId')
@@ -82,6 +74,6 @@ export class GroupsController {
     @Param('groupId', id) groupId: string,
     @Param('userId', id) userId: string,
   ) {
-    await this.commands.execute(new RemoveMemberCommand(groupId, userId));
+    await this.groups.removeMember(groupId, userId);
   }
 }

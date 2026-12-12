@@ -7,7 +7,6 @@ import {
   Param,
   Put,
 } from '@nestjs/common';
-import { CommandBus } from '@nestjs/cqrs';
 import {
   ApiBearerAuth,
   ApiNoContentResponse,
@@ -19,7 +18,7 @@ import {
 import { z } from 'zod';
 import { CurrentUserId } from '../../../identity/contracts.js';
 import { Limited } from '../../../platform/throttle/throttle.module.js';
-import { PlaceCourseCommand } from '../../application/course-placement.js';
+import { CoursePlacing } from '../../application/course-placement.js';
 import { placementBody, type PlacementBody } from './requests.js';
 
 const topItemParam = { schema: z.uuid() };
@@ -31,7 +30,7 @@ const topItemParam = { schema: z.uuid() };
 @ApiBearerAuth()
 @Controller('me/placements')
 export class PlacementsController {
-  constructor(private readonly commands: CommandBus) {}
+  constructor(private readonly placing: CoursePlacing) {}
 
   @Put(':topItemId')
   @Limited('courses')
@@ -54,9 +53,7 @@ export class PlacementsController {
     @Param('topItemId', topItemParam) topItemId: string,
     @Body({ schema: placementBody }) { into, year }: PlacementBody,
   ) {
-    await this.commands.execute(
-      new PlaceCourseCommand(userId, topItemId, into, year),
-    );
+    await this.placing.place(userId, topItemId, into, year);
   }
 
   @Delete(':topItemId')
@@ -74,8 +71,6 @@ export class PlacementsController {
     @CurrentUserId() userId: string,
     @Param('topItemId', topItemParam) topItemId: string,
   ) {
-    await this.commands.execute(
-      new PlaceCourseCommand(userId, topItemId, null, null),
-    );
+    await this.placing.place(userId, topItemId, null, null);
   }
 }

@@ -1,12 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
-import { QueryBus } from '@nestjs/cqrs';
 import type { ContentHash } from '@app/kernel';
 import { Readable } from '../src/access/application/readable.js';
-import {
-  ListFindingsQuery,
-  SharedContentQuery,
-  topSlug,
-} from '../src/catalog/contracts.js';
+import { AccessReads, CourseReads, topSlug } from '../src/catalog/contracts.js';
 import type { Mail } from '../src/identity/domain/mailer.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
 import { accounts } from './accounts.js';
@@ -147,10 +142,8 @@ describe('course placements', { timeout: 30_000 }, () => {
       .get(Readable)
       .reader(await userId('ana@placements.test'));
     const findings = await app
-      .get(QueryBus)
-      .execute(
-        new ListFindingsQuery(reader.scope, [hashes.alpha as ContentHash]),
-      );
+      .get(AccessReads)
+      .findings(reader.scope, [hashes.alpha as ContentHash]);
     expect(findings.map(({ rootId }) => rootId)).toEqual(
       expect.arrayContaining([ids.os, ids.notes]),
     );
@@ -184,10 +177,8 @@ describe('course placements', { timeout: 30_000 }, () => {
       .get(Readable)
       .reader(await userId('ana@placements.test'));
     const shared = await app
-      .get(QueryBus)
-      .execute(
-        new SharedContentQuery(reader, [ids.notes], [ids.os, ids.theirs]),
-      );
+      .get(CourseReads)
+      .shared(reader, [ids.notes], [ids.os, ids.theirs]);
     expect(shared).toEqual(
       [hashes.alpha, hashes.beta]
         .sort()

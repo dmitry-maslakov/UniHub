@@ -7,9 +7,8 @@ import {
   type ConnectionStanding,
 } from '../application/scope.js';
 
-// A stand-in until connections answer queries for it: it reads that
-// module's tables straight, which modules otherwise never do; an adapter
-// over the bus goes in its place once they do.
+// A stand-in until connections gives it: it reads that module's tables
+// straight, which modules otherwise never do.
 
 const STANDING = {
   id: true,

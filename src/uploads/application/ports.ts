@@ -2,7 +2,8 @@ import type { Readable } from 'node:stream';
 import type { Entry, Node } from '../domain/tree.js';
 
 // What uploads needs of the rest of the hub, as ports: the rules stay in
-// the use cases and the domain, the buses with their adapters.
+// the use cases and the domain, the other modules' services with their
+// adapters.
 
 // a user's uploads connection: its id and its space
 export interface OwnSpace {

@@ -1,25 +1,12 @@
-// The only file other modules import from connections. Not the module
-// itself: its controllers take access's limits, and access asks these
-// queries, so the module here would make the two barrels load each other.
-// AppModule imports it from its own file.
+// The only file other modules import from connections
+export { ConnectionsModule } from './connections.module.js';
+export { RunConnections } from './application/run-connections.js';
+export { Connectors } from './application/connectors.js';
+export { ConnectorKeys } from './application/keys.js';
+export { CourseSettings } from './application/course-settings.js';
+export { CoursePlacements } from './application/course-placements.js';
+export { OwnConnections } from './application/own-connections.js';
 export {
-  AccessibleConnectionsQuery,
-  AnnounceManifestCommand,
-  ConnectionsOfConnectorQuery,
-  ConnectionsOfUserQuery,
-  ConnectorOfKeyQuery,
-  ConnectorQuery,
-  ConnectorsQuery,
-  EnsureOwnConnectionCommand,
-  OwnConnectionQuery,
-  CoursePlacementsOfQuery,
-  CourseSettingsOfQuery,
-  RejectConnectionCommand,
-  RemoveCoursePlacementCommand,
-  ResetCourseModeCommand,
-  RunConnectionQuery,
-  SetCourseModeCommand,
-  SetCoursePlacementCommand,
   type AccessibleConnection,
   type ConnectionSummary,
   type OwnConnection,
@@ -28,7 +15,6 @@ export {
 } from './application/queries.js';
 export { ConnectorTransport } from './application/ports.js';
 export type { ConnectorEntry } from './domain/connector.js';
-export type { ConnectionView } from './application/views.js';
 export {
   COURSE_MODES,
   type CourseKey,
