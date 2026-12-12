@@ -5,6 +5,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { mcp } from './access/contracts.js';
 import { appConfig } from './app.config.js';
+import { CONNECT_PATH, ConnectExpress } from './runs/contracts.js';
 
 // How the HTTP app is set up, shared by main.ts and the e2e apps so they
 // can't drift apart.
@@ -19,6 +20,10 @@ export async function configureApp(app: INestApplication) {
   // behind caddy, the client's address comes from X-Forwarded-For
   (app as NestExpressApplication).set('trust proxy', trustProxy);
   app.use(helmet());
+  // the Hub service by Connect, for connectors outside the cluster (runs);
+  // the blobs under it are a controller's. Before the global prefix, which
+  // is the controllers'
+  app.use(CONNECT_PATH, app.get(ConnectExpress).middleware);
   // The auth module has already put /api/auth on the prefix's exclude list,
   // which options here replace: so it's named again, beside OAuth's
   // discovery documents, which clients look for at the root (identity's

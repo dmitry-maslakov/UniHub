@@ -43,7 +43,7 @@ Put off:
 
 - dropping `WantedCourse` in a migration of its own, once no app from before #200 can still run beside the new one (README, Updating)
 - dropping `apikey` in a migration of its own, once no app from before #260 can still run beside the new one (README, Updating)
-- dropping `Connector.url` and the `http` transport in a migration of its own, once no app from before #262 can still run beside the new one (README, Updating); the hub calls no connector since, an external one only calls it over gRPC (OpenRun)
+- dropping `Connector.url` and the `http` transport in a migration of its own, once no app from before #262 can still run beside the new one (README, Updating); the hub calls no connector since, an external one only calls it, over gRPC or Connect over HTTP (OpenRun)
 - dropping `Connector.ownerUserId` in a migration of its own, once no app from before #264 can still run beside the new one (README, Updating): nothing sets it, a personal connector is a perUser one
 - Better Auth's rate limits in Redis (`secondaryStorage`): in memory is right for the one instance there is; with a second one, they'd need sharing
 - Better Auth reads the client's address from `X-Forwarded-For` regardless of `TRUST_PROXY`: right behind caddy, which overwrites it; in production the app runs only behind it. Behind a proxy with a header of its own, `CLIENT_IP_HEADERS` names it (README, Deploy)
