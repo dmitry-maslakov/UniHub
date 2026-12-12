@@ -12,27 +12,15 @@ import type { RunContext } from './run.js';
 
 // A manifest in its JSON form, as connector-kit checks it
 export type ManifestJson = z.input<typeof manifestSchema>;
-export type FieldJson = NonNullable<
-  ManifestJson['kinds'][number]['fields']
->[number];
 
 export type OwnerKind = 'user' | 'group';
 
-// One step of a connection's form, as the hub asks it
+// A connection's form, answered, as the hub asks it
 export interface ConfigureInput {
   kind: string;
-  // empty for the first
-  step: string;
-  // the answers to the fields, the earlier steps' too
+  // the answers to the kind's fields
   answers: Record<string, unknown>;
   owner: OwnerKind;
-}
-
-export interface ConfigureForm {
-  step: string;
-  title: string;
-  text?: string;
-  fields: FieldJson[];
 }
 
 export interface ConfigureDone {
@@ -47,12 +35,8 @@ export interface ConfigureDone {
   expiresAt?: Date;
 }
 
-// The next step, the settings, or a refusal the person reads as plain text
-// (with the form again, or alone)
-export type ConfigureAnswer =
-  | { form: ConfigureForm; error?: string }
-  | { done: ConfigureDone }
-  | { error: string };
+// The settings, or a refusal the person reads as plain text
+export type ConfigureAnswer = { done: ConfigureDone } | { error: string };
 
 // What a class marked @Connector implements. describe() comes from the
 // decorator.

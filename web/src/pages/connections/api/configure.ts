@@ -1,19 +1,17 @@
 import { fetchClient, type Schemas } from '@/shared/api';
 import type { Answers } from '../lib/answers';
 
-// One step of a form, answered: all the answers so far, the earlier steps'
-// too. What comes back is the next form, or the connection once settled.
+// A connection's form, answered: what comes back is the connection settled
 export type Submit = (
-  step: string | undefined,
   answers: Answers,
-) => Promise<Schemas['ConfigureResponse']>;
+) => Promise<Schemas['ConnectionResponse']>;
 
 // a connection of the user's own
 export const configureOwn =
   (connector: string, kind: string): Submit =>
-  async (step, answers) => {
+  async (answers) => {
     const { data } = await fetchClient.POST('/api/me/connections/configure', {
-      body: { connector, kind, step, answers },
+      body: { connector, kind, answers },
     });
     return data!;
   };
@@ -21,10 +19,10 @@ export const configureOwn =
 // a connection of the user's own once more
 export const configureAgain =
   (id: string): Submit =>
-  async (step, answers) => {
+  async (answers) => {
     const { data } = await fetchClient.POST(
       '/api/me/connections/{id}/configure',
-      { params: { path: { id } }, body: { step, answers } },
+      { params: { path: { id } }, body: { answers } },
     );
     return data!;
   };

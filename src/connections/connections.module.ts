@@ -29,7 +29,6 @@ import { CoursePlacements } from './application/course-placements.js';
 import { CourseSettings } from './application/course-settings.js';
 import { ConnectorKeys } from './application/keys.js';
 import {
-  AdminsPort,
   BuiltinConnectors,
   ConnectorTransport,
   GroupDirectory,
@@ -46,15 +45,10 @@ import { ConnectorKeyRepository } from './domain/keys.js';
 import { SecretsVault } from './domain/secrets-vault.js';
 import { AesGcmVault } from './infrastructure/aes-gcm.vault.js';
 import {
-  AdminConnectionsController,
-  AdminConnectorsController,
-} from './infrastructure/http/admin-connections.controller.js';
-import {
   ConnectionsController,
   ConnectorsController,
 } from './infrastructure/http/connections.controller.js';
 import {
-  IdentityAdmins,
   IdentityGroupDirectory,
   IdentityGroups,
 } from './infrastructure/identity.adapters.js';
@@ -69,8 +63,8 @@ import { PrismaConnectorRepository } from './infrastructure/prisma-connector.rep
 // Connectors and their connections (connectors-v3.md, §2, §5, §8): the
 // registry of connectors, the built-in ones found in process and the
 // external ones the operator registers, with their keys; connections made
-// step by step with their connector (Configure), owned by a user or, made
-// by an admin, by a group, their secrets sealed apart (SecretsVault); and
+// with their connector (Configure), owned by a user or, made by the seed,
+// by a group, their secrets sealed apart (SecretsVault); and
 // the mode each user keeps each of their courses in (README, Course
 // modes) and where they show one in another (Course placement). The hub
 // knows no source here: a connector's manifest says what it connects.
@@ -85,12 +79,7 @@ import { PrismaConnectorRepository } from './infrastructure/prisma-connector.rep
     ConfigModule.forFeature(transportConfig),
     DiscoveryModule,
   ],
-  controllers: [
-    ConnectorsController,
-    ConnectionsController,
-    AdminConnectionsController,
-    AdminConnectorsController,
-  ],
+  controllers: [ConnectorsController, ConnectionsController],
   providers: [
     { provide: ConnectionRepository, useClass: PrismaConnectionRepository },
     { provide: ConnectorRepository, useClass: PrismaConnectorRepository },
@@ -108,7 +97,6 @@ import { PrismaConnectorRepository } from './infrastructure/prisma-connector.rep
     { provide: BuiltinConnectors, useExisting: NestBuiltinConnectors },
     { provide: ConnectorTransport, useClass: InProcessTransport },
     { provide: GroupsPort, useClass: IdentityGroups },
-    { provide: AdminsPort, useClass: IdentityAdmins },
     { provide: GroupDirectory, useClass: IdentityGroupDirectory },
     Connectors,
     Connections,

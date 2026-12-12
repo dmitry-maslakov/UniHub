@@ -6,7 +6,7 @@ import { StoredText } from '@app/kernel';
 // (ValidationModule): a bad one is a 400, never a call. zod's issues carry
 // no input, and these name none either: answers hold secrets.
 
-// answers of a whole form, the earlier steps' too, as the person gave them
+// answers of a connection's form, as the person gave them
 const MAX_ANSWERS_BYTES = 64 * 1024;
 
 const name = z
@@ -26,31 +26,16 @@ const answers = z
   .meta({
     writeOnly: true,
     description:
-      "the answers to the form's fields by their keys, the earlier steps' too; secret ones are never read back",
+      "the answers to the kind's fields by their keys; secret ones are never read back",
   });
 
-const step = StoredText.max(256)
-  .optional()
-  .describe('the step answered, as its form named it; none for the first');
+// the form of a connection that is there already
+export const configureAgainRequest = z.object({ answers });
 
-// a step of a connection's form, of one that is there already
-export const configureAgainRequest = z.object({ step, answers });
-
-// a step of a new connection's form, of the connector's kind
+// a new connection's form, of the connector's kind
 export const configureRequest = configureAgainRequest.extend({
   connector: name.describe('the connector, as GET /connectors names it'),
   kind: name.describe("one of the connector's kinds"),
 });
 
-// the same, for a group, by an admin
-export const configureForGroupRequest = configureRequest.extend({
-  group: StoredText.min(1).max(128).describe('the group it is for'),
-});
-
-// an operator's connector, which calls the hub over gRPC
-export const registerConnectorRequest = z.object({
-  id: name.describe("the connector's name, the one it announces itself by"),
-});
-
-export const connectorParam = { schema: name };
 export const idParam = { schema: z.uuid() };

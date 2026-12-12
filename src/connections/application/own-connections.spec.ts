@@ -2,7 +2,7 @@ import {
   ConnectionExistsError,
   NoSuchConnectorError,
 } from '../domain/errors.js';
-import { builtin, done, form, perUser, setup } from './connections.fakes.js';
+import { builtin, done, perUser, setup } from './connections.fakes.js';
 
 // what uploads' connector settles: no answers, one account, the user's own
 const own = () => done({ label: 'My files', identity: 'own' });
@@ -52,15 +52,10 @@ describe('OwnConnections', () => {
     expect((await t.own.ensure('ana', 'uploads')).id).toBe(first.id);
   });
 
-  it("refuses a connector that isn't perUser, or asks for a step", async () => {
-    const t = setup([builtin('canvas'), perUser('wiki')], {
-      answer: () => form('site', []),
-    });
+  it("refuses a connector that isn't perUser", async () => {
+    const t = setup([builtin('canvas')]);
     await expect(t.own.ensure('ana', 'canvas')).rejects.toThrow(
       NoSuchConnectorError,
-    );
-    await expect(t.own.ensure('ana', 'wiki')).rejects.toThrow(
-      /could not be asked/,
     );
   });
 });

@@ -135,8 +135,6 @@ export abstract class ConnectionRepository {
   abstract ofOwner(owner: Owner): Promise<Connection[]>;
   // the connections of these owners, for who reads through them
   abstract ofOwners(owners: readonly Owner[]): Promise<Connection[]>;
-  // every connection a group owns, for admins
-  abstract ofGroups(): Promise<Connection[]>;
   abstract ofKind(
     connectorId: string,
     kind: string,

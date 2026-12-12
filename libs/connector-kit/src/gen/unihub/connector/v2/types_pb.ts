@@ -115,8 +115,7 @@ export type ConnectionKind = Message<"unihub.connector.v2.ConnectionKind"> & {
   description?: string | undefined;
 
   /**
-   * the first step's fields; a connector that configures by steps answers
-   * the rest from Configure
+   * the fields a person fills in to connect
    *
    * @generated from field: repeated unihub.connector.v2.Field fields = 4;
    */
@@ -137,7 +136,8 @@ export type ConnectionKind = Message<"unihub.connector.v2.ConnectionKind"> & {
   owners: OwnerKind[];
 
   /**
-   * Configure is called step by step, `fields` are only the first
+   * reserved: the hub configures in one step and refuses a manifest that
+   * sets it. TODO: drop in the next proto version
    *
    * @generated from field: bool stepped = 7;
    */
@@ -203,7 +203,8 @@ export const ManifestSchema: GenMessage<Manifest> = /*@__PURE__*/
   messageDesc(file_unihub_connector_v2_types, 3);
 
 /**
- * A step of a form a person fills in
+ * Reserved: the hub configures in one step and takes no form back.
+ * TODO: drop in the next proto version
  *
  * @generated from message unihub.connector.v2.Form
  */
@@ -280,7 +281,7 @@ export const ConfigureDoneSchema: GenMessage<ConfigureDone> = /*@__PURE__*/
   messageDesc(file_unihub_connector_v2_types, 5);
 
 /**
- * A step of a built-in connector's Configure: the answers so far
+ * A built-in connector's Configure: the answers to the kind's fields
  *
  * @generated from message unihub.connector.v2.ConfigureRequest
  */
@@ -291,14 +292,15 @@ export type ConfigureRequest = Message<"unihub.connector.v2.ConfigureRequest"> &
   kind: string;
 
   /**
-   * empty for the first
+   * reserved, always empty: Configure is one step. TODO: drop in the next
+   * proto version
    *
    * @generated from field: string step = 2;
    */
   step: string;
 
   /**
-   * json text of the answers to the fields, the earlier steps' too
+   * json text of the answers to the fields
    *
    * @generated from field: string answers_json = 3;
    */
@@ -318,7 +320,7 @@ export const ConfigureRequestSchema: GenMessage<ConfigureRequest> = /*@__PURE__*
   messageDesc(file_unihub_connector_v2_types, 6);
 
 /**
- * The next step of a connection's form, or its settings when done
+ * A connection's settings, or a refusal
  *
  * @generated from message unihub.connector.v2.ConfigureResponse
  */
@@ -328,6 +330,9 @@ export type ConfigureResponse = Message<"unihub.connector.v2.ConfigureResponse">
    */
   next: {
     /**
+     * reserved: the hub takes it as the connector unavailable. TODO: drop
+     * in the next proto version
+     *
      * @generated from field: unihub.connector.v2.Form form = 1;
      */
     value: Form;

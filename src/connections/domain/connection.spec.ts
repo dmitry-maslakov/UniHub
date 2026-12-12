@@ -1,4 +1,4 @@
-import { builtin, personal } from './connectors.fixtures.js';
+import { builtin, perUser } from './connectors.fixtures.js';
 import { Connection, type Configured } from './connection.js';
 import { userOwner } from './owner.js';
 
@@ -28,8 +28,8 @@ describe('Connection', () => {
       epoch: 0,
     });
     const own = Connection.create(
-      personal('mine', 'ana'),
-      'mine',
+      perUser('drop'),
+      'repos',
       userOwner('ana'),
       configured(),
       NOW,

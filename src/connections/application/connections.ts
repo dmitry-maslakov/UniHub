@@ -9,12 +9,12 @@ import {
 import { ConnectionRemovedEvent, RunRequestedEvent } from '../domain/events.js';
 import { groupOwner, userOwner } from '../domain/owner.js';
 import { SecretsVault, secretsFor } from '../domain/secrets-vault.js';
-import { AdminsPort, GroupsPort } from './ports.js';
+import { GroupsPort } from './ports.js';
 import { connectionView, type ConnectionView } from './views.js';
 
-// Connections as their owners and admins see them: a user's own are
-// theirs to change and remove, a group's are admins' (connectors-v3.md,
-// §2). Anyone else is told there's no such connection.
+// Connections as their owners see them: a user's own are theirs to change
+// and remove; a group's are the seed's (connectors-v3.md, §2). Anyone else
+// is told there's no such connection.
 @Injectable()
 export class Connections {
   constructor(
@@ -22,16 +22,11 @@ export class Connections {
     private readonly connectors: ConnectorRepository,
     private readonly vault: SecretsVault,
     private readonly groups: GroupsPort,
-    private readonly admins: AdminsPort,
     private readonly events: EventBus,
   ) {}
 
   ofUser(userId: string) {
     return this.connections.ofOwner(userOwner(userId));
-  }
-
-  ofGroups() {
-    return this.connections.ofGroups();
   }
 
   // What the user reads through: their own and their groups'
@@ -45,17 +40,13 @@ export class Connections {
     ]);
   }
 
-  // The connection, if the one asking may change it: their own, or a
-  // group's for an admin. NoSuchConnectionError otherwise
-  async changeableBy(actorId: string, id: string) {
+  // The connection, if it's the user's own. NoSuchConnectionError otherwise
+  async changeableBy(userId: string, id: string) {
     const connection = await this.connections.find(id);
-    if (!connection) throw new NoSuchConnectionError(id);
-    const { type, id: ownerId } = connection.owner;
-    if (
-      type === 'user' ? ownerId === actorId : await this.admins.isAdmin(actorId)
-    )
-      return connection;
-    throw new NoSuchConnectionError(id);
+    const owner = connection?.owner;
+    if (!connection || owner?.type !== 'user' || owner.id !== userId)
+      throw new NoSuchConnectionError(id);
+    return connection;
   }
 
   async remove(actorId: string, id: string) {
@@ -71,12 +62,10 @@ export class Connections {
     );
   }
 
-  // A deleted user's connections go with them, their personal connectors
-  // too
+  // A deleted user's connections go with them
   async removeAllOf(userId: string) {
     for (const connection of await this.ofUser(userId))
       await this.removeConnection(connection);
-    await this.connectors.removeOwnedBy(userId);
   }
 
   // A run now, as the one who may change it asks. A perUser connector's

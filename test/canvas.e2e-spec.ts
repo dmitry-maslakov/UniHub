@@ -254,7 +254,6 @@ describe('canvas', { timeout: 40_000 }, () => {
       await app.get(CanvasConnector).configure(
         {
           kind: 'account',
-          step: '',
           answers: { site: CANVAS_URL, token: '1~revoked' },
         } as never,
         asked,

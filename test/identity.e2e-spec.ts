@@ -10,7 +10,7 @@ import { accounts, ORIGIN } from './accounts.js';
 describe('identity', { timeout: 20_000 }, () => {
   let app: INestApplication;
   const mails: Mail[] = [];
-  const { http, post, linkTo, signIn, signUp, userId, makeAdmin } = accounts(
+  const { http, post, linkTo, signIn, signUp, userId } = accounts(
     () => app,
     mails,
   );
@@ -305,17 +305,17 @@ describe('identity', { timeout: 20_000 }, () => {
 
   it("takes only JSON on the hub's routes, which no form elsewhere can send", async () => {
     await signUp('fa@uni.test');
-    await makeAdmin('fa@uni.test');
     const cookie = await signIn('fa@uni.test', 'correct horse 1');
-    const create = () =>
+    const configure = () =>
       http()
-        .post('/api/admin/groups')
+        .post('/api/me/connections/configure')
         .set('origin', ORIGIN)
         .set('cookie', cookie);
 
-    await create().type('form').send('slug=form-g&name=G').expect(400);
-    await create()
-      .send({ slug: 'json-g', name: 'G', emailDomains: [] })
-      .expect(201);
+    await configure().type('form').send('connector=none&kind=none').expect(400);
+    // read, as JSON: there's no such connector
+    await configure()
+      .send({ connector: 'none', kind: 'none', answers: {} })
+      .expect(404);
   });
 });

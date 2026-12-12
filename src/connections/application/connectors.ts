@@ -10,7 +10,6 @@ import {
   DEFAULT_TRAITS,
   kindsFor,
   trustOf,
-  usableBy,
   type ConnectorEntry,
 } from '../domain/connector.js';
 import {
@@ -18,7 +17,6 @@ import {
   InvalidManifestError,
   NoSuchConnectorError,
 } from '../domain/errors.js';
-import type { OwnerType } from '../domain/owner.js';
 import { BuiltinConnectors } from './ports.js';
 
 // a connector as it's offered to someone: the kinds they may connect
@@ -61,19 +59,10 @@ export class Connectors implements OnApplicationBootstrap {
         transport: 'builtin',
         trust: trustOf(traits),
         url: null,
-        ownerUserId: null,
         ...traits,
         manifest,
       })),
     );
-  }
-
-  // the connector, if the user may use it; NoSuchConnectorError otherwise
-  async usable(id: string, userId: string) {
-    const connector = await this.connectors.find(id);
-    if (!connector || !usableBy(connector, userId))
-      throw new NoSuchConnectorError(id);
-    return connector;
   }
 
   // NoSuchConnectorError for none of that name
@@ -83,19 +72,17 @@ export class Connectors implements OnApplicationBootstrap {
     return connector;
   }
 
-  // What a user may connect as themselves, or (an admin) for a group. A
-  // perUser connector's connection is the hub's to make, so a user gets it
-  // with no kind to connect: listed for its name alone (a course's sources)
-  async offered(userId: string, ownerType: OwnerType) {
+  // What a user may connect as themselves. A perUser connector's
+  // connection is the hub's to make, so a user gets it with no kind to
+  // connect: listed for its name alone (a course's sources)
+  async offered() {
     const offered: OfferedConnector[] = [];
     for (const connector of await this.connectors.all()) {
-      if (!usableBy(connector, userId)) continue;
       if (connector.perUser) {
-        if (ownerType === 'user' && connector.manifest)
-          offered.push({ connector, kinds: [] });
+        if (connector.manifest) offered.push({ connector, kinds: [] });
         continue;
       }
-      const kinds = kindsFor(connector, ownerType);
+      const kinds = kindsFor(connector, 'user');
       if (kinds.length) offered.push({ connector, kinds });
     }
     return offered;
@@ -113,7 +100,6 @@ export class Connectors implements OnApplicationBootstrap {
       id,
       transport: 'grpc',
       trust: 'trusted',
-      ownerUserId: null,
       ...DEFAULT_TRAITS,
       manifest: null,
     });

@@ -1,10 +1,5 @@
 import type { JsonObject } from '@bufbuild/protobuf';
-import {
-  FieldType,
-  type ConnectionKind,
-  type Field,
-  type Form,
-} from '@app/connector-kit';
+import { FieldType, type ConnectionKind, type Field } from '@app/connector-kit';
 import type { Connection, ConnectionStatus } from '../domain/connection.js';
 import type { Owner } from '../domain/owner.js';
 
@@ -32,21 +27,12 @@ export interface FieldView {
   options: { value: string; label: string }[];
 }
 
-export interface FormView {
-  step: string;
-  title: string;
-  text: string | null;
-  fields: FieldView[];
-}
-
 export interface KindView {
   id: string;
   title: string;
   description: string | null;
-  // the first step's fields
   fields: FieldView[];
   multiple: boolean;
-  stepped: boolean;
 }
 
 export interface ConnectionView {
@@ -74,20 +60,12 @@ export const fieldView = (field: Field): FieldView => ({
   options: field.options.map(({ value, label }) => ({ value, label })),
 });
 
-export const formView = (form: Form): FormView => ({
-  step: form.step,
-  title: form.title,
-  text: form.text ?? null,
-  fields: form.fields.map(fieldView),
-});
-
 export const kindView = (kind: ConnectionKind): KindView => ({
   id: kind.id,
   title: kind.title,
   description: kind.description ?? null,
   fields: kind.fields.map(fieldView),
   multiple: kind.multiple,
-  stepped: kind.stepped,
 });
 
 // the connection, perUser if its connector is

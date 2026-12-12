@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { ConnectionRepository } from '../domain/connection.js';
 import {
   ConnectionExistsError,
-  ConnectorUnavailableError,
   NoSuchConnectorError,
   OnePerOwnerError,
 } from '../domain/errors.js';
@@ -36,18 +35,16 @@ export class OwnConnections {
   }
 
   // The same, made when there's none. NoSuchConnectorError for a connector
-  // that isn't perUser; ConnectorUnavailableError for one that asks for a
-  // step, which no one is there to answer
+  // that isn't perUser
   async ensure(userId: string, connectorId: string) {
     const found = await this.of(userId, connectorId);
     if (found) return found;
-    const connector = await this.connectors.usable(connectorId, userId);
+    const connector = await this.connectors.get(connectorId);
     const kind = connector.manifest?.kinds[0];
     if (!connector.perUser || !kind)
       throw new NoSuchConnectorError(connectorId);
-    let outcome;
     try {
-      outcome = await this.configure.perUser(userId, connector, kind.id);
+      return await this.configure.perUser(userId, connector, kind.id);
     } catch (error) {
       // made meanwhile, by a first use at the same time
       if (
@@ -59,8 +56,5 @@ export class OwnConnections {
       }
       throw error;
     }
-    if (!outcome.connection)
-      throw new ConnectorUnavailableError(connectorId, 'it asks for a step');
-    return outcome.connection;
   }
 }

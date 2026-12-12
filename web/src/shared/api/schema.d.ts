@@ -29,38 +29,6 @@ export interface paths {
         };
         get: operations["GroupsController_list"];
         put?: never;
-        post: operations["GroupsController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/groups/{groupId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete: operations["GroupsController_remove"];
-        options?: never;
-        head?: never;
-        patch: operations["GroupsController_update"];
-        trace?: never;
-    };
-    "/api/admin/groups/{groupId}/members": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["GroupsController_members"];
-        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -452,86 +420,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/connections": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["AdminConnectionsController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/connections/configure": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["AdminConnectionsController_configure"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/connectors": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["AdminConnectorsController_list"];
-        put?: never;
-        post: operations["AdminConnectorsController_register"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/connectors/{connector}/keys": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["AdminConnectorsController_keysOf"];
-        put?: never;
-        post: operations["AdminConnectorsController_issue"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/connectors/{connector}/keys/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete: operations["AdminConnectorsController_revoke"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/me/connections/{id}/runs": {
         parameters: {
             query?: never;
@@ -642,19 +530,6 @@ export interface components {
             name: string;
             /** @description a verified email on one of these domains, exactly, makes a user a member */
             emailDomains: string[];
-        };
-        CreatedGroupResponse: {
-            id: string;
-        };
-        GroupMemberResponse: {
-            userId: string;
-            name: string;
-            email: string;
-            /**
-             * @description put there by an admin, or taken by the email rule
-             * @enum {string}
-             */
-            source: "manual" | "rule";
         };
         SourceCourseResponse: {
             /** @description its top item's id: what /api/me/uploads names one of your own folders by */
@@ -1028,12 +903,9 @@ export interface components {
             id: string;
             title: string;
             description: string | null;
-            /** @description the first step's */
             fields: components["schemas"]["FieldResponse"][];
             /** @description many connections of it per owner, or one */
             multiple: boolean;
-            /** @description more steps follow the first */
-            stepped: boolean;
         };
         ConnectorResponse: {
             /** @example canvas */
@@ -1074,43 +946,6 @@ export interface components {
             createdAt: string;
             /** @description a perUser connector's (your uploads): the hub makes it on first use and writes to it, so it isn't configured again or read now */
             perUser: boolean;
-        };
-        FormResponse: {
-            /** @description the step to name when answering it */
-            step: string;
-            title: string;
-            /** @description what to say above the fields, plain text */
-            text: string | null;
-            fields: components["schemas"]["FieldResponse"][];
-        };
-        ConfigureResponse: {
-            /** @description the next step to answer; null once settled */
-            form: components["schemas"]["FormResponse"] | null;
-            /** @description the connection settled; null while steps remain */
-            connection: components["schemas"]["ConnectionResponse"] | null;
-        };
-        AdminConnectorResponse: {
-            id: string;
-            /** @enum {string} */
-            transport: "builtin" | "grpc";
-            /** @enum {string} */
-            trust: "trusted" | "personal";
-            /** @description it described or announced itself: it makes connections */
-            described: boolean;
-            /** @description the kinds an admin connects for a group */
-            groupKinds: components["schemas"]["KindResponse"][];
-        };
-        ConnectorKeyResponse: {
-            id: string;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            revokedAt: string | null;
-        };
-        IssuedKeyResponse: {
-            id: string;
-            /** @description the key, shown this once: the hub keeps only its hash */
-            key: string;
         };
         RunResponse: {
             id: string;
@@ -1212,162 +1047,6 @@ export interface operations {
             };
             /** @description for admins only */
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    GroupsController_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    slug: string;
-                    name: string;
-                    /** @default [] */
-                    emailDomains?: string[];
-                };
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CreatedGroupResponse"];
-                };
-            };
-            /** @description for admins only */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description GROUP_SLUG_TAKEN */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    GroupsController_remove: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                groupId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description the group and its members are gone */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description for admins only */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description no such group */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    GroupsController_update: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                groupId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    name?: string;
-                    emailDomains?: string[];
-                };
-            };
-        };
-        responses: {
-            /** @description the name and the domains are replaced; a member the rule takes or no longer takes counts from the next request */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description for admins only */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description no such group */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    GroupsController_members: {
-        parameters: {
-            query?: {
-                limit?: number;
-                offset?: number;
-            };
-            header?: never;
-            path: {
-                groupId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description a page by email: manual members and those the rule takes */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GroupMemberResponse"][];
-                };
-            };
-            /** @description for admins only */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description no such group */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2135,10 +1814,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description the step answered, as its form named it; none for the first */
-                    step?: string;
                     /**
-                     * @description the answers to the form's fields by their keys, the earlier steps' too; secret ones are never read back
+                     * @description the answers to the kind's fields by their keys; secret ones are never read back
                      * @default {}
                      */
                     answers?: {
@@ -2152,13 +1829,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description the next step of the form, to answer with all the answers so far; or the connection, made (or, for the same account of the source, configured again) */
+            /** @description the connection, made (or, for the same account of the source, configured again) */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConfigureResponse"];
+                    "application/json": components["schemas"]["ConnectionResponse"];
                 };
             };
             /** @description not answers the hub takes; or the connector settled what the hub cannot keep */
@@ -2224,10 +1901,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description the step answered, as its form named it; none for the first */
-                    step?: string;
                     /**
-                     * @description the answers to the form's fields by their keys, the earlier steps' too; secret ones are never read back
+                     * @description the answers to the kind's fields by their keys; secret ones are never read back
                      * @default {}
                      */
                     answers?: {
@@ -2237,13 +1912,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description the next step of the form; or the connection, configured again, active again. Another account of the source makes a new connection in this one's place */
+            /** @description the connection, configured again, active again. Another account of the source makes a new connection in this one's place */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConfigureResponse"];
+                    "application/json": components["schemas"]["ConnectionResponse"];
                 };
             };
             /** @description not answers the hub takes; or the connector settled what the hub cannot keep */
@@ -2351,249 +2026,6 @@ export interface operations {
             };
             /** @description the connector makes its connection itself (your uploads'), and its runs are its writes: it isn't read now (code PER_USER_CONNECTOR) */
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AdminConnectionsController_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ConnectionResponse"][];
-                };
-            };
-        };
-    };
-    AdminConnectionsController_configure: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description the step answered, as its form named it; none for the first */
-                    step?: string;
-                    /**
-                     * @description the answers to the form's fields by their keys, the earlier steps' too; secret ones are never read back
-                     * @default {}
-                     */
-                    answers?: {
-                        [key: string]: string | number | boolean | (null);
-                    };
-                    /** @description the connector, as GET /connectors names it */
-                    connector: string;
-                    /** @description one of the connector's kinds */
-                    kind: string;
-                    /** @description the group it is for */
-                    group: string;
-                };
-            };
-        };
-        responses: {
-            /** @description the next step of the form; or the group's connection, made (or, for the same account of the source, configured again) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ConfigureResponse"];
-                };
-            };
-            /** @description not answers the hub takes; or the connector settled what the hub cannot keep */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description sign in again: this needs a session signed in within a day */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description no such group, connector or kind (code NO_SUCH_GROUP, NO_SUCH_CONNECTOR, NO_SUCH_KIND) */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description the kind makes one connection per owner, or the connector one per user, and you have it: configure that one (code ONE_PER_OWNER); or the account of the source is connected already, as another kind (ACCOUNT_CONNECTED) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description 10 a minute */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description the connector could not be asked (code CONNECTOR_UNAVAILABLE); try again later */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AdminConnectorsController_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminConnectorResponse"][];
-                };
-            };
-        };
-    };
-    AdminConnectorsController_register: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description the connector's name, the one it announces itself by */
-                    id: string;
-                };
-            };
-        };
-        responses: {
-            /** @description registered, trusted; it makes connections once it announces itself */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description a connector of that name is there (code CONNECTOR_EXISTS) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AdminConnectorsController_keysOf: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                connector: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ConnectorKeyResponse"][];
-                };
-            };
-            /** @description no such connector */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AdminConnectorsController_issue: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                connector: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IssuedKeyResponse"];
-                };
-            };
-            /** @description no external connector of that name: a built-in one has none */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AdminConnectorsController_revoke: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                connector: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description revoked: it opens nothing any more */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description no such key not revoked yet */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -2,15 +2,12 @@ import { ApiProperty } from '@nestjs/swagger';
 import type { JsonObject } from '@bufbuild/protobuf';
 import type { ConnectionStatus } from '../../domain/connection.js';
 import type { OwnerType } from '../../domain/owner.js';
-import type { ConfigureOutcome } from '../../application/configure.js';
 import type { OfferedConnector } from '../../application/connectors.js';
 import {
-  connectionView,
   kindView,
   type ConnectionView,
   type FieldTypeName,
   type FieldView,
-  type FormView,
   type KindView,
 } from '../../application/views.js';
 
@@ -36,29 +33,13 @@ export class FieldResponse implements FieldView {
   options!: OptionResponse[];
 }
 
-export class FormResponse implements FormView {
-  @ApiProperty({ description: 'the step to name when answering it' })
-  step!: string;
-  @ApiProperty() title!: string;
-  @ApiProperty({
-    type: String,
-    nullable: true,
-    description: 'what to say above the fields, plain text',
-  })
-  text!: string | null;
-  @ApiProperty({ type: [FieldResponse] }) fields!: FieldResponse[];
-}
-
 export class KindResponse implements KindView {
   @ApiProperty() id!: string;
   @ApiProperty() title!: string;
   @ApiProperty({ type: String, nullable: true }) description!: string | null;
-  @ApiProperty({ type: [FieldResponse], description: "the first step's" })
-  fields!: FieldResponse[];
+  @ApiProperty({ type: [FieldResponse] }) fields!: FieldResponse[];
   @ApiProperty({ description: 'many connections of it per owner, or one' })
   multiple!: boolean;
-  @ApiProperty({ description: 'more steps follow the first' })
-  stepped!: boolean;
 }
 
 export class ConnectorResponse {
@@ -109,51 +90,6 @@ export class ConnectionResponse implements ConnectionView {
   perUser!: boolean;
 }
 
-// a group's connection as its members see it: no settings, no owner
-export class ConfigureResponse {
-  @ApiProperty({
-    type: FormResponse,
-    nullable: true,
-    description: 'the next step to answer; null once settled',
-  })
-  form!: FormResponse | null;
-  @ApiProperty({
-    type: ConnectionResponse,
-    nullable: true,
-    description: 'the connection settled; null while steps remain',
-  })
-  connection!: ConnectionResponse | null;
-}
-
-export class ConnectorKeyResponse {
-  @ApiProperty() id!: string;
-  @ApiProperty() createdAt!: Date;
-  @ApiProperty({ type: Date, nullable: true }) revokedAt!: Date | null;
-}
-
-export class IssuedKeyResponse {
-  @ApiProperty() id!: string;
-  @ApiProperty({
-    description: 'the key, shown this once: the hub keeps only its hash',
-  })
-  key!: string;
-}
-
-export class AdminConnectorResponse {
-  @ApiProperty() id!: string;
-  @ApiProperty({ enum: ['builtin', 'grpc'] }) transport!: string;
-  @ApiProperty({ enum: ['trusted', 'personal'] }) trust!: string;
-  @ApiProperty({
-    description: 'it described or announced itself: it makes connections',
-  })
-  described!: boolean;
-  @ApiProperty({
-    type: [KindResponse],
-    description: 'the kinds an admin connects for a group',
-  })
-  groupKinds!: KindResponse[];
-}
-
 // how the routes shape what the use cases give
 
 export const connectorResponse = ({
@@ -165,14 +101,4 @@ export const connectorResponse = ({
   description: connector.manifest?.description ?? null,
   personal: connector.trust === 'personal',
   kinds: kinds.map(kindView),
-});
-
-export const configureResponse = (
-  outcome: ConfigureOutcome,
-): ConfigureResponse => ({
-  form: outcome.form ?? null,
-  // Configure settles none of a perUser connector's by hand
-  connection: outcome.connection
-    ? connectionView(outcome.connection, false)
-    : null,
 });

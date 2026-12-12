@@ -1,7 +1,7 @@
 import { RunInitiator } from '@app/connector-kit';
 import { manifest } from '../domain/connectors.fixtures.js';
 import { ConnectionRemovedEvent, RunRequestedEvent } from '../domain/events.js';
-import { builtin, done, form, setup } from './connections.fakes.js';
+import { builtin, done, setup } from './connections.fakes.js';
 import { seedDocument, type SeedDocument } from './seed.js';
 
 // a site's section, as the website connector settles it: its name the
@@ -168,18 +168,6 @@ describe('Seed', () => {
       { outcome: 'failed', detail: 'no group "nobody"' },
       { outcome: 'created' },
     ]);
-  });
-
-  it('fails a connection whose connector asks for another step', async () => {
-    const t = setup([website], { answer: () => form('token') });
-    const [line] = await t.seed.apply(
-      doc({ connections: [base.connections[0]] }),
-    );
-    expect(line).toMatchObject({
-      outcome: 'failed',
-      detail: expect.stringMatching(/another step/),
-    });
-    expect(t.connections.rows.size).toBe(0);
   });
 
   it('skips an external connector’s connection till it announces itself, then checks it against its fields', async () => {

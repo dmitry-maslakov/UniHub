@@ -20,7 +20,7 @@ const SETTLE_MS = 1000;
 //       name: FTN
 //       emailDomains: [uns.ac.rs, ftn.uns.ac.rs]   # matched exactly
 //   connectors:                  # external ones, registered if not there
-//     - id: acs                  #   (POST /api/admin/connectors)
+//     - id: acs                  #   (then npm run connector:key -- acs)
 //   connections:                 # groups' connections
 //     - connector: website
 //       kind: section            # optional: the only kind a group may own
@@ -31,7 +31,7 @@ const SETTLE_MS = 1000;
 //       settings: { ... }        # the answers to the kind's form
 //       removed: true            # optional: take the connection away
 //
-// A connection is configured with its connector as an admin's would be
+// A connection is configured with its connector as a user's is
 // (Configure), so a built-in connector checks its settings; an external
 // one has them checked against its manifest's fields. It is the one
 // there is for the same account of the source, or with the same label, and

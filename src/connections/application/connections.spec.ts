@@ -4,33 +4,27 @@ import {
   UnreadableSecretsError,
 } from '../domain/errors.js';
 import { ConnectionRemovedEvent, RunRequestedEvent } from '../domain/events.js';
-import {
-  builtin,
-  done,
-  perUser,
-  personal,
-  setup,
-} from './connections.fakes.js';
+import { builtin, done, perUser, setup } from './connections.fakes.js';
 
 const SITE = 'https://canvas.example.edu';
 
-// ana's own Canvas connection with a token, and a wiki of group ftn's,
-// which an admin (root) made
+// ana's own Canvas connection with a token, and a wiki of group ftn's and
+// one of everyone's, which the seed made
 async function world() {
-  const t = setup([builtin('canvas'), personal('mine', 'ana')], {
-    answer: () => done({ settings: { site: SITE }, secrets: { token: 't' } }),
-    admins: ['root'],
+  const t = setup([builtin('canvas')], {
+    answer: (r) =>
+      r.kind === 'token'
+        ? done({ settings: { site: SITE }, secrets: { token: 't' } })
+        : done({ label: JSON.parse(r.answersJson).label }),
     members: { ana: ['ftn'], bob: ['ftn'] },
   });
-  const own = (
-    await t.configure.asUser('ana', 'canvas', 'token', { answers: {} })
-  ).connection!;
+  const own = await t.configure.asUser('ana', 'canvas', 'token', {});
   const wiki = (
-    await t.configure.forGroup('root', 'ftn', 'canvas', 'wiki', { answers: {} })
-  ).connection!;
+    await t.configure.seed('ftn', 'canvas', 'wiki', { label: 'ftn' })
+  ).connection;
   const everyone = (
-    await t.configure.forGroup('root', 'all', 'canvas', 'wiki', { answers: {} })
-  ).connection!;
+    await t.configure.seed('all', 'canvas', 'wiki', { label: 'all' })
+  ).connection;
   t.events.published.length = 0;
   return { t, own, wiki, everyone };
 }
@@ -45,39 +39,30 @@ describe('Connections', () => {
     expect(await ids('eve')).toEqual([everyone.id]);
   });
 
-  it("are removed by their owner, a group's by an admin, and said so", async () => {
+  it("are removed, synced and configured again by their owner alone, a group's by no user", async () => {
     const { t, own, wiki } = await world();
+    const asked = t.transport.requests.length;
     for (const [actor, id] of [
       ['bob', own.id],
-      ['root', own.id],
       ['ana', wiki.id],
-    ])
+    ]) {
       await expect(t.owned.remove(actor, id)).rejects.toThrow(
         NoSuchConnectionError,
       );
-    await t.owned.remove('ana', own.id);
-    await t.owned.remove('root', wiki.id);
-    expect(t.connections.rows.has(own.id)).toBe(false);
-    expect(t.connections.rows.has(wiki.id)).toBe(false);
-    expect(t.events.published).toEqual([
-      new ConnectionRemovedEvent(own.id, 'canvas'),
-      new ConnectionRemovedEvent(wiki.id, 'canvas'),
-    ]);
-  });
-
-  it('are synced as the one who may change them asks', async () => {
-    const { t, own, wiki } = await world();
-    await expect(t.owned.requestRun('bob', own.id)).rejects.toThrow(
-      NoSuchConnectionError,
-    );
-    await expect(t.owned.requestRun('ana', wiki.id)).rejects.toThrow(
-      NoSuchConnectionError,
-    );
+      await expect(t.owned.requestRun(actor, id)).rejects.toThrow(
+        NoSuchConnectionError,
+      );
+      await expect(t.configure.again(actor, id, {})).rejects.toThrow(
+        NoSuchConnectionError,
+      );
+    }
+    expect(t.transport.requests).toHaveLength(asked);
     await t.owned.requestRun('ana', own.id);
-    await t.owned.requestRun('root', wiki.id);
+    await t.owned.remove('ana', own.id);
+    expect(t.connections.rows.has(own.id)).toBe(false);
     expect(t.events.published).toEqual([
       new RunRequestedEvent(own.id, 'manual'),
-      new RunRequestedEvent(wiki.id, 'manual'),
+      new ConnectionRemovedEvent(own.id, 'canvas'),
     ]);
   });
 
@@ -86,9 +71,7 @@ describe('Connections', () => {
       answer: () => done({}),
     });
     const own = await t.own.ensure('ana', 'drop');
-    const canvas = (
-      await t.configure.asUser('ana', 'canvas', 'token', { answers: {} })
-    ).connection!;
+    const canvas = await t.configure.asUser('ana', 'canvas', 'token', {});
     t.events.published.length = 0;
     await expect(t.owned.requestRun('ana', own.id)).rejects.toThrow(
       PerUserConnectorError,
@@ -102,13 +85,11 @@ describe('Connections', () => {
     ]);
   });
 
-  it('of a deleted user go with them, their connectors too', async () => {
+  it('of a deleted user go with them', async () => {
     const { t, own, wiki } = await world();
     await t.owned.removeAllOf('ana');
     expect([...t.connections.rows.keys()]).not.toContain(own.id);
     expect(t.connections.rows.has(wiki.id)).toBe(true);
-    expect(t.connectorRows.rows.has('mine')).toBe(false);
-    expect(t.connectorRows.rows.has('canvas')).toBe(true);
     expect(t.events.published).toEqual([
       new ConnectionRemovedEvent(own.id, 'canvas'),
     ]);

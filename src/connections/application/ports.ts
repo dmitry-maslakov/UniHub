@@ -27,16 +27,9 @@ export abstract class ConnectorTransport {
 }
 
 // Identity's groups (connectors-v3.md, §2), as connections need them: which
-// a user is in now, the implicit one everyone is in included, and whether
-// one is there at all
+// a user is in now, the implicit one everyone is in included
 export abstract class GroupsPort {
   abstract groupsOf(userId: string): Promise<string[]>;
-  abstract exists(groupId: string): Promise<boolean>;
-}
-
-// whether the user may do what only admins may, now
-export abstract class AdminsPort {
-  abstract isAdmin(userId: string): Promise<boolean>;
 }
 
 // a group as the seed declares it, by the slug the hub knows it by

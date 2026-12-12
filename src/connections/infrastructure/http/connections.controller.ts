@@ -28,22 +28,20 @@ import { CurrentUserId, FreshSession } from '../../../identity/contracts.js';
 import { Configure } from '../../application/configure.js';
 import { Connections } from '../../application/connections.js';
 import { Connectors } from '../../application/connectors.js';
+import { connectionView } from '../../application/views.js';
 import {
   configureAgainRequest,
   configureRequest,
   idParam,
 } from './requests.js';
 import {
-  ConfigureResponse,
   ConnectionResponse,
   ConnectorResponse,
-  configureResponse,
   connectorResponse,
 } from './responses.js';
 
-// what a configure route may answer, besides its form or connection; a
-// user's own may also be refused a perUser connector
-export const ConfigureAnswers = (own = false) =>
+// what a configure route may answer, besides its connection
+const ConfigureAnswers = () =>
   applyDecorators(
     ApiBadRequestResponse({
       description:
@@ -58,10 +56,7 @@ export const ConfigureAnswers = (own = false) =>
     }),
     ApiUnprocessableEntityResponse({
       description:
-        'the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup' +
-        (own
-          ? "; or the connector makes its connection itself, on first use (your uploads'), and it isn't configured by hand (PER_USER_CONNECTOR)"
-          : ''),
+        "the connector refused the answers; its words are the message, plain text (code CONFIGURE_REFUSED). Show them as text, never as markup; or the connector makes its connection itself, on first use (your uploads'), and it isn't configured by hand (PER_USER_CONNECTOR)",
     }),
     ApiServiceUnavailableResponse({
       description:
@@ -84,17 +79,15 @@ export class ConnectorsController {
     description:
       "the connectors you may connect, each with the kinds of connection you may make and their first fields; one the hub connects for you on first use (your uploads') with none, for its name",
   })
-  async list(@CurrentUserId() userId: string): Promise<ConnectorResponse[]> {
-    return (await this.connectors.offered(userId, 'user')).map(
-      connectorResponse,
-    );
+  async list(): Promise<ConnectorResponse[]> {
+    return (await this.connectors.offered()).map(connectorResponse);
   }
 }
 
 // A signed-in user's own connections (connectors-v3.md, §2): configured
-// step by step with the connector, changed and removed by their owner;
-// their secrets never read back. A group's connection is an admin's
-// (AdminConnectionsController); to anyone else it's no such connection.
+// with the connector, changed and removed by their owner; their secrets
+// never read back. A group's connection is the seed's (connections:seed);
+// to a user it's no such connection.
 @ApiTags('connections')
 @ApiBearerAuth()
 @Controller('me/connections')
@@ -115,11 +108,11 @@ export class ConnectionsController {
   @HttpCode(HttpStatus.OK)
   @FreshSession()
   @Limited('link')
-  @ConfigureAnswers(true)
+  @ConfigureAnswers()
   @ApiOkResponse({
-    type: ConfigureResponse,
+    type: ConnectionResponse,
     description:
-      'the next step of the form, to answer with all the answers so far; or the connection, made (or, for the same account of the source, configured again)',
+      'the connection, made (or, for the same account of the source, configured again)',
   })
   @ApiNotFoundResponse({
     description:
@@ -128,10 +121,12 @@ export class ConnectionsController {
   async configure(
     @CurrentUserId() userId: string,
     @Body({ schema: configureRequest })
-    { connector, kind, ...input }: ReturnType<typeof configureRequest.parse>,
-  ): Promise<ConfigureResponse> {
-    return configureResponse(
-      await this.configuring.asUser(userId, connector, kind, input),
+    { connector, kind, answers }: ReturnType<typeof configureRequest.parse>,
+  ): Promise<ConnectionResponse> {
+    // Configure settles none of a perUser connector's by hand
+    return connectionView(
+      await this.configuring.asUser(userId, connector, kind, answers),
+      false,
     );
   }
 
@@ -139,20 +134,23 @@ export class ConnectionsController {
   @HttpCode(HttpStatus.OK)
   @FreshSession()
   @Limited('link')
-  @ConfigureAnswers(true)
+  @ConfigureAnswers()
   @ApiOkResponse({
-    type: ConfigureResponse,
+    type: ConnectionResponse,
     description:
-      "the next step of the form; or the connection, configured again, active again. Another account of the source makes a new connection in this one's place",
+      "the connection, configured again, active again. Another account of the source makes a new connection in this one's place",
   })
   @ApiNotFoundResponse({ description: 'no connection of yours of that id' })
   async configureAgain(
     @CurrentUserId() userId: string,
     @Param('id', idParam) id: string,
     @Body({ schema: configureAgainRequest })
-    input: ReturnType<typeof configureAgainRequest.parse>,
-  ): Promise<ConfigureResponse> {
-    return configureResponse(await this.configuring.again(userId, id, input));
+    { answers }: ReturnType<typeof configureAgainRequest.parse>,
+  ): Promise<ConnectionResponse> {
+    return connectionView(
+      await this.configuring.again(userId, id, answers),
+      false,
+    );
   }
 
   @Delete(':id')
