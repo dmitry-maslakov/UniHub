@@ -13,6 +13,7 @@ import {
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
+import { PassThrough } from 'node:stream';
 import type { Request } from 'express';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { RunWriter } from '../../../catalog/contracts.js';
@@ -60,7 +61,11 @@ export class BlobsController {
       throw new UnsupportedMediaTypeException(
         'the body of a blob is application/octet-stream',
       );
-    const { hash } = await this.writer.putBlob(ctx, contentId, request, sha);
+    // the writer destroys what it refuses unread; the request's own
+    // destroy() would take the socket, and the refusal with it
+    const content = request.pipe(new PassThrough());
+    request.on('error', (error) => content.destroy(error));
+    const { hash } = await this.writer.putBlob(ctx, contentId, content, sha);
     return hash;
   }
 

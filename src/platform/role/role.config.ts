@@ -12,7 +12,7 @@ export const roleSettings = z
     APP_ROLE: z.enum(['all', 'api', 'worker', 'models']).default('all'),
   })
   .transform(({ APP_ROLE }) => ({
-    // REST, auth, MCP and gRPC ingest (main.ts)
+    // REST, auth, MCP and gRPC/Connect ingest (main.ts)
     api: APP_ROLE === 'all' || APP_ROLE === 'api',
     // the queues' workers, the crons and what runs at start (the scheduler),
     // and the outbox relay

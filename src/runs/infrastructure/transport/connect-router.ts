@@ -33,8 +33,9 @@ export const hubOptions = (
 
 // The server connectors in the cluster reach the hub on (connectors-v3.md,
 // §8): the Hub service over gRPC (and Connect) on h2c, on GRPC_URL; one
-// outside comes through the API (ConnectExpress). Without TLS, so it is for a private network or behind a TLS
-// proxy; only where the API runs, and only when GRPC_URL names an address.
+// outside comes through the API (ConnectExpress). Without TLS, so it is for
+// a private network or behind a TLS proxy; only where the API runs, and only
+// when GRPC_URL names an address.
 @Injectable()
 export class ConnectRouter
   implements OnApplicationBootstrap, OnApplicationShutdown
