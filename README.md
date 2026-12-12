@@ -490,7 +490,7 @@ groups: # created, or their name and domains set
     name: FTN
     emailDomains: [uns.ac.rs, ftn.uns.ac.rs] # matched exactly: a subdomain is a domain of its own
 connectors: # external ones, registered as POST /api/admin/connectors does
-  - id: acs # it calls the hub over gRPC
+  - id: acs # it calls the hub over gRPC; `transport: grpc` and `url: null`, which older seeds have, are ignored
 connections: # groups' connections
   - connector: website
     kind: section # optional when the connector has one kind a group may own

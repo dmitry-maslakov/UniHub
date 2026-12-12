@@ -232,7 +232,7 @@ describe('the Hub service', () => {
       ).rejects.toMatchObject({ code: Code.NotFound });
     });
 
-    it('takes what a pull connector announces, as its own', async () => {
+    it('takes what a connector announces, as its own', async () => {
       hub = await bootHub();
       const manifest = create(ManifestSchema, { connector: 'wiki' });
       await client(KEY).rpc.announce(manifest);

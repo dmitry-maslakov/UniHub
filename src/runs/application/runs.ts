@@ -41,9 +41,9 @@ const json = (value: unknown) => JSON.stringify(value);
 
 // The runs of connections (connectors-v3.md, §8): a built-in connector's,
 // asked for on a schedule or by someone, queued in their connector's queue
-// and run in process; and an external connector's own (OpenRun). Every run is a row of one
-// table, whichever way it went: one status and one history for all. A
-// connection has one run waiting or going at a time.
+// and run in process; and an external connector's own (OpenRun). Every run
+// is a row of one table, whichever way it went: one status and one history
+// for all. A connection has one run waiting or going at a time.
 @Injectable()
 export class Runs {
   private readonly logger = new Logger(Runs.name);
@@ -169,12 +169,20 @@ export class Runs {
   // Runs of a queue whose jobs are out of their queues' work (Redis lost
   // them, the hub stopped between the row and the job, the queue failed
   // one while its row went on): waiting again, their jobs queued again. A
-  // run going with no job would hold its connection for good
+  // run going with no job would hold its connection for good. One queued
+  // for a connector the hub doesn't run (an external one's, from before
+  // the hub stopped queueing for them) has nothing to take it: failed
   async recover() {
     for (const run of await this.runs.ofJobs()) {
       const { connectionId, jobId, status } = run.snapshot;
       const connection = await this.connections.connection(connectionId);
       if (!connection || !jobId) continue;
+      const runner = await this.connections.runner(connection.connectorId);
+      if (runner && runner.transport !== 'builtin') {
+        run.fail('the hub runs no jobs of its connector', new Date());
+        await this.saveEnded(connection.connectorId, run, status);
+        continue;
+      }
       if (!(await this.queue.gone(connection.connectorId, jobId))) continue;
       if (status === 'running') {
         run.lost();

@@ -182,10 +182,11 @@ describe('Seed', () => {
     expect(t.connections.rows.size).toBe(0);
   });
 
-  it('skips a pull connector’s connection till it announces itself, then checks it against its fields', async () => {
+  it('skips an external connector’s connection till it announces itself, then checks it against its fields', async () => {
     const t = run();
     const acs = {
-      connectors: [{ id: 'acs' }],
+      // as the seeds from before grpc alone still say it
+      connectors: [{ id: 'acs', transport: 'grpc', url: null }],
       connections: [
         {
           connector: 'acs',

@@ -28,7 +28,17 @@ export const seedDocument = z.strictObject({
     )
     .default([]),
   // external connectors, as POST /api/admin/connectors registers them
-  connectors: z.array(z.strictObject({ id: name })).default([]),
+  connectors: z
+    .array(
+      z.strictObject({
+        id: name,
+        // what seeds before took: every external connector is grpc now,
+        // with no url. Read and ignored, till they're out of the seeds
+        transport: z.literal('grpc').optional(),
+        url: z.null().optional(),
+      }),
+    )
+    .default([]),
   connections: z
     .array(
       z.strictObject({

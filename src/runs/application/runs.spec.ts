@@ -5,6 +5,7 @@ import {
   RunActiveError,
 } from '../domain/errors.js';
 import { hashOfToken } from '../domain/run-token.js';
+import { Run } from '../domain/run.js';
 import {
   config,
   connection,
@@ -221,6 +222,15 @@ describe('Runs', () => {
       await runs.recover();
       expect(repo.rows.get(run.id)!.status).toBe('queued');
       expect(queue.waiting.get('wiki')!.map((j) => j.runId)).toEqual([run.id]);
+    });
+
+    it('fails a queued run of an external connector, as nothing takes its job', async () => {
+      const { runs, repo, queue } = setup();
+      const run = Run.queue('o1', 'schedule', new Date());
+      await repo.add(run);
+      await runs.recover();
+      expect(repo.rows.get(run.id)!.status).toBe('failed');
+      expect(queue.waiting.size).toBe(0);
     });
 
     it('leaves the runs connectors opened to their leases', async () => {
