@@ -52,7 +52,9 @@ export function useUploads() {
   const { t } = useTranslation('uploads');
   const queryClient = useQueryClient();
   const usage = useQuery(usageQuery());
-  const [uppy] = useState(createUploader);
+  const [uppy, setUppy] = useState(createUploader);
+  // closed by the last unmount: StrictMode mounts again, which needs a new one
+  const closed = useRef(false);
   const [errors, setErrors] = useState<Record<string, UploadErrorKey>>({});
   const [pending, setPending] = useState<Pending[]>([]);
   const hashing = useRef<string | null>(null);
@@ -155,14 +157,20 @@ export function useUploads() {
     };
   }, [uppy, queryClient, t]);
 
-  // what's still going is cancelled with the page
-  useEffect(
-    () => () => {
+  // what's still going is cancelled with the page, and Uppy closed: its
+  // online check's timer outlives it otherwise (Uppy's destroy)
+  useEffect(() => {
+    if (closed.current) {
+      closed.current = false;
+      setUppy(createUploader());
+      return;
+    }
+    return () => {
       for (const { controller } of live.current) controller.abort();
-      uppy.cancelAll();
-    },
-    [uppy],
-  );
+      uppy.destroy();
+      closed.current = true;
+    };
+  }, [uppy]);
 
   const add = useCallback(
     (files: readonly File[], parent?: string) => {
