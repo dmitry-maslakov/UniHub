@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import type { INestApplication } from '@nestjs/common';
 import type { Client } from '@opensearch-project/opensearch';
 import type { ConfigType } from '@nestjs/config';
@@ -11,6 +12,8 @@ import { recordsIndexName } from '../src/processing/infrastructure/search/text-i
 import { accounts } from './accounts.js';
 import { bootApp } from './app.js';
 import { testEnv } from './env.js';
+import { Uploads } from '../src/uploads/application/uploads.js';
+import { MoveIntoItselfError } from '../src/uploads/domain/errors.js';
 import { sha256 } from './sha256.js';
 import { sourceOf } from './sources.js';
 
@@ -23,9 +26,7 @@ const metadata = (meta: Record<string, string>) =>
 
 // A user's own files as the whole app serves them: tus, the folder
 // routes, and what they become, read, downloaded and found as any course's
-// files, by their user alone. The rules (names, moves, the quota's
-// arithmetic, one connection however many first uses) are the unit
-// specs'; here, that each piece is wired.
+// files, by their user alone.
 describe('uploads', { timeout: 60_000 }, () => {
   let app: INestApplication;
   const mails: Mail[] = [];
@@ -257,6 +258,34 @@ describe('uploads', { timeout: 60_000 }, () => {
     } finally {
       config.personalMaxBytes = was;
     }
+  });
+
+  it('moves two folders into each other at once no further than one into the other, and takes back a file whose bytes are refused', async () => {
+    const uploads = app.get(Uploads);
+    const me = await userId('ana@uploads.test');
+    const a = await uploads.createFolder(me, 'A');
+    const b = await uploads.createFolder(me, 'B');
+    const moves = await Promise.allSettled([
+      uploads.update(me, a, { parent: b }),
+      uploads.update(me, b, { parent: a }),
+    ]);
+    expect(moves.map((m) => m.status).sort()).toEqual([
+      'fulfilled',
+      'rejected',
+    ]);
+    expect(
+      moves.flatMap((m) => (m.status === 'rejected' ? [m.reason] : [])),
+    ).toEqual([expect.any(MoveIntoItselfError)]);
+
+    const before = await usage(ana);
+    await expect(
+      uploads.finish(
+        me,
+        { name: 'wrong.txt', sha256: sha256('other'), size: 3, parent: a },
+        () => Readable.from([Buffer.from('abc')]),
+      ),
+    ).rejects.toThrow();
+    expect(await usage(ana)).toEqual(before);
   });
 
   it("is no one else's: another user and an admin neither read it nor touch it", async () => {

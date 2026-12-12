@@ -13,7 +13,7 @@ import {
   type ConfigureInput,
   type ConnectsSource,
 } from '@app/plugin-sdk';
-import { builtin, manifest } from '../../application/connections.fakes.js';
+import { builtin, manifest } from '../../domain/connectors.fixtures.js';
 import { ConnectorUnavailableError } from '../../domain/errors.js';
 import {
   BuiltinConnector,
