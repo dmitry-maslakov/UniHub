@@ -1,4 +1,4 @@
--- What was kept while an app from before #260, #262 and #264 could still
+-- What was kept while an app from before #278 (which stopped reading them) could still
 -- run beside the new one, dropped now that none does (README, Updating):
 -- personal API keys, a connector's url and owner, and the http transport.
 -- Nothing writes them any longer and none was ever made: refuses to drop
