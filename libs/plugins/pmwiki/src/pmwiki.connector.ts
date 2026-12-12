@@ -87,6 +87,6 @@ export class PmwikiConnector implements ConnectsSource {
       signal: run.signal,
       pace: this.pace,
     });
-    await new Sync({ wiki, revisitDays, maxRequests, run, client }).execute();
+    await new Sync({ wiki, revisitDays, run, client }).execute();
   }
 }

@@ -10,16 +10,11 @@ import {
   TOKEN,
   TOKEN_B,
 } from './canvas.fakes.js';
-import { hostedByInstructure } from './instructure.js';
 
 // the file store listens on loopback (CuttingFileStore)
 vi.mock('request-filtering-agent', async (original) =>
   (await import('./canvas.fakes.js')).letInLoopback(original),
 );
-// no DNS in a spec: its own spec checks the CNAMEs
-vi.mock('./instructure.js', () => ({
-  hostedByInstructure: vi.fn(async () => false),
-}));
 
 const canvas = new FakeCanvas().listen();
 const store = new CuttingFileStore().listen();
@@ -27,7 +22,7 @@ const H = 'canvas.example.edu';
 const COURSE = '/api/v1/courses/101';
 const TOKEN_PATH = '/api/v1/users/self/tokens/1~abc';
 
-const connector = (sites: string[] | null = null) =>
+const connector = (sites: string[] = [CANVAS_URL]) =>
   new CanvasConnector({ sites: sites as never, userAgent: 'test' });
 const going = new AbortController().signal;
 
@@ -432,9 +427,9 @@ describe('CanvasConnector, a run', () => {
 describe('CanvasConnector, as a person connects', () => {
   const configure = (
     answers: Record<string, unknown>,
-    options: { sites?: string[] | null; signal?: AbortSignal } = {},
+    options: { sites?: string[]; signal?: AbortSignal } = {},
   ) =>
-    connector(options.sites ?? null).configure(
+    connector(options.sites).configure(
       { kind: 'account', answers, owner: 'user' },
       options.signal ?? going,
     );
@@ -462,19 +457,7 @@ describe('CanvasConnector, as a person connects', () => {
     expect(answer).not.toHaveProperty('done.expiresAt');
   });
 
-  it('refuses a Canvas that Instructure hosts, before any token is sent', async () => {
-    vi.mocked(hostedByInstructure).mockResolvedValueOnce(true);
-    const answer = await configure(own);
-
-    expect(answer).toEqual({ error: expect.stringMatching(/Instructure/) });
-    expect(hostedByInstructure).toHaveBeenCalledWith(
-      CANVAS_URL,
-      expect.any(AbortSignal),
-    );
-    expect(canvas.asked).toEqual([]);
-  });
-
-  it('refuses a site the school has not named, when it names them', async () => {
+  it('refuses a site the school has not named', async () => {
     const sites = ['https://lms.example.org'];
     expect(await configure(own, { sites })).toEqual({
       error: expect.stringContaining(H),

@@ -30,12 +30,6 @@ const State = z.object({
   // the day a page its index links couldn't be told: the index is read
   // again the next day
   a: z.number().int().optional(),
-  // what the index links, so a read of it asks only of the new: the course
-  // page each is (its own address, true where that is the link itself), or
-  // null for one that's no page of the wiki, or that the site says isn't
-  // there to read (404, 410, robots.txt). A cache: dropped when the state
-  // grows too large
-  links: z.record(z.string(), z.union([z.string(), z.literal(true), z.null()])),
   // the courses it lists, by the course's key
   courses: z.record(z.string(), CourseState),
 });
@@ -46,7 +40,6 @@ export const freshState = (): State => ({
   title: '',
   m: null,
   d: 0,
-  links: {},
   courses: {},
 });
 
@@ -55,12 +48,3 @@ export const stateOf = (saved: unknown): State => {
   const parsed = State.safeParse(saved);
   return parsed.success ? parsed.data : freshState();
 };
-
-// the hub keeps up to 64 KiB of JSON
-const STATE_BUDGET = 60 * 1024;
-
-// Keeps the state within the hub's limit: the links' cache goes first
-export function fitted(state: State): State {
-  if (JSON.stringify(state).length > STATE_BUDGET) state.links = {};
-  return state;
-}
