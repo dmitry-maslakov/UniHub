@@ -1,4 +1,4 @@
-import { QueryHandler, type IQueryHandler } from '@nestjs/cqrs';
+import { Injectable } from '@nestjs/common';
 import { PluginCatalog } from '../../plugins/contracts.js';
 import { SearchUnavailableError } from './errors.js';
 import {
@@ -7,26 +7,28 @@ import {
   TextIndexUnavailableError,
   type SearchOutcome,
 } from './ports.js';
-import { SearchTextsQuery } from './queries.js';
+import type { SearchScope } from './queries.js';
 
 // By the words, in the index's order. The scope goes to the index as it
 // came: it's what the caller may read, and the index has no other say. Only
 // the texts of the processors on are looked through, as only they are read;
 // items' texts, names and paths are no processor's.
-@QueryHandler(SearchTextsQuery)
-export class SearchTexts implements IQueryHandler<SearchTextsQuery> {
+@Injectable()
+export class SearchTexts {
   constructor(
     private readonly plugins: PluginCatalog,
     private readonly metrics: SearchMetrics,
     private readonly index: TextIndex,
   ) {}
 
-  // timed whichever way it comes out
-  async execute(query: SearchTextsQuery) {
+  // The hashes whose newest texts of the processors on match, or whose
+  // names, paths in archives or items' texts do, best first, at most
+  // `limit` hits; timed whichever way it comes out
+  async search(text: string, among: SearchScope, limit: number) {
     const started = performance.now();
     let outcome: SearchOutcome = 'failed';
     try {
-      const hits = await this.search(query);
+      const hits = await this.find(text, among, limit);
       outcome = 'ok';
       return hits;
     } finally {
@@ -34,7 +36,7 @@ export class SearchTexts implements IQueryHandler<SearchTextsQuery> {
     }
   }
 
-  private async search({ text, among, limit }: SearchTextsQuery) {
+  private async find(text: string, among: SearchScope, limit: number) {
     if (
       (!among.contents && !among.texts) ||
       (among.hashes !== null && !among.hashes.length)

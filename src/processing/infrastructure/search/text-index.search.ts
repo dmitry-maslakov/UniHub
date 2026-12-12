@@ -7,7 +7,7 @@ import type { RepresentationKey } from '../../domain/representation.js';
 import { snippetOf } from './snippet.js';
 import { indexBody } from './text-index.mapping.js';
 
-// A search of the text index, and its answer read back as SearchTextsQuery
+// A search of the text index, and its answer read back as SearchTexts
 // gives it.
 
 // pages shown per content, and records

@@ -1058,104 +1058,6 @@
         ]
       }
     },
-    "/api/search": {
-      "get": {
-        "operationId": "SearchController_search",
-        "parameters": [
-          {
-            "name": "q",
-            "required": true,
-            "in": "query",
-            "description": "words, a phrase or a code identifier; Latin or Cyrillic, with or without č ć š ž đ",
-            "schema": {
-              "type": "string",
-              "minLength": 2,
-              "maxLength": 500,
-              "description": "words, a phrase or a code identifier; Latin or Cyrillic, with or without č ć š ž đ"
-            }
-          },
-          {
-            "name": "course",
-            "required": false,
-            "in": "query",
-            "description": "course slug: search only there",
-            "schema": {
-              "description": "course slug: search only there",
-              "type": "string",
-              "pattern": "^t~[a-z2-7]{16}$"
-            }
-          },
-          {
-            "name": "type",
-            "required": false,
-            "in": "query",
-            "description": "files (files and archive members) or posts only; both when absent",
-            "schema": {
-              "description": "files (files and archive members) or posts only; both when absent",
-              "type": "string",
-              "enum": [
-                "files",
-                "posts"
-              ]
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "description": "results, at most",
-            "schema": {
-              "default": 10,
-              "description": "results, at most",
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 50
-            }
-          },
-          {
-            "name": "scope",
-            "required": false,
-            "in": "query",
-            "description": "default: only the courses on My courses or in search; all: every course you read, those in the background too. Ignored with `course`",
-            "schema": {
-              "default": "all",
-              "description": "default: only the courses on My courses or in search; all: every course you read, those in the background too. Ignored with `course`",
-              "type": "string",
-              "enum": [
-                "default",
-                "all"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "files and posts of the courses you read whose text matches, best first",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SearchResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "no course of yours by that slug"
-          },
-          "503": {
-            "description": "try again later"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "search"
-        ]
-      }
-    },
     "/api/connectors": {
       "get": {
         "operationId": "ConnectorsController_list",
@@ -1477,6 +1379,104 @@
         ],
         "tags": [
           "connections"
+        ]
+      }
+    },
+    "/api/search": {
+      "get": {
+        "operationId": "SearchController_search",
+        "parameters": [
+          {
+            "name": "q",
+            "required": true,
+            "in": "query",
+            "description": "words, a phrase or a code identifier; Latin or Cyrillic, with or without č ć š ž đ",
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 500,
+              "description": "words, a phrase or a code identifier; Latin or Cyrillic, with or without č ć š ž đ"
+            }
+          },
+          {
+            "name": "course",
+            "required": false,
+            "in": "query",
+            "description": "course slug: search only there",
+            "schema": {
+              "description": "course slug: search only there",
+              "type": "string",
+              "pattern": "^t~[a-z2-7]{16}$"
+            }
+          },
+          {
+            "name": "type",
+            "required": false,
+            "in": "query",
+            "description": "files (files and archive members) or posts only; both when absent",
+            "schema": {
+              "description": "files (files and archive members) or posts only; both when absent",
+              "type": "string",
+              "enum": [
+                "files",
+                "posts"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "results, at most",
+            "schema": {
+              "default": 10,
+              "description": "results, at most",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          },
+          {
+            "name": "scope",
+            "required": false,
+            "in": "query",
+            "description": "default: only the courses on My courses or in search; all: every course you read, those in the background too. Ignored with `course`",
+            "schema": {
+              "default": "all",
+              "description": "default: only the courses on My courses or in search; all: every course you read, those in the background too. Ignored with `course`",
+              "type": "string",
+              "enum": [
+                "default",
+                "all"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "files and posts of the courses you read whose text matches, best first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no course of yours by that slug"
+          },
+          "503": {
+            "description": "try again later"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "search"
         ]
       }
     },
@@ -2563,6 +2563,215 @@
           "size"
         ]
       },
+      "OptionResponse": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "label"
+        ]
+      },
+      "FieldResponse": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "the key its answer goes by"
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "url",
+              "number",
+              "boolean",
+              "select"
+            ]
+          },
+          "secret": {
+            "type": "boolean",
+            "description": "asked for and never shown again: a password field"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "options": {
+            "description": "a select's options",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionResponse"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "description",
+          "type",
+          "secret",
+          "required",
+          "options"
+        ]
+      },
+      "KindResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldResponse"
+            }
+          },
+          "multiple": {
+            "type": "boolean",
+            "description": "many connections of it per owner, or one"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "description",
+          "fields",
+          "multiple"
+        ]
+      },
+      "ConnectorResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "canvas"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "personal": {
+            "type": "boolean",
+            "description": "someone else's code, yours: its items are its own"
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KindResponse"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "description",
+          "personal",
+          "kinds"
+        ]
+      },
+      "OwnerResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "user",
+              "group"
+            ]
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id"
+        ]
+      },
+      "ConnectionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "connector": {
+            "type": "string",
+            "example": "canvas"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/OwnerResponse"
+          },
+          "settings": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "what the connector settled, none of it secret"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "rejected",
+              "disabled"
+            ],
+            "description": "rejected: the source refused its credential, configure it again"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "when the source said its credential stops working"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "perUser": {
+            "type": "boolean",
+            "description": "a perUser connector's (your uploads): the hub makes it on first use and writes to it, so it isn't configured again or read now"
+          }
+        },
+        "required": [
+          "id",
+          "connector",
+          "kind",
+          "label",
+          "owner",
+          "settings",
+          "status",
+          "expiresAt",
+          "createdAt",
+          "perUser"
+        ]
+      },
       "SnippetResponse": {
         "type": "object",
         "properties": {
@@ -2780,215 +2989,6 @@
         },
         "required": [
           "results"
-        ]
-      },
-      "OptionResponse": {
-        "type": "object",
-        "properties": {
-          "value": {
-            "type": "string"
-          },
-          "label": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "value",
-          "label"
-        ]
-      },
-      "FieldResponse": {
-        "type": "object",
-        "properties": {
-          "key": {
-            "type": "string",
-            "description": "the key its answer goes by"
-          },
-          "label": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string",
-            "nullable": true
-          },
-          "type": {
-            "type": "string",
-            "enum": [
-              "text",
-              "url",
-              "number",
-              "boolean",
-              "select"
-            ]
-          },
-          "secret": {
-            "type": "boolean",
-            "description": "asked for and never shown again: a password field"
-          },
-          "required": {
-            "type": "boolean"
-          },
-          "options": {
-            "description": "a select's options",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/OptionResponse"
-            }
-          }
-        },
-        "required": [
-          "key",
-          "label",
-          "description",
-          "type",
-          "secret",
-          "required",
-          "options"
-        ]
-      },
-      "KindResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string",
-            "nullable": true
-          },
-          "fields": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/FieldResponse"
-            }
-          },
-          "multiple": {
-            "type": "boolean",
-            "description": "many connections of it per owner, or one"
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "description",
-          "fields",
-          "multiple"
-        ]
-      },
-      "ConnectorResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "canvas"
-          },
-          "title": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string",
-            "nullable": true
-          },
-          "personal": {
-            "type": "boolean",
-            "description": "someone else's code, yours: its items are its own"
-          },
-          "kinds": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/KindResponse"
-            }
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "description",
-          "personal",
-          "kinds"
-        ]
-      },
-      "OwnerResponse": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string",
-            "enum": [
-              "user",
-              "group"
-            ]
-          },
-          "id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "id"
-        ]
-      },
-      "ConnectionResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "connector": {
-            "type": "string",
-            "example": "canvas"
-          },
-          "kind": {
-            "type": "string"
-          },
-          "label": {
-            "type": "string"
-          },
-          "owner": {
-            "$ref": "#/components/schemas/OwnerResponse"
-          },
-          "settings": {
-            "type": "object",
-            "additionalProperties": true,
-            "description": "what the connector settled, none of it secret"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "active",
-              "rejected",
-              "disabled"
-            ],
-            "description": "rejected: the source refused its credential, configure it again"
-          },
-          "expiresAt": {
-            "format": "date-time",
-            "type": "string",
-            "nullable": true,
-            "description": "when the source said its credential stops working"
-          },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "perUser": {
-            "type": "boolean",
-            "description": "a perUser connector's (your uploads): the hub makes it on first use and writes to it, so it isn't configured again or read now"
-          }
-        },
-        "required": [
-          "id",
-          "connector",
-          "kind",
-          "label",
-          "owner",
-          "settings",
-          "status",
-          "expiresAt",
-          "createdAt",
-          "perUser"
         ]
       },
       "RunResponse": {

@@ -104,7 +104,7 @@ export abstract class TextIndex {
   // the records indexed in full
   abstract recordKeys(): AsyncIterable<RecordKey>;
   // the hashes whose texts, names or paths match, best first, as
-  // SearchTextsQuery answers
+  // SearchTexts answers
   abstract search(query: TextQuery): Promise<TextHit[]>;
 }
 

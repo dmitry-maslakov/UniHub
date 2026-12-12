@@ -1,9 +1,4 @@
-import {
-  CommandHandler,
-  QueryHandler,
-  type ICommandHandler,
-  type IQueryHandler,
-} from '@nestjs/cqrs';
+import { Injectable } from '@nestjs/common';
 import { InjectTransactionHost } from '@nestjs-cls/transactional';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { PrismaTxHost } from '../../platform/database/prisma.service.js';
@@ -17,13 +12,19 @@ import {
   groupIdsOf,
   normalizeEmailDomains,
 } from '../domain/groups.js';
-import {
-  AddMemberCommand,
-  CreateGroupCommand,
-  RemoveMemberCommand,
-  UpdateGroupCommand,
-} from '../application/commands.js';
-import { GroupsOfUserQuery, ListGroupsQuery } from '../application/queries.js';
+
+export interface GroupData {
+  slug: string;
+  name: string;
+  emailDomains: readonly string[];
+}
+
+export interface GroupDto {
+  id: string;
+  slug: string;
+  name: string;
+  emailDomains: string[];
+}
 
 // Groups as the seed sets them and admins add members to, on Prisma itself:
 // the rule is the domain's (groupIdsOf)
@@ -33,11 +34,12 @@ const GROUP = { id: true, slug: true, name: true, emailDomains: true } as const;
 const isPrismaError = (error: unknown, code: string) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === code;
 
-@CommandHandler(CreateGroupCommand)
-export class CreateGroupHandler implements ICommandHandler<CreateGroupCommand> {
+// Groups, set by the seed and admins, so these name no actor
+@Injectable()
+export class Groups {
   constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
 
-  async execute({ data }: CreateGroupCommand) {
+  async create(data: GroupData): Promise<{ id: string }> {
     try {
       return await this.txHost.tx.group.create({
         data: {
@@ -53,13 +55,11 @@ export class CreateGroupHandler implements ICommandHandler<CreateGroupCommand> {
       throw error;
     }
   }
-}
 
-@CommandHandler(UpdateGroupCommand)
-export class UpdateGroupHandler implements ICommandHandler<UpdateGroupCommand> {
-  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
-
-  async execute({ groupId, data }: UpdateGroupCommand) {
+  async update(
+    groupId: string,
+    data: Partial<Pick<GroupData, 'name' | 'emailDomains'>>,
+  ) {
     try {
       await this.txHost.tx.group.update({
         where: { id: groupId },
@@ -74,50 +74,34 @@ export class UpdateGroupHandler implements ICommandHandler<UpdateGroupCommand> {
       throw error;
     }
   }
-}
 
-// A manual member, put there or taken out by an admin. GroupNotFoundError,
-// UnknownUserError
-async function checkMember(
-  { tx }: PrismaTxHost,
-  { groupId, userId }: AddMemberCommand,
-) {
-  if (!(await tx.group.findUnique({ where: { id: groupId } })))
-    throw new GroupNotFoundError(groupId);
-  if (!(await tx.user.findUnique({ where: { id: userId } })))
-    throw new UnknownUserError(userId);
-}
+  // A manual member, put there or taken out by an admin. GroupNotFoundError,
+  // UnknownUserError
+  private async checkMember(groupId: string, userId: string) {
+    const { tx } = this.txHost;
+    if (!(await tx.group.findUnique({ where: { id: groupId } })))
+      throw new GroupNotFoundError(groupId);
+    if (!(await tx.user.findUnique({ where: { id: userId } })))
+      throw new UnknownUserError(userId);
+  }
 
-@CommandHandler(AddMemberCommand)
-export class AddMemberHandler implements ICommandHandler<AddMemberCommand> {
-  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
-
-  async execute(command: AddMemberCommand) {
-    await checkMember(this.txHost, command);
-    const { groupId, userId } = command;
+  async addMember(groupId: string, userId: string) {
+    await this.checkMember(groupId, userId);
     await this.txHost.tx.groupMember.createMany({
       data: { groupId, userId, source: 'manual' },
       skipDuplicates: true,
     });
   }
-}
 
-@CommandHandler(RemoveMemberCommand)
-export class RemoveMemberHandler implements ICommandHandler<RemoveMemberCommand> {
-  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
-
-  async execute(command: RemoveMemberCommand) {
-    await checkMember(this.txHost, command);
-    const { groupId, userId } = command;
+  async removeMember(groupId: string, userId: string) {
+    await this.checkMember(groupId, userId);
     await this.txHost.tx.groupMember.deleteMany({ where: { groupId, userId } });
   }
-}
 
-@QueryHandler(GroupsOfUserQuery)
-export class GroupsOfUserHandler implements IQueryHandler<GroupsOfUserQuery> {
-  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
-
-  async execute({ userId }: GroupsOfUserQuery) {
+  // the groups the user is in now, by id, `all` among them: the manual ones
+  // and those whose email rule takes them; none for a banned user;
+  // UnknownUserError for an id no user has
+  async of(userId: string): Promise<string[]> {
     const { tx } = this.txHost;
     const [user, groups] = await Promise.all([
       tx.user.findUnique({
@@ -143,13 +127,9 @@ export class GroupsOfUserHandler implements IQueryHandler<GroupsOfUserQuery> {
       new Set(user.groups.map((m) => m.groupId)),
     );
   }
-}
 
-@QueryHandler(ListGroupsQuery)
-export class ListGroupsHandler implements IQueryHandler<ListGroupsQuery> {
-  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
-
-  execute() {
+  // the groups made, by name; `all` isn't one of them
+  list(): Promise<GroupDto[]> {
     return this.txHost.tx.group.findMany({
       select: GROUP,
       orderBy: { name: 'asc' },

@@ -7,8 +7,7 @@ import {
 } from '@connectrpc/connect';
 import { Hub } from '@app/connector-kit';
 import { Injectable } from '@nestjs/common';
-import { QueryBus } from '@nestjs/cqrs';
-import { ConnectorOfKeyQuery } from '../../../connections/contracts.js';
+import { ConnectorKeys } from '../../../connections/contracts.js';
 import {
   RunSessions,
   type RunSession,
@@ -45,7 +44,7 @@ export const bearerOf = (header: string | null | undefined) =>
 @Injectable()
 export class CallerAuth {
   constructor(
-    private readonly queries: QueryBus,
+    private readonly keys: ConnectorKeys,
     private readonly sessions: RunSessions,
     private readonly throttle: KeyThrottle,
   ) {}
@@ -53,9 +52,7 @@ export class CallerAuth {
   // The connector a key is of, the call counted; Unauthenticated for any
   // other text
   async connectorOf(token: string | undefined) {
-    const connectorId = token
-      ? await this.queries.execute(new ConnectorOfKeyQuery(token))
-      : null;
+    const connectorId = token ? await this.keys.connectorOf(token) : null;
     if (!connectorId) throw unauthenticated();
     await this.throttle.hit(`key:${connectorId}`);
     return connectorId;

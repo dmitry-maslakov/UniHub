@@ -5,6 +5,7 @@ import { TerminusModule } from '@nestjs/terminus';
 import { roleConfig } from '../../../platform/role/role.config.js';
 import { opensearchConfig } from '../../../platform/search/opensearch.config.js';
 import { OpenSearchModule } from '../../../platform/search/opensearch.module.js';
+import { CatalogModule } from '../../../catalog/contracts.js';
 import { PluginsModule } from '../../../plugins/contracts.js';
 import { IndexRecord } from '../../application/index-record.js';
 import { IndexText } from '../../application/index-text.js';
@@ -45,6 +46,8 @@ const DAY = 24 * 60 * 60;
     TerminusModule,
     // ReconcileIndex queues only the texts of the processors on
     PluginsModule,
+    // the names and texts links give what it indexes (CatalogTextFacts)
+    CatalogModule,
     BullModule.registerQueue({
       name: SEARCH_INDEX_QUEUE,
       defaultJobOptions: {

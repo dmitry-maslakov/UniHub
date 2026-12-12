@@ -8,7 +8,7 @@ import {
   InMemoryTextIndex,
   RecordedSearchMetrics,
 } from './processing.fakes.js';
-import { SearchTextsQuery, type TextHit } from './queries.js';
+import type { TextHit } from './queries.js';
 import { SearchTexts } from './search-texts.js';
 
 const lecture = sha256('%PDF lecture');
@@ -57,9 +57,7 @@ describe('SearchTexts', () => {
   it('answers none among no hashes, without asking the index', async () => {
     const { index, search } = searching([hit(lecture, 1)]);
 
-    expect(
-      await search.execute(new SearchTextsQuery('semafor', contents([]), 10)),
-    ).toEqual([]);
+    expect(await search.search('semafor', contents([]), 10)).toEqual([]);
     expect(index.searched).toEqual([]);
   });
 
@@ -67,12 +65,10 @@ describe('SearchTexts', () => {
     const { index, search } = searching([hit(lecture, 1)]);
 
     expect(
-      await search.execute(
-        new SearchTextsQuery(
-          'semafor',
-          { hashes: null, contents: false, texts: false },
-          10,
-        ),
+      await search.search(
+        'semafor',
+        { hashes: null, contents: false, texts: false },
+        10,
       ),
     ).toEqual([]);
     expect(index.searched).toEqual([]);
@@ -88,7 +84,7 @@ describe('SearchTexts', () => {
     );
     const among = { hashes: null, contents: true, texts: true };
 
-    await search.execute(new SearchTextsQuery('semafor', among, 10));
+    await search.search('semafor', among, 10);
 
     expect(index.searched).toEqual([
       { text: 'semafor', among, processors: [], size: 10 },
@@ -100,9 +96,7 @@ describe('SearchTexts', () => {
     const { index, search } = searching();
     const hashes = [lecture, notes];
 
-    await search.execute(
-      new SearchTextsQuery('C\u030Cac\u030Cak', contents(hashes), 5),
-    );
+    await search.search('C\u030Cac\u030Cak', contents(hashes), 5);
 
     expect(index.searched).toEqual([
       { text: 'Čačak', among: contents(hashes), processors, size: 5 },
@@ -115,9 +109,7 @@ describe('SearchTexts', () => {
     const { search } = searching(hits);
 
     expect(
-      await search.execute(
-        new SearchTextsQuery('semafor', contents([lecture, notes]), 10),
-      ),
+      await search.search('semafor', contents([lecture, notes]), 10),
     ).toEqual(hits);
   });
 
@@ -126,9 +118,7 @@ describe('SearchTexts', () => {
     const away = new TextIndexUnavailableError('connect ECONNREFUSED');
     vi.spyOn(index, 'search').mockRejectedValue(away);
 
-    const failed = search.execute(
-      new SearchTextsQuery('semafor', contents([notes]), 10),
-    );
+    const failed = search.search('semafor', contents([notes]), 10);
 
     await expect(failed).rejects.toBeInstanceOf(SearchUnavailableError);
     await expect(failed).rejects.toMatchObject({
@@ -149,11 +139,9 @@ describe('SearchTexts', () => {
       })
       .mockRejectedValueOnce(new TextIndexUnavailableError('ECONNREFUSED'));
 
-    await search.execute(
-      new SearchTextsQuery('semafor', contents([notes]), 10),
-    );
+    await search.search('semafor', contents([notes]), 10);
     await expect(
-      search.execute(new SearchTextsQuery('semafor', contents([notes]), 10)),
+      search.search('semafor', contents([notes]), 10),
     ).rejects.toBeInstanceOf(SearchUnavailableError);
 
     expect(metrics.searches.map(({ outcome }) => outcome)).toEqual([
@@ -169,8 +157,8 @@ describe('SearchTexts', () => {
     const bug = new Error('the number of terms exceeded the allowed maximum');
     vi.spyOn(index, 'search').mockRejectedValue(bug);
 
-    await expect(
-      search.execute(new SearchTextsQuery('semafor', contents([notes]), 10)),
-    ).rejects.toBe(bug);
+    await expect(search.search('semafor', contents([notes]), 10)).rejects.toBe(
+      bug,
+    );
   });
 });

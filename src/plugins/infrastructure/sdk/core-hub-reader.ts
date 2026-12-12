@@ -1,11 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { QueryBus } from '@nestjs/cqrs';
 import { HubReader, type ContentHash } from '@app/plugin-sdk';
-import {
-  GetFileQuery,
-  GetItemQuery,
-  GetPortalCourseQuery,
-} from '../../../catalog/contracts.js';
+import { RecordReads } from '../../../catalog/contracts.js';
 import { BlobStore } from '../../../storage/contracts.js';
 import { courseView, fileView, itemView } from './views.js';
 
@@ -13,24 +8,24 @@ import { courseView, fileView, itemView } from './views.js';
 @Injectable()
 export class CoreHubReader extends HubReader {
   constructor(
-    private readonly queries: QueryBus,
+    private readonly records: RecordReads,
     private readonly blobs: BlobStore,
   ) {
     super();
   }
 
   async course(id: string) {
-    const course = await this.queries.execute(new GetPortalCourseQuery(id));
+    const course = await this.records.course(id);
     return course && courseView(course);
   }
 
   async item(id: string) {
-    const item = await this.queries.execute(new GetItemQuery(id));
+    const item = await this.records.item(id);
     return item && itemView(item);
   }
 
   async file(id: string) {
-    const file = await this.queries.execute(new GetFileQuery(id));
+    const file = await this.records.file(id);
     return file && fileView(file);
   }
 

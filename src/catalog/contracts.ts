@@ -1,4 +1,10 @@
 // the only file other modules import from catalog
+export { CatalogModule } from './catalog.module.js';
+export { AccessReads } from './infrastructure/read/access.read.js';
+export { ContentReads } from './infrastructure/read/content.read.js';
+export { CourseReads } from './infrastructure/read/courses.read.js';
+export { OwnReads } from './infrastructure/read/own.read.js';
+export { RecordReads } from './infrastructure/read/records.read.js';
 export * from './application/queries.js';
 export * from './application/records.queries.js';
 export * from './application/access.queries.js';

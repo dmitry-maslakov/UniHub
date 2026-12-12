@@ -1,32 +1,31 @@
-import { QueryHandler, type IQueryHandler } from '@nestjs/cqrs';
+import { Injectable } from '@nestjs/common';
 import { InjectTransactionHost } from '@nestjs-cls/transactional';
 import type { ContentHash, MediaType } from '@app/kernel';
 import { PluginCatalog } from '../../../plugins/contracts.js';
 import type { PrismaTxHost } from '../../../platform/database/prisma.service.js';
-import {
-  FindMemberQuery,
-  ListContainedQuery,
-  ListContainersQuery,
-  ListMembersQuery,
-  type ContainedMember,
-  type MemberInfo,
+import type {
+  ContainedMember,
+  MemberContent,
+  MemberInfo,
 } from '../../application/queries.js';
 
 // The trees as UnpackContent saved them: paths, media types and reasons
 // were checked on the way in, sizes went in as safe integers. A member's
 // texts are those of the processors on, as a file's are (texts.read.ts).
 
-// In sql, each member with the newest text of each processor (as
-// ListTextsHandler counts them), so only the page of the tree leaves the
-// database.
-@QueryHandler(ListMembersQuery)
-export class ListMembersHandler implements IQueryHandler<ListMembersQuery> {
+@Injectable()
+export class MemberReads {
   constructor(
     @InjectTransactionHost() private readonly txHost: PrismaTxHost,
     private readonly plugins: PluginCatalog,
   ) {}
 
-  execute({ hash, offset, limit }: ListMembersQuery) {
+  // A page of the tree of some content, in the order its container lists
+  // them; none if it has no tree. A member's texts are those with parts. In
+  // sql, each member with the newest text of each processor (as
+  // TextReads.list() counts them), so only the page of the tree leaves the
+  // database.
+  list(hash: ContentHash, offset: number, limit: number) {
     return this.txHost.tx.$queryRaw<MemberInfo[]>`
       SELECT m.path, m.size::float8 AS size, m.mime, m."leftOut",
         COALESCE(t.texts, '[]') AS texts
@@ -47,13 +46,10 @@ export class ListMembersHandler implements IQueryHandler<ListMembersQuery> {
       ORDER BY m.position
       OFFSET ${offset} LIMIT ${limit}`;
   }
-}
 
-@QueryHandler(FindMemberQuery)
-export class FindMemberHandler implements IQueryHandler<FindMemberQuery> {
-  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
-
-  async execute({ hash, path }: FindMemberQuery) {
+  // the content of the member kept at `path` in the tree of some content,
+  // null if none is
+  async find(hash: ContentHash, path: string): Promise<MemberContent | null> {
     // kept: one of a path, a second one listed without its content
     const member = await this.txHost.tx.member.findFirst({
       where: { hash, path, content: { not: null } },
@@ -67,16 +63,10 @@ export class FindMemberHandler implements IQueryHandler<FindMemberQuery> {
         }
       : null;
   }
-}
 
-@QueryHandler(ListContainedQuery)
-export class ListContainedHandler implements IQueryHandler<ListContainedQuery> {
-  constructor(
-    @InjectTransactionHost() private readonly txHost: PrismaTxHost,
-    private readonly plugins: PluginCatalog,
-  ) {}
-
-  execute({ hashes }: ListContainedQuery) {
+  // the members with a text in the trees of these contents, each tree in
+  // its order: what a search looks through besides the contents themselves
+  contained(hashes: readonly ContentHash[]) {
     return this.txHost.tx.$queryRaw<ContainedMember[]>`
       SELECT m.hash AS container, m.path, m.content AS hash
       FROM "Member" m
@@ -90,13 +80,10 @@ export class ListContainedHandler implements IQueryHandler<ListContainedQuery> {
         )
       ORDER BY m.hash, m.position`;
   }
-}
 
-@QueryHandler(ListContainersQuery)
-export class ListContainersHandler implements IQueryHandler<ListContainersQuery> {
-  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
-
-  execute({ hashes }: ListContainersQuery) {
+  // where these contents are kept as members: each tree's container and
+  // the path there, in the trees' order; where a search finds a member
+  containers(hashes: readonly ContentHash[]) {
     if (!hashes.length) return Promise.resolve([]);
     return this.txHost.tx.$queryRaw<ContainedMember[]>`
       SELECT m.hash AS container, m.path, m.content AS hash

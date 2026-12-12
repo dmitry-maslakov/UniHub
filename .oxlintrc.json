@@ -33,7 +33,9 @@
                   "**/connections/**",
                   "!**/connections/contracts.js",
                   "**/web/**",
-                  "!**/web/contracts.js"
+                  "!**/web/contracts.js",
+                  "**/runs/**",
+                  "!**/runs/contracts.js"
                 ],
                 "message": "other modules are used through their contracts.ts"
               }
@@ -66,7 +68,9 @@
                   "**/connections/**",
                   "!**/connections/contracts.js",
                   "**/web/**",
-                  "!**/web/contracts.js"
+                  "!**/web/contracts.js",
+                  "**/runs/**",
+                  "!**/runs/contracts.js"
                 ],
                 "message": "other modules are used through their contracts.ts"
               }
@@ -99,7 +103,9 @@
                   "**/connections/**",
                   "!**/connections/contracts.js",
                   "**/web/**",
-                  "!**/web/contracts.js"
+                  "!**/web/contracts.js",
+                  "**/runs/**",
+                  "!**/runs/contracts.js"
                 ],
                 "message": "other modules are used through their contracts.ts"
               },
@@ -140,7 +146,9 @@
                   "**/connections/**",
                   "!**/connections/contracts.js",
                   "**/web/**",
-                  "!**/web/contracts.js"
+                  "!**/web/contracts.js",
+                  "**/runs/**",
+                  "!**/runs/contracts.js"
                 ],
                 "message": "other modules are used through their contracts.ts"
               }
@@ -173,7 +181,9 @@
                   "**/connections/**",
                   "!**/connections/contracts.js",
                   "**/web/**",
-                  "!**/web/contracts.js"
+                  "!**/web/contracts.js",
+                  "**/runs/**",
+                  "!**/runs/contracts.js"
                 ],
                 "message": "other modules are used through their contracts.ts"
               },
@@ -214,7 +224,9 @@
                   "**/connections/**",
                   "!**/connections/contracts.js",
                   "**/web/**",
-                  "!**/web/contracts.js"
+                  "!**/web/contracts.js",
+                  "**/runs/**",
+                  "!**/runs/contracts.js"
                 ],
                 "message": "other modules are used through their contracts.ts"
               }
@@ -247,7 +259,9 @@
                   "**/connections/**",
                   "!**/connections/contracts.js",
                   "**/web/**",
-                  "!**/web/contracts.js"
+                  "!**/web/contracts.js",
+                  "**/runs/**",
+                  "!**/runs/contracts.js"
                 ],
                 "message": "other modules are used through their contracts.ts"
               },
@@ -288,7 +302,9 @@
                   "**/connections/**",
                   "!**/connections/contracts.js",
                   "**/web/**",
-                  "!**/web/contracts.js"
+                  "!**/web/contracts.js",
+                  "**/runs/**",
+                  "!**/runs/contracts.js"
                 ],
                 "message": "other modules are used through their contracts.ts"
               }
@@ -321,7 +337,9 @@
                   "**/connections/**",
                   "!**/connections/contracts.js",
                   "**/web/**",
-                  "!**/web/contracts.js"
+                  "!**/web/contracts.js",
+                  "**/runs/**",
+                  "!**/runs/contracts.js"
                 ],
                 "message": "other modules are used through their contracts.ts"
               },
@@ -418,7 +436,9 @@
                   "**/connections/**",
                   "!**/connections/contracts.js",
                   "**/web/**",
-                  "!**/web/contracts.js"
+                  "!**/web/contracts.js",
+                  "**/runs/**",
+                  "!**/runs/contracts.js"
                 ],
                 "message": "other modules are used through their contracts.ts"
               }
@@ -451,7 +471,9 @@
                   "**/connections/**",
                   "!**/connections/contracts.js",
                   "**/web/**",
-                  "!**/web/contracts.js"
+                  "!**/web/contracts.js",
+                  "**/runs/**",
+                  "!**/runs/contracts.js"
                 ],
                 "message": "other modules are used through their contracts.ts"
               },
@@ -492,7 +514,9 @@
                   "**/access/**",
                   "!**/access/contracts.js",
                   "**/web/**",
-                  "!**/web/contracts.js"
+                  "!**/web/contracts.js",
+                  "**/runs/**",
+                  "!**/runs/contracts.js"
                 ],
                 "message": "other modules are used through their contracts.ts"
               }
@@ -525,7 +549,9 @@
                   "**/access/**",
                   "!**/access/contracts.js",
                   "**/web/**",
-                  "!**/web/contracts.js"
+                  "!**/web/contracts.js",
+                  "**/runs/**",
+                  "!**/runs/contracts.js"
                 ],
                 "message": "other modules are used through their contracts.ts"
               },

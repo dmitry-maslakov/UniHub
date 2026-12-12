@@ -1,15 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { QueryBus } from '@nestjs/cqrs';
 import {
-  GetCourseFileQuery,
-  GetCourseItemQuery,
-  ListCoursesQuery,
+  CourseReads,
   type CourseSlug,
   type Reader,
 } from '../../catalog/contracts.js';
 import {
-  CoursePlacementsOfQuery,
-  CourseSettingsOfQuery,
+  CoursePlacements,
+  CourseSettings,
   type CoursePlacement,
 } from '../../connections/contracts.js';
 import { NotReadableError } from './errors.js';
@@ -25,11 +22,13 @@ import { AccessScopes, type AccessScope } from './scope.js';
 @Injectable()
 export class Readable {
   constructor(
-    private readonly queries: QueryBus,
+    private readonly reads: CourseReads,
+    private readonly settings: CourseSettings,
+    private readonly placements: CoursePlacements,
     private readonly scopes: AccessScopes,
   ) {}
 
-  // what catalog's queries take for the user now
+  // what catalog's reads take for the user now
   async reader(userId: string): Promise<Reader> {
     return (await this.scopes.of(userId)).reader();
   }
@@ -58,9 +57,9 @@ export class Readable {
   private async placingIn(scope: AccessScope) {
     const reader = scope.reader();
     const [read, settings, placements] = await Promise.all([
-      this.queries.execute(new ListCoursesQuery(reader)),
-      this.queries.execute(new CourseSettingsOfQuery(scope.userId)),
-      this.queries.execute(new CoursePlacementsOfQuery(scope.userId)),
+      this.reads.courses(reader),
+      this.settings.of(scope.userId),
+      this.placements.of(scope.userId),
     ]);
     return {
       reader,
@@ -89,17 +88,13 @@ export class Readable {
   }
 
   async item(reader: Reader, itemId: string) {
-    const item = await this.queries.execute(
-      new GetCourseItemQuery(reader, itemId),
-    );
+    const item = await this.reads.item(reader, itemId);
     if (!item) throw new NotReadableError('item');
     return item;
   }
 
   async file(reader: Reader, fileId: string) {
-    const file = await this.queries.execute(
-      new GetCourseFileQuery(reader, fileId),
-    );
+    const file = await this.reads.file(reader, fileId);
     if (!file) throw new NotReadableError('file');
     return file;
   }

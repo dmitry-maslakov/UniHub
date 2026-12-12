@@ -1,9 +1,7 @@
-import { Command, CommandBus, CommandHandler } from '@nestjs/cqrs';
-import type { ICommandHandler } from '@nestjs/cqrs';
+import { Injectable } from '@nestjs/common';
 import type { AcademicYear, CourseSlug } from '../../catalog/contracts.js';
 import {
-  RemoveCoursePlacementCommand,
-  SetCoursePlacementCommand,
+  CoursePlacements,
   type CoursePlacement,
 } from '../../connections/contracts.js';
 import { IntoItselfError, NotReadableError, TooDeepError } from './errors.js';
@@ -19,25 +17,19 @@ import { Readable } from './readable.js';
 // nor at the end of a chain longer than is followed (TooDeepError). The
 // target is the top item it is (an anchor), followed wherever that goes.
 // Connections keeps it; it changes no access.
-export class PlaceCourseCommand extends Command<void> {
-  constructor(
-    public readonly userId: string,
-    public readonly topItemId: string,
-    public readonly into: CourseSlug | null,
-    public readonly year: AcademicYear | null,
-  ) {
-    super();
-  }
-}
-
-@CommandHandler(PlaceCourseCommand)
-export class PlaceCourseHandler implements ICommandHandler<PlaceCourseCommand> {
+@Injectable()
+export class CoursePlacing {
   constructor(
     private readonly readable: Readable,
-    private readonly commands: CommandBus,
+    private readonly placements: CoursePlacements,
   ) {}
 
-  async execute({ userId, topItemId, into, year }: PlaceCourseCommand) {
+  async place(
+    userId: string,
+    topItemId: string,
+    into: CourseSlug | null,
+    year: AcademicYear | null,
+  ) {
     const { placements, courses } = await this.readable.placing(userId);
     const now = courses(placements);
     const top = now
@@ -46,9 +38,7 @@ export class PlaceCourseHandler implements ICommandHandler<PlaceCourseCommand> {
     if (!top) throw new NotReadableError('course');
     const placed = { space: top.space, key: top.key };
     if (into === null) {
-      await this.commands.execute(
-        new RemoveCoursePlacementCommand(userId, placed),
-      );
+      await this.placements.remove(userId, placed);
       return;
     }
 
@@ -80,8 +70,6 @@ export class PlaceCourseHandler implements ICommandHandler<PlaceCourseCommand> {
         ? new TooDeepError(MAX_STEPS)
         : new IntoItselfError();
     }
-    await this.commands.execute(
-      new SetCoursePlacementCommand(userId, placement),
-    );
+    await this.placements.set(userId, placement);
   }
 }

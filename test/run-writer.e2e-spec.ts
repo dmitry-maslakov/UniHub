@@ -138,10 +138,14 @@ describe('RunWriter on Postgres', () => {
     expect(await keysOf(c)).toEqual(['c1', 'c1/t', 'f1']);
     await writer.fail(await runOf(c), { scope: 'c1/t', code: 'not_found' });
     expect(await keysOf(c)).toEqual(['c1']);
+    const { epoch } = await db.connection.findUniqueOrThrow({
+      where: { id: c },
+    });
     await writer.fail(await runOf(c), { scope: '', code: 'auth' });
+    // read no more: rejected, and what was read of it is stale
     expect(
       await db.connection.findUniqueOrThrow({ where: { id: c } }),
-    ).toMatchObject({ status: 'rejected' });
+    ).toMatchObject({ status: 'rejected', epoch: epoch + 1 });
   });
 
   it("counts a personal connection's bytes some link names, and only takes those", async () => {

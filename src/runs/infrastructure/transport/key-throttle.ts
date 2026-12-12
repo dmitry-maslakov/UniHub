@@ -3,7 +3,7 @@ import type { ConfigType } from '@nestjs/config';
 import { ThrottlerStorageService } from '@nestjs/throttler';
 import { Code } from '@connectrpc/connect';
 import { refusal } from './errors.js';
-import { transportConfig } from './transport.config.js';
+import { transportConfig } from '../../../connections/contracts.js';
 
 const MINUTE = 60_000;
 

@@ -5,15 +5,8 @@ import { EventBus } from '@nestjs/cqrs';
 import { AuthModule } from '@thallesp/nestjs-better-auth';
 import { PrismaService } from '../platform/database/prisma.service.js';
 import { AuthenticateAgent } from './application/authenticate-agent.js';
-import {
-  AddMemberHandler,
-  CreateGroupHandler,
-  GroupsOfUserHandler,
-  ListGroupsHandler,
-  RemoveMemberHandler,
-  UpdateGroupHandler,
-} from './infrastructure/group.handlers.js';
-import { StandingHandler } from './application/standing.handler.js';
+import { Standings } from './application/standings.js';
+import { Groups } from './infrastructure/groups.js';
 import { AccessTokens } from './domain/access-tokens.js';
 import { UserDeletedEvent } from './domain/events.js';
 import { Mailer } from './domain/mailer.js';
@@ -86,20 +79,23 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
   ],
   controllers: [SignInMethodsController, WellKnownController, GroupsController],
   providers: [
-    StandingHandler,
-    CreateGroupHandler,
-    UpdateGroupHandler,
-    AddMemberHandler,
-    RemoveMemberHandler,
-    GroupsOfUserHandler,
-    ListGroupsHandler,
+    Standings,
+    Groups,
     AuthenticateAgent,
     ...mcpSettings,
     { provide: AccessTokens, useClass: BetterAuthAccessTokens },
     { provide: ReaderRepository, useClass: PrismaReaderRepository },
   ],
   // for AgentGuard and AgentChallengeFilter, wherever a route says
-  // @McpAuth(), for MCP's Origin check, and for the pages its tools name
-  exports: [AuthenticateAgent, McpResource, TrustedOrigins, HubPages],
+  // @McpAuth(), for MCP's Origin check, and for the pages its tools name;
+  // where a user stands and their groups, for access and connections
+  exports: [
+    AuthenticateAgent,
+    McpResource,
+    TrustedOrigins,
+    HubPages,
+    Standings,
+    Groups,
+  ],
 })
 export class IdentityModule {}

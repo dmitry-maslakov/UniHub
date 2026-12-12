@@ -3,7 +3,7 @@ import type { ConfigType } from '@nestjs/config';
 import { hubStarts, scheduleOf } from '../domain/runner.js';
 import { runsConfig } from '../runs.config.js';
 import { RunSchedules } from '../infrastructure/bullmq/run-schedules.js';
-import { RunConnections } from '../infrastructure/run-connections.js';
+import { ConnectionReads } from '../../connections/contracts.js';
 
 // The hub's schedule of runs (connectors-v3.md, §8): each connection of a
 // connector the hub starts runs every RUN_EVERY_MINUTES, at an offset its
@@ -14,7 +14,7 @@ import { RunConnections } from '../infrastructure/run-connections.js';
 export class RunScheduler {
   constructor(
     private readonly schedules: RunSchedules,
-    private readonly connections: RunConnections,
+    private readonly connections: ConnectionReads,
     @Inject(runsConfig.KEY)
     private readonly config: ConfigType<typeof runsConfig>,
   ) {}

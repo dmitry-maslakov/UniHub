@@ -14,14 +14,13 @@ import {
 } from '@app/connector-kit';
 import type { Json } from '@app/kernel';
 import { Injectable } from '@nestjs/common';
-import { CommandBus } from '@nestjs/cqrs';
 import {
   InvalidItemError,
   RunWriter,
   type ContentAnswer,
   type ItemInput,
 } from '../../../catalog/contracts.js';
-import { AnnounceManifestCommand } from '../../../connections/contracts.js';
+import { Connectors } from '../../../connections/contracts.js';
 import { RunSessions } from '../../application/run-sessions.js';
 import { Runs } from '../../application/runs.js';
 import { connectorOf, runOf, sessionOf } from './auth.interceptor.js';
@@ -101,14 +100,12 @@ export class HubService {
     private readonly writer: RunWriter,
     private readonly runs: Runs,
     private readonly sessions: RunSessions,
-    private readonly commands: CommandBus,
+    private readonly connectors: Connectors,
   ) {}
 
   readonly implementation: ServiceImpl<typeof Hub> = {
     announce: async (manifest, context) => {
-      await this.commands.execute(
-        new AnnounceManifestCommand(connectorOf(context), manifest),
-      );
+      await this.connectors.announce(connectorOf(context), manifest);
       return {};
     },
 

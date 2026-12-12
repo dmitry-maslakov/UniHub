@@ -1,9 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { CommandBus } from '@nestjs/cqrs';
 import type { CourseSlug } from '../../catalog/contracts.js';
 import {
-  ResetCourseModeCommand,
-  SetCourseModeCommand,
+  CourseSettings,
   type CourseMode,
 } from '../../connections/contracts.js';
 import { Readable } from './readable.js';
@@ -16,20 +14,16 @@ import { Readable } from './readable.js';
 export class CourseModes {
   constructor(
     private readonly readable: Readable,
-    private readonly commands: CommandBus,
+    private readonly settings: CourseSettings,
   ) {}
 
   async set(userId: string, slug: CourseSlug, mode: CourseMode) {
-    await this.commands.execute(
-      new SetCourseModeCommand(userId, await this.topsOf(userId, slug), mode),
-    );
+    await this.settings.set(userId, await this.topsOf(userId, slug), mode);
   }
 
   // back to the default of how each top item is read
   async reset(userId: string, slug: CourseSlug) {
-    await this.commands.execute(
-      new ResetCourseModeCommand(userId, await this.topsOf(userId, slug)),
-    );
+    await this.settings.reset(userId, await this.topsOf(userId, slug));
   }
 
   private async topsOf(userId: string, slug: CourseSlug) {

@@ -6,7 +6,7 @@ import { Hub } from '@app/connector-kit';
 import { CallerAuth } from './auth.interceptor.js';
 import { hubOptions } from './connect-router.js';
 import { HubService } from './hub.service.js';
-import { transportConfig } from './transport.config.js';
+import { transportConfig } from '../../../connections/contracts.js';
 
 // Where the API serves the Hub service by Connect over HTTP/1.1 (unary
 // calls, JSON or binary), for a connector outside the cluster, through the

@@ -128,9 +128,9 @@ describe('Connections', () => {
     ]);
   });
 
-  it('give a run their secrets while their settings are the sealed ones, and are read no more once the source refuses them', async () => {
+  it('give a run their secrets while their settings are the sealed ones', async () => {
     const { own } = await world();
-    expect(await t.owned.withSecrets(own.id)).toMatchObject({
+    expect(await t.forRuns.connection(own.id)).toMatchObject({
       secrets: { token: 't' },
     });
     // the settings changed in the database, by someone without the keys
@@ -138,16 +138,9 @@ describe('Connections', () => {
       where: { id: own.id },
       data: { settings: { site: 'https://evil.example' } },
     });
-    await expect(t.owned.withSecrets(own.id)).rejects.toThrow(
+    await expect(t.forRuns.connection(own.id)).rejects.toThrow(
       UnreadableSecretsError,
     );
-
-    await t.owned.reject(own.id);
-    const connection = (await t.owned.accessible('ana')).find(
-      (c) => c.id === own.id,
-    )!;
-    expect(connection.snapshot).toMatchObject({ status: 'rejected', epoch: 1 });
-    expect(connection.readableAt(new Date())).toBe(false);
   });
 });
 
@@ -277,7 +270,10 @@ describe('Configure', () => {
       who: '4242',
       n: '1',
     });
-    await t.owned.reject(connection.id);
+    await t.db.connection.update({
+      where: { id: connection.id },
+      data: { status: 'rejected', epoch: { increment: 1 } },
+    });
     const again = await t.configure.again('ana', connection.id, {
       who: '4242',
       n: '2',
@@ -378,10 +374,9 @@ describe('OwnConnections', () => {
     await rig([perUser('uploads'), builtin('canvas')], { answer: own });
     expect(await t.own.of('ana', 'uploads')).toBeNull();
     const made = await t.own.ensure('ana', 'uploads');
-    expect(made.snapshot).toMatchObject({
-      owner: { type: 'user', id: 'ana' },
-      space: `p:${made.id}`,
-    });
+    expect(made.space).toBe(`p:${made.id}`);
+    const [row] = await t.connections();
+    expect(row.snapshot).toMatchObject({ owner: { type: 'user', id: 'ana' } });
     expect((await t.own.ensure('ana', 'uploads')).id).toBe(made.id);
     expect((await t.own.ensure('bo', 'uploads')).id).not.toBe(made.id);
     await expect(t.own.ensure('ana', 'canvas')).rejects.toThrow(

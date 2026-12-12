@@ -1,24 +1,14 @@
 import { basename } from 'node:path';
 import { Injectable } from '@nestjs/common';
-import { QueryBus } from '@nestjs/cqrs';
 import pLimit from 'p-limit';
 import { readUpTo } from '@app/plugin-sdk';
 import {
-  GetTextQuery,
-  ListCourseFilesQuery,
-  ListCourseItemsQuery,
-  SharedContentQuery,
+  CourseReads,
   type CourseSlug,
   type Reader,
 } from '../../catalog/contracts.js';
-import { AccessibleConnectionsQuery } from '../../connections/contracts.js';
-import {
-  FindMemberQuery,
-  GetPageTextsQuery,
-  GetTextPageQuery,
-  ListMembersQuery,
-  ListTextsQuery,
-} from '../../processing/contracts.js';
+import { ConnectionReads } from '../../connections/contracts.js';
+import { MemberReads, TextReads } from '../../processing/contracts.js';
 import { BlobStore } from '../../storage/contracts.js';
 import { NotReadableError, NotViewableError, ViewBusyError } from './errors.js';
 import { noCoursesNote } from './no-courses.js';
@@ -46,7 +36,10 @@ export class CourseReader {
   private readonly slots = pLimit(VIEW_SLOTS);
 
   constructor(
-    private readonly queries: QueryBus,
+    private readonly reads: CourseReads,
+    private readonly connections: ConnectionReads,
+    private readonly textReads: TextReads,
+    private readonly memberReads: MemberReads,
     private readonly readable: Readable,
     private readonly blobs: BlobStore,
     private readonly renderer: PageRenderer,
@@ -74,12 +67,10 @@ export class CourseReader {
           tops.map(({ itemId }) => [itemId, { slug, name }] as const),
         ),
     );
-    const shared = await this.queries.execute(
-      new SharedContentQuery(
-        reader,
-        course.tops.map(({ itemId }) => itemId),
-        [...candidates.keys()],
-      ),
+    const shared = await this.reads.shared(
+      reader,
+      course.tops.map(({ itemId }) => itemId),
+      [...candidates.keys()],
     );
     return {
       ...courseView(course),
@@ -90,17 +81,13 @@ export class CourseReader {
   // why the user reads no course, for an agent to tell them: no connection
   // they read through yet; `sourcesUrl` is where they connect one
   async noCourses(userId: string, sourcesUrl: string) {
-    const connections = await this.queries.execute(
-      new AccessibleConnectionsQuery(userId),
-    );
+    const connections = await this.connections.accessible(userId);
     return noCoursesNote(connections, sourcesUrl);
   }
 
   async items(userId: string, slug: CourseSlug, { offset, limit }: Page) {
     const { reader, rootIds } = await this.readable.course(userId, slug);
-    const items = await this.queries.execute(
-      new ListCourseItemsQuery(reader, rootIds, offset, limit),
-    );
+    const items = await this.reads.items(reader, rootIds, offset, limit);
     return items.map(itemView);
   }
 
@@ -114,10 +101,7 @@ export class CourseReader {
   async itemText(userId: string, itemId: string) {
     const reader = await this.readable.reader(userId);
     const { textHash } = await this.readable.item(reader, itemId);
-    const text =
-      textHash === null
-        ? null
-        : await this.queries.execute(new GetTextQuery(textHash));
+    const text = textHash === null ? null : await this.reads.text(textHash);
     if (text === null) throw new NotReadableError('item');
     return { text };
   }
@@ -129,9 +113,7 @@ export class CourseReader {
     { offset, limit, item }: Page & Pick<FilesAt, 'item'>,
   ) {
     const { reader, rootIds } = await this.readable.course(userId, slug);
-    const files = await this.queries.execute(
-      new ListCourseFilesQuery(reader, rootIds, offset, limit, item),
-    );
+    const files = await this.reads.files(reader, rootIds, offset, limit, item);
     return files.map(fileView);
   }
 
@@ -139,7 +121,7 @@ export class CourseReader {
     const reader = await this.readable.reader(userId);
     const file = await this.readable.file(reader, fileId);
     const texts = file.contentHash
-      ? await this.queries.execute(new ListTextsQuery(file.contentHash))
+      ? await this.textReads.list(file.contentHash)
       : [];
     return { ...fileView(file), texts };
   }
@@ -150,9 +132,7 @@ export class CourseReader {
     const reader = await this.readable.reader(userId);
     const file = await this.readable.file(reader, fileId);
     return file.contentHash
-      ? this.queries.execute(
-          new ListMembersQuery(file.contentHash, offset, limit),
-        )
+      ? this.memberReads.list(file.contentHash, offset, limit)
       : [];
   }
 
@@ -168,9 +148,7 @@ export class CourseReader {
       fileId,
       member,
     );
-    const text = await this.queries.execute(
-      new GetTextPageQuery(hash, page, processor),
-    );
+    const text = await this.textReads.page(hash, page, processor);
     if (!text) throw new NotReadableError('page');
     return text;
   }
@@ -187,7 +165,7 @@ export class CourseReader {
       fileId,
       member,
     );
-    const found = await this.queries.execute(new GetPageTextsQuery(hash, page));
+    const found = await this.textReads.pageTexts(hash, page);
     if (found.length === 0) throw new NotReadableError('page');
     return {
       page,
@@ -314,9 +292,7 @@ export class CourseReader {
         size: null,
         archive: undefined,
       };
-    const found = await this.queries.execute(
-      new FindMemberQuery(file.contentHash, member),
-    );
+    const found = await this.memberReads.find(file.contentHash, member);
     if (!found) throw new NotReadableError('member');
     return { ...at, ...found, name: basename(member), archive: file.name };
   }

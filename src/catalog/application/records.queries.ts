@@ -1,4 +1,3 @@
-import { Query } from '@nestjs/cqrs';
 import type { ContentHash, Json, MediaType, PortalId } from '@app/kernel';
 
 // What plugins read of items through the sdk's HubReader, whoever reads
@@ -46,25 +45,4 @@ export interface FileDto {
   sourceUpdatedAt: Date | null;
   contentHash: ContentHash | null;
   removed: boolean;
-}
-
-// a top item by its id
-export class GetPortalCourseQuery extends Query<PortalCourseDto | null> {
-  constructor(public readonly id: string) {
-    super();
-  }
-}
-
-// an item by its id, by the first of its links that names no content
-export class GetItemQuery extends Query<ItemDto | null> {
-  constructor(public readonly id: string) {
-    super();
-  }
-}
-
-// an item by its id, by the first of its links that names content
-export class GetFileQuery extends Query<FileDto | null> {
-  constructor(public readonly id: string) {
-    super();
-  }
 }

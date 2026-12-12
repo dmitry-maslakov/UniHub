@@ -1,6 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
 import { getQueueToken } from '@nestjs/bullmq';
-import { QueryBus } from '@nestjs/cqrs';
 import type { Queue } from 'bullmq';
 import type { Client } from '@opensearch-project/opensearch';
 import { PluginName } from '@app/kernel';
@@ -12,7 +11,7 @@ import { OPENSEARCH } from '../src/platform/search/opensearch.module.js';
 import { IndexText } from '../src/processing/application/index-text.js';
 import { TextIndex } from '../src/processing/application/ports.js';
 import { ReconcileIndex } from '../src/processing/application/reconcile-index.js';
-import { SearchTextsQuery } from '../src/processing/contracts.js';
+import { SearchTexts } from '../src/processing/contracts.js';
 import {
   refId,
   textEntry,
@@ -39,7 +38,7 @@ import { noneForEveryone, sourceOf, type Source } from './sources.js';
 
 // Search on OpenSearch, in three parts: the texts' and the records' way into
 // the index and back in step with postgres; what the index answers a query
-// (SearchTextsQuery, among the hashes named); and search as users get it,
+// (SearchTexts, among the hashes named); and search as users get it,
 // GET /api/search and the MCP tool, who finds what. The index's parts run
 // last: they delete it.
 
@@ -160,16 +159,14 @@ describe('search', { timeout: 120_000 }, () => {
       limit = 10,
       hashes: string[] = [],
     ) =>
-      app.get(QueryBus).execute(
-        new SearchTextsQuery(
-          q,
-          {
-            hashes: [...contents.map(sha256), ...hashes.map((h) => h as never)],
-            contents: true,
-            texts: true,
-          },
-          limit,
-        ),
+      app.get(SearchTexts).search(
+        q,
+        {
+          hashes: [...contents.map(sha256), ...hashes.map((h) => h as never)],
+          contents: true,
+          texts: true,
+        },
+        limit,
       );
 
     beforeAll(async () => {
@@ -857,13 +854,11 @@ describe('search', { timeout: 120_000 }, () => {
     it('finds nothing while the indices are gone, and makes them again and fills them anew at a reconcile', async () => {
       const again = () =>
         app
-          .get(QueryBus)
-          .execute(
-            new SearchTextsQuery(
-              'again',
-              { hashes: [sha256(notes)], contents: true, texts: true },
-              10,
-            ),
+          .get(SearchTexts)
+          .search(
+            'again',
+            { hashes: [sha256(notes)], contents: true, texts: true },
+            10,
           );
       await deleteIndices([texts, records]);
 

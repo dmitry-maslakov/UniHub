@@ -20,4 +20,3 @@ export {
   CONNECT_PATH,
   ConnectExpress,
 } from './infrastructure/transport/connect-express.js';
-export { transportConfig } from './infrastructure/transport/transport.config.js';

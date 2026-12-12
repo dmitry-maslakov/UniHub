@@ -1,14 +1,7 @@
 // the only file other modules import from identity
 export { IdentityModule } from './identity.module.js';
-export {
-  CreateGroupCommand,
-  UpdateGroupCommand,
-} from './application/commands.js';
-export {
-  GroupsOfUserQuery,
-  ListGroupsQuery,
-  StandingQuery,
-} from './application/queries.js';
+export { Standings } from './application/standings.js';
+export { Groups, type GroupData } from './infrastructure/groups.js';
 export { ALL_GROUP } from './domain/groups.js';
 export { UserDeletedEvent } from './domain/events.js';
 export type { Standing } from './domain/standing.js';

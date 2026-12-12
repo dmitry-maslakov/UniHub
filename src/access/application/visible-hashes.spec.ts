@@ -1,11 +1,9 @@
-import { FakeBus } from '../../../test/fake-bus.js';
-import { SetsInUseQuery, VisibleHashesQuery } from '../../catalog/contracts.js';
-import { StandingQuery, type Standing } from '../../identity/contracts.js';
-import { ListContainedQuery } from '../../processing/contracts.js';
+import type { AccessReads, LinkScope } from '../../catalog/contracts.js';
+import type { Groups, Standing, Standings } from '../../identity/contracts.js';
+import type { MemberReads } from '../../processing/contracts.js';
 import {
   AccessScopes,
   OwnedConnections,
-  UserGroups,
   type ConnectionStanding,
 } from './scope.js';
 import type {
@@ -40,33 +38,31 @@ function setUp() {
     connections: [active('mine')],
     hashes: ['h1'],
   };
-  const bus = new FakeBus([
-    [StandingQuery, () => state.standing],
-    [SetsInUseQuery, () => []],
-    [
-      VisibleHashesQuery,
-      ({ options }: VisibleHashesQuery) =>
-        options.rootIds
-          ? options.rootIds.map((id) => `h-${id}`)
-          : options.texts
-            ? [...state.hashes, 't1']
-            : state.hashes,
-    ],
-    [
-      ListContainedQuery,
-      ({ hashes }: ListContainedQuery) =>
-        hashes.includes('h1' as never)
-          ? [{ container: 'h1', path: 'a/b.c', hash: 'm1' }]
-          : [],
-    ],
-  ]);
+  let visibleAsked = 0;
+  const reads = {
+    setsInUse: async () => [],
+    visibleHashes: async (
+      _: LinkScope,
+      options: { texts?: boolean; rootIds?: readonly string[] } = {},
+    ) => {
+      visibleAsked++;
+      return options.rootIds
+        ? options.rootIds.map((id) => `h-${id}`)
+        : options.texts
+          ? [...state.hashes, 't1']
+          : state.hashes;
+    },
+  } as unknown as AccessReads;
+  const members = {
+    contained: async (hashes: readonly string[]) =>
+      hashes.includes('h1')
+        ? [{ container: 'h1', path: 'a/b.c', hash: 'm1' }]
+        : [],
+  } as unknown as MemberReads;
   const scopes = new AccessScopes(
-    bus.queries,
-    new (class extends UserGroups {
-      async groupIdsOf() {
-        return [];
-      }
-    })(),
+    { of: async () => state.standing } as unknown as Standings,
+    { of: async () => [] } as unknown as Groups,
+    reads,
     new (class extends OwnedConnections {
       async ownedBy() {
         return state.connections;
@@ -74,9 +70,8 @@ function setUp() {
     })(),
   );
   const cache = new InMemoryCache();
-  const hashes = new VisibleHashes(bus.queries, cache);
-  const asked = () =>
-    bus.sent.filter((q) => q instanceof VisibleHashesQuery).length;
+  const hashes = new VisibleHashes(reads, members, cache);
+  const asked = () => visibleAsked;
   return {
     state,
     cache,

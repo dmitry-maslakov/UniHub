@@ -1,14 +1,12 @@
-import { QueryHandler, type IQueryHandler } from '@nestjs/cqrs';
+import { Injectable } from '@nestjs/common';
 import { InjectTransactionHost } from '@nestjs-cls/transactional';
 import type { ContentHash, Json, MediaType, PortalId } from '@app/kernel';
 import type { Prisma } from '../../../generated/prisma/client.js';
 import type { PrismaTxHost } from '../../../platform/database/prisma.service.js';
-import {
-  GetFileQuery,
-  GetItemQuery,
-  GetPortalCourseQuery,
-  type FileDto,
-  type ItemDto,
+import type {
+  FileDto,
+  ItemDto,
+  PortalCourseDto,
 } from '../../application/records.queries.js';
 
 // What processing and plugins read of items, whoever reads them
@@ -65,11 +63,12 @@ const fileOf = ({ id, space, key, links: [l] }: Row): FileDto | null =>
       }
     : null;
 
-@QueryHandler(GetPortalCourseQuery)
-export class GetPortalCourseHandler implements IQueryHandler<GetPortalCourseQuery> {
+@Injectable()
+export class RecordReads {
   constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
 
-  async execute({ id }: GetPortalCourseQuery) {
+  // a top item by its id
+  async course(id: string): Promise<PortalCourseDto | null> {
     const row = await this.txHost.tx.item.findUnique({
       where: { id },
       select: select({ rootId: id }),
@@ -85,13 +84,9 @@ export class GetPortalCourseHandler implements IQueryHandler<GetPortalCourseQuer
       meta: l.meta as Json | null,
     };
   }
-}
 
-@QueryHandler(GetItemQuery)
-export class GetItemHandler implements IQueryHandler<GetItemQuery> {
-  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
-
-  async execute({ id }: GetItemQuery): Promise<ItemDto | null> {
+  // an item by its id, by the first of its links that names no content
+  async item(id: string): Promise<ItemDto | null> {
     const row = await this.txHost.tx.item.findUnique({
       where: { id },
       select: select(withoutContent),
@@ -123,13 +118,9 @@ export class GetItemHandler implements IQueryHandler<GetItemQuery> {
       updatedAt: l?.updatedAt ?? new Date(0),
     };
   }
-}
 
-@QueryHandler(GetFileQuery)
-export class GetFileHandler implements IQueryHandler<GetFileQuery> {
-  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
-
-  async execute({ id }: GetFileQuery) {
+  // an item by its id, by the first of its links that names content
+  async file(id: string) {
     const row = await this.txHost.tx.item.findUnique({
       where: { id },
       select: select(withContent),

@@ -1,9 +1,8 @@
 import { PluginName } from '@app/kernel';
 import { catalogOf, processor } from '../../../test/discovered-plugins.js';
 import { sha256 } from '../../../test/sha256.js';
-import { ListWaiting } from './list-waiting.js';
+import { WaitingContents } from './waiting-contents.js';
 import { InMemoryRepresentations } from './processing.fakes.js';
-import { ListWaitingQuery } from './queries.js';
 
 const hash = sha256('slides');
 const pdf = { hash, name: 'a.pdf', mime: null };
@@ -21,12 +20,11 @@ function waiting(
       parts: [],
     })),
   );
-  return new ListWaiting(catalogOf({ processors }), representations);
+  return new WaitingContents(catalogOf({ processors }), representations);
 }
-const ask = (list: ListWaiting, ...files: (typeof pdf)[]) =>
-  list.execute(new ListWaitingQuery(files));
+const ask = (list: WaitingContents, ...files: (typeof pdf)[]) => list.of(files);
 
-describe('ListWaiting', () => {
+describe('WaitingContents', () => {
   it('has a content wait for a processor that is on, takes the file and made nothing yet', async () => {
     expect(await ask(waiting([processor('text', ['.pdf'])]), pdf)).toEqual([
       { hash, text: true, pictures: false },

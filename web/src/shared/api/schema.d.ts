@@ -308,22 +308,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SearchController_search"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/connectors": {
         parameters: {
             query?: never;
@@ -414,6 +398,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["ConnectionsController_sync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SearchController_search"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -795,6 +795,71 @@ export interface components {
              */
             size: number;
         };
+        OptionResponse: {
+            value: string;
+            label: string;
+        };
+        FieldResponse: {
+            /** @description the key its answer goes by */
+            key: string;
+            label: string;
+            description: string | null;
+            /** @enum {string} */
+            type: "text" | "url" | "number" | "boolean" | "select";
+            /** @description asked for and never shown again: a password field */
+            secret: boolean;
+            required: boolean;
+            /** @description a select's options */
+            options: components["schemas"]["OptionResponse"][];
+        };
+        KindResponse: {
+            id: string;
+            title: string;
+            description: string | null;
+            fields: components["schemas"]["FieldResponse"][];
+            /** @description many connections of it per owner, or one */
+            multiple: boolean;
+        };
+        ConnectorResponse: {
+            /** @example canvas */
+            id: string;
+            title: string;
+            description: string | null;
+            /** @description someone else's code, yours: its items are its own */
+            personal: boolean;
+            kinds: components["schemas"]["KindResponse"][];
+        };
+        OwnerResponse: {
+            /** @enum {string} */
+            type: "user" | "group";
+            id: string;
+        };
+        ConnectionResponse: {
+            id: string;
+            /** @example canvas */
+            connector: string;
+            kind: string;
+            label: string;
+            owner: components["schemas"]["OwnerResponse"];
+            /** @description what the connector settled, none of it secret */
+            settings: {
+                [key: string]: unknown;
+            };
+            /**
+             * @description rejected: the source refused its credential, configure it again
+             * @enum {string}
+             */
+            status: "active" | "rejected" | "disabled";
+            /**
+             * Format: date-time
+             * @description when the source said its credential stops working
+             */
+            expiresAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description a perUser connector's (your uploads): the hub makes it on first use and writes to it, so it isn't configured again or read now */
+            perUser: boolean;
+        };
         SnippetResponse: {
             /** @description up to 400 characters of the page as indexed: plain text, whatever HTML the file had included, so render it as text */
             text: string;
@@ -881,71 +946,6 @@ export interface components {
         SearchResponse: {
             /** @description best first, a file, a member or a post each (`type`) */
             results: (components["schemas"]["FileResultResponse"] | components["schemas"]["PostResultResponse"])[];
-        };
-        OptionResponse: {
-            value: string;
-            label: string;
-        };
-        FieldResponse: {
-            /** @description the key its answer goes by */
-            key: string;
-            label: string;
-            description: string | null;
-            /** @enum {string} */
-            type: "text" | "url" | "number" | "boolean" | "select";
-            /** @description asked for and never shown again: a password field */
-            secret: boolean;
-            required: boolean;
-            /** @description a select's options */
-            options: components["schemas"]["OptionResponse"][];
-        };
-        KindResponse: {
-            id: string;
-            title: string;
-            description: string | null;
-            fields: components["schemas"]["FieldResponse"][];
-            /** @description many connections of it per owner, or one */
-            multiple: boolean;
-        };
-        ConnectorResponse: {
-            /** @example canvas */
-            id: string;
-            title: string;
-            description: string | null;
-            /** @description someone else's code, yours: its items are its own */
-            personal: boolean;
-            kinds: components["schemas"]["KindResponse"][];
-        };
-        OwnerResponse: {
-            /** @enum {string} */
-            type: "user" | "group";
-            id: string;
-        };
-        ConnectionResponse: {
-            id: string;
-            /** @example canvas */
-            connector: string;
-            kind: string;
-            label: string;
-            owner: components["schemas"]["OwnerResponse"];
-            /** @description what the connector settled, none of it secret */
-            settings: {
-                [key: string]: unknown;
-            };
-            /**
-             * @description rejected: the source refused its credential, configure it again
-             * @enum {string}
-             */
-            status: "active" | "rejected" | "disabled";
-            /**
-             * Format: date-time
-             * @description when the source said its credential stops working
-             */
-            expiresAt: string | null;
-            /** Format: date-time */
-            createdAt: string;
-            /** @description a perUser connector's (your uploads): the hub makes it on first use and writes to it, so it isn't configured again or read now */
-            perUser: boolean;
         };
         RunResponse: {
             id: string;
@@ -1720,51 +1720,6 @@ export interface operations {
             };
         };
     };
-    SearchController_search: {
-        parameters: {
-            query: {
-                /** @description words, a phrase or a code identifier; Latin or Cyrillic, with or without č ć š ž đ */
-                q: string;
-                /** @description course slug: search only there */
-                course?: string;
-                /** @description files (files and archive members) or posts only; both when absent */
-                type?: "files" | "posts";
-                /** @description results, at most */
-                limit?: number;
-                /** @description default: only the courses on My courses or in search; all: every course you read, those in the background too. Ignored with `course` */
-                scope?: "default" | "all";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description files and posts of the courses you read whose text matches, best first */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SearchResponse"];
-                };
-            };
-            /** @description no course of yours by that slug */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description try again later */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     ConnectorsController_list: {
         parameters: {
             query?: never;
@@ -2026,6 +1981,51 @@ export interface operations {
             };
             /** @description the connector makes its connection itself (your uploads'), and its runs are its writes: it isn't read now (code PER_USER_CONNECTOR) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SearchController_search: {
+        parameters: {
+            query: {
+                /** @description words, a phrase or a code identifier; Latin or Cyrillic, with or without č ć š ž đ */
+                q: string;
+                /** @description course slug: search only there */
+                course?: string;
+                /** @description files (files and archive members) or posts only; both when absent */
+                type?: "files" | "posts";
+                /** @description results, at most */
+                limit?: number;
+                /** @description default: only the courses on My courses or in search; all: every course you read, those in the background too. Ignored with `course` */
+                scope?: "default" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description files and posts of the courses you read whose text matches, best first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResponse"];
+                };
+            };
+            /** @description no course of yours by that slug */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description try again later */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

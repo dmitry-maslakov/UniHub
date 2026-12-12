@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DiscoveryService } from '@nestjs/core';
 import type { ConfigType } from '@nestjs/config';
 import { connectorsByName, singleton } from '@app/plugin-sdk/host.js';
-import { transportConfig } from '../../../runs/contracts.js';
+import { transportConfig } from '../../transport.config.js';
 import {
   BuiltinConnectors,
   type FoundBuiltin,

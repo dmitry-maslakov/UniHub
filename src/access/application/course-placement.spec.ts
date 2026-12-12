@@ -1,18 +1,15 @@
-import { FakeBus } from '../../../test/fake-bus.js';
 import {
   AcademicYear,
   type CourseSlug,
-  ListCoursesQuery,
+  type Reader,
 } from '../../catalog/contracts.js';
-import {
-  CoursePlacementsOfQuery,
-  CourseSettingsOfQuery,
-  RemoveCoursePlacementCommand,
-  SetCoursePlacementCommand,
-  type CoursePlacement,
+import type {
+  CourseKey,
+  CoursePlacement,
+  CoursePlacements,
 } from '../../connections/contracts.js';
 import { courseOf, readableOn, topItem, userOf } from './access.fakes.js';
-import { PlaceCourseCommand, PlaceCourseHandler } from './course-placement.js';
+import { CoursePlacing } from './course-placement.js';
 import { IntoItselfError, NotReadableError, TooDeepError } from './errors.js';
 import { MAX_STEPS } from './grouping.js';
 
@@ -24,69 +21,70 @@ const keyOf = (id: string) => ({
 });
 
 // ana reads os, notes and labs, courses of her own;
-// bo reads nothing. Her placements are kept as the commands write them
+// bo reads nothing. Her placements are kept as they're written
 function placing(
   placements: CoursePlacement[] = [],
   more: ReturnType<typeof courseOf>[] = [],
 ) {
   const kept = [...placements];
-  const bus = new FakeBus([
-    [
-      ListCoursesQuery,
-      ({ reader }: ListCoursesQuery) =>
-        userOf(reader) === 'ana'
-          ? [
-              ...more,
-              courseOf('os', [topItem('os-2026')]),
-              courseOf(NOTES, [topItem('notes')]),
-              courseOf(LABS, [topItem('labs')]),
-            ]
-          : [],
-    ],
-    [CourseSettingsOfQuery, () => []],
-    [CoursePlacementsOfQuery, () => kept],
-    [
-      SetCoursePlacementCommand,
-      ({ placement }: SetCoursePlacementCommand) => {
-        kept.push(placement);
+  const written: unknown[] = [];
+  const stored = {
+    of: async () => kept,
+    set: async (userId: string, placement: CoursePlacement) => {
+      written.push(['set', userId, placement]);
+      kept.push(placement);
+    },
+    remove: async (userId: string, top: CourseKey) => {
+      written.push(['remove', userId, top]);
+      return true;
+    },
+  };
+  const placer = new CoursePlacing(
+    readableOn({
+      reads: {
+        courses: async (reader: Reader) =>
+          userOf(reader) === 'ana'
+            ? [
+                ...more,
+                courseOf('os', [topItem('os-2026')]),
+                courseOf(NOTES, [topItem('notes')]),
+                courseOf(LABS, [topItem('labs')]),
+              ]
+            : [],
       },
-    ],
-    [RemoveCoursePlacementCommand, () => ({ changed: true })],
-  ]);
-  const handler = new PlaceCourseHandler(readableOn(bus), bus.commands);
+      placements: stored,
+    }),
+    stored as unknown as CoursePlacements,
+  );
   const place = (
     topItemId: string,
     into: string | null,
     year: number | null = null,
     userId = 'ana',
   ) =>
-    handler.execute(
-      new PlaceCourseCommand(
-        userId,
-        topItemId,
-        into === null ? null : (into as CourseSlug),
-        year === null ? null : AcademicYear.parse(year),
-      ),
+    placer.place(
+      userId,
+      topItemId,
+      into === null ? null : (into as CourseSlug),
+      year === null ? null : AcademicYear.parse(year),
     );
-  const writes = () =>
-    bus.sent.filter(
-      (m) =>
-        m instanceof SetCoursePlacementCommand ||
-        m instanceof RemoveCoursePlacementCommand,
-    );
-  return { place, writes };
+  return { place, writes: () => written };
 }
 
-describe('PlaceCourseHandler', () => {
+describe('CoursePlacing', () => {
   it('places a course in another by the top item it is, for a year, whose course it no longer is', async () => {
     const { place, writes } = placing();
     await place('notes', LABS, 2026);
     expect(writes()).toEqual([
-      new SetCoursePlacementCommand('ana', {
-        ...keyOf('notes'),
-        into: keyOf('labs'),
-        year: AcademicYear.parse(2026),
-      }),
+      [
+        'set',
+        'ana',
+        {
+          ...keyOf('notes'),
+          into: keyOf('labs'),
+          year: AcademicYear.parse(2026),
+        },
+      ],
     ]);
     // notes is in labs' course now: its own is gone
     await expect(place('labs', NOTES)).rejects.toBeInstanceOf(NotReadableError);
@@ -129,9 +127,7 @@ describe('PlaceCourseHandler', () => {
       { ...keyOf('notes'), into: keyOf('os-2026'), year: null },
     ]);
     await place('notes', null);
-    expect(writes()).toEqual([
-      new RemoveCoursePlacementCommand('ana', keyOf('notes')),
-    ]);
+    expect(writes()).toEqual([['remove', 'ana', keyOf('notes')]]);
   });
 
   it('refuses a course at the end of a chain longer than is followed', async () => {

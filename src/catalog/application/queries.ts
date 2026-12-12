@@ -1,4 +1,3 @@
-import { Query } from '@nestjs/cqrs';
 import type { ContentHash, Json, MediaType } from '@app/kernel';
 import type { LinkScope } from './access.queries.js';
 
@@ -49,13 +48,6 @@ export interface CourseDto {
   tops: TopItemDto[];
 }
 
-// a reader's courses, by name
-export class ListCoursesQuery extends Query<CourseDto[]> {
-  constructor(public readonly reader: Reader) {
-    super();
-  }
-}
-
 // An item under a top item, with no content: a post, a page, a folder, an
 // event, a file the source shows and doesn't give. `parentId` is the item
 // it is under, null when it's right under its top item
@@ -71,32 +63,8 @@ export interface CourseItemDto {
   sourceUpdatedAt: Date | null;
   meta: Json | null;
   attrs: Json | null;
-  // its text (GetTextQuery), when the connector sent one
+  // its text (CourseReads.text()), when the connector sent one
   textHash: string | null;
-}
-
-// The items of these top items the reader reads, newest first, without
-// those that have content (files)
-export class ListCourseItemsQuery extends Query<CourseItemDto[]> {
-  constructor(
-    public readonly reader: Reader,
-    public readonly rootIds: readonly string[],
-    public readonly offset: number,
-    public readonly limit: number,
-  ) {
-    super();
-  }
-}
-
-// one of them by its id, null when the reader reads it through no link under
-// a top item, or it has content
-export class GetCourseItemQuery extends Query<CourseItemDto | null> {
-  constructor(
-    public readonly reader: Reader,
-    public readonly itemId: string,
-  ) {
-    super();
-  }
 }
 
 // An item under a top item with content: a link of it the reader reads
@@ -117,30 +85,6 @@ export interface CourseFileDto {
   contentHash: ContentHash | null;
 }
 
-// their files by path and name; with `parentId`, those right under it
-export class ListCourseFilesQuery extends Query<CourseFileDto[]> {
-  constructor(
-    public readonly reader: Reader,
-    public readonly rootIds: readonly string[],
-    public readonly offset: number,
-    public readonly limit: number,
-    public readonly parentId?: string,
-  ) {
-    super();
-  }
-}
-
-// one file by its id, null when the reader reads it through no link under a
-// top item, or it has no content
-export class GetCourseFileQuery extends Query<CourseFileDto | null> {
-  constructor(
-    public readonly reader: Reader,
-    public readonly itemId: string,
-  ) {
-    super();
-  }
-}
-
 // A file's bytes as the counts of what processors have read need them
 export interface CourseContentDto {
   rootId: string;
@@ -149,40 +93,9 @@ export interface CourseContentDto {
   mime: MediaType | null;
 }
 
-// the files the reader reads whose bytes the hub has, of these top items or
-// of all, in no order
-export class ListCourseContentsQuery extends Query<CourseContentDto[]> {
-  constructor(
-    public readonly reader: Reader,
-    public readonly rootIds: readonly string[] | null,
-  ) {
-    super();
-  }
-}
-
 // A content (bytes) the reader reads under some of `rootIds` that they read
 // under a candidate top item too, once per candidate holding it
 export interface SharedContentDto {
   candidateRootId: string;
   hash: ContentHash;
-}
-
-// What a course shares with others by content, as the reader reads both
-// (access's suggestedInto): only the links their scope reads count on
-// either side, so it tells nothing of what anyone else reads
-export class SharedContentQuery extends Query<SharedContentDto[]> {
-  constructor(
-    public readonly reader: Reader,
-    public readonly rootIds: readonly string[],
-    public readonly candidateRootIds: readonly string[],
-  ) {
-    super();
-  }
-}
-
-// a text items name by its sha256, null for one the hub doesn't keep
-export class GetTextQuery extends Query<string | null> {
-  constructor(public readonly hash: string) {
-    super();
-  }
 }

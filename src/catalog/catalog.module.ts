@@ -7,46 +7,16 @@ import { RunWriter } from './application/run-writer.js';
 import { LifecycleSchedule } from './infrastructure/lifecycle.schedule.js';
 import { ConnectionFacts, RunLog } from './infrastructure/run-facts.js';
 import { RunStore } from './infrastructure/run.store.js';
-import {
-  SetsInUseHandler,
-  VisibleHashesHandler,
-} from './infrastructure/read/access.read.js';
-import {
-  ContentNamesHandler,
-  HeldContentsHandler,
-  LinkedTextHandler,
-  ListFindingsHandler,
-  ListLinkedContentsHandler,
-  ListLinkedTextsHandler,
-  TextNamesHandler,
-} from './infrastructure/read/content.read.js';
-import { ListCoursesHandler } from './infrastructure/read/courses.read.js';
-import {
-  GetCourseFileHandler,
-  ListCourseContentsHandler,
-  SharedContentHandler,
-  ListCourseFilesHandler,
-} from './infrastructure/read/files.read.js';
-import {
-  GetCourseItemHandler,
-  GetTextHandler,
-  ListCourseItemsHandler,
-} from './infrastructure/read/items.read.js';
-import { OwnUsageHandler } from './application/own.handlers.js';
-import {
-  OwnItemHandler,
-  OwnSubtreeHandler,
-} from './infrastructure/read/own.read.js';
-import {
-  GetFileHandler,
-  GetItemHandler,
-  GetPortalCourseHandler,
-} from './infrastructure/read/records.read.js';
+import { AccessReads } from './infrastructure/read/access.read.js';
+import { ContentReads } from './infrastructure/read/content.read.js';
+import { CourseReads } from './infrastructure/read/courses.read.js';
+import { OwnReads } from './infrastructure/read/own.read.js';
+import { RecordReads } from './infrastructure/read/records.read.js';
 
 // What connectors report, as items and the links connections have to
-// them (connectors-v3.md, §2-§4). Runs
-// write through RunWriter; queries read the database straight into what
-// other modules get.
+// them (connectors-v3.md, §2-§4). Runs write through RunWriter; the reads
+// (infrastructure/read) take the database straight into what other modules
+// get.
 @Module({
   imports: [ConfigModule.forFeature(catalogConfig), StorageModule],
   providers: [
@@ -56,30 +26,19 @@ import {
     RunStore,
     ConnectionFacts,
     RunLog,
-    ListCoursesHandler,
-    ListCourseItemsHandler,
-    GetCourseItemHandler,
-    GetTextHandler,
-    ListCourseFilesHandler,
-    GetCourseFileHandler,
-    ListCourseContentsHandler,
-    SharedContentHandler,
-    GetPortalCourseHandler,
-    GetItemHandler,
-    GetFileHandler,
-    SetsInUseHandler,
-    VisibleHashesHandler,
-    ContentNamesHandler,
-    HeldContentsHandler,
-    ListLinkedContentsHandler,
-    LinkedTextHandler,
-    ListLinkedTextsHandler,
-    TextNamesHandler,
-    ListFindingsHandler,
-    OwnItemHandler,
-    OwnSubtreeHandler,
-    OwnUsageHandler,
+    CourseReads,
+    AccessReads,
+    ContentReads,
+    RecordReads,
+    OwnReads,
   ],
-  exports: [RunWriter],
+  exports: [
+    RunWriter,
+    CourseReads,
+    AccessReads,
+    ContentReads,
+    RecordReads,
+    OwnReads,
+  ],
 })
 export class CatalogModule {}
