@@ -12,7 +12,7 @@ import {
   TOKEN,
 } from '@app/plugins/canvas/canvas.fakes.js';
 import { SecretsVault } from '../src/connections/domain/secrets-vault.js';
-import { BuiltinRunners } from '../src/runs/application/ports.js';
+import { BuiltinRunners } from '../src/runs/infrastructure/in-process/sdk-builtin-runners.js';
 import type { Mail } from '../src/identity/domain/mailer.js';
 import { RunRequestedEvent } from '../src/connections/contracts.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';

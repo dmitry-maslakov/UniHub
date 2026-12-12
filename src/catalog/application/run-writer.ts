@@ -32,8 +32,8 @@ import {
   type ContentAnswer,
 } from '../domain/run/lease.js';
 import type { RunCtx } from '../domain/run/run-ctx.js';
-import { RunStore, type LinkRow } from '../domain/run/run.store.js';
-import { ConnectionFacts, RunLog } from './run.ports.js';
+import { ConnectionFacts, RunLog } from '../infrastructure/run.ports.js';
+import { RunStore, type LinkRow } from '../infrastructure/run.store.js';
 
 const sha256 = (text: string) =>
   createHash('sha256').update(text).digest('hex');

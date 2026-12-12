@@ -2,7 +2,7 @@ import { Inject } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import { QueryHandler, type IQueryHandler } from '@nestjs/cqrs';
 import { catalogConfig } from '../catalog.config.js';
-import { RunStore } from '../domain/run/run.store.js';
+import { RunStore } from '../infrastructure/run.store.js';
 import { OwnUsageQuery, type OwnUsageDto } from './own.queries.js';
 
 // what the run writer holds a personal connection to, counted as it counts

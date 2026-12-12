@@ -8,11 +8,14 @@ import {
   NoRunnableConnectionError,
   RunActiveError,
 } from '../domain/errors.js';
-import { Run, RunRepository, runState } from '../domain/run.js';
+import { Run, runState } from '../domain/run.js';
 import { runsConfig } from '../runs.config.js';
-import { ConnectionsPort, OpenedLeases, RunMetrics } from './ports.js';
 import { RunSessions, type RunSession } from './run-sessions.js';
 import { ctxOf } from './runs.js';
+import { RunConnections } from '../infrastructure/connections.adapter.js';
+import { RunMetrics } from '../infrastructure/otel-run-metrics.js';
+import { RunRepository } from '../infrastructure/prisma-run.repository.js';
+import { OpenedLeases } from '../infrastructure/redis-opened-leases.js';
 
 // A user's write to a connection of their own (an upload, a folder
 // renamed), as a run of its own (connectors-v3.md, §8): one row of the Run
@@ -29,7 +32,7 @@ export class UserRuns {
   constructor(
     private readonly runs: RunRepository,
     private readonly leases: OpenedLeases,
-    private readonly connections: ConnectionsPort,
+    private readonly connections: RunConnections,
     private readonly sessions: RunSessions,
     private readonly writer: RunWriter,
     private readonly metrics: RunMetrics,

@@ -2,7 +2,7 @@ import { Injectable, Scope } from '@nestjs/common';
 import { DiscoveryModule } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { Connector, type ConnectsSource } from '@app/plugin-sdk';
-import { SdkBuiltinRunners } from './sdk-builtin-runners.js';
+import { BuiltinRunners } from './sdk-builtin-runners.js';
 
 const manifest = (connector: string) => ({
   connector,
@@ -33,12 +33,12 @@ class Transient extends Wiki {}
 async function runners(...providers: (typeof Wiki)[]) {
   const app = await Test.createTestingModule({
     imports: [DiscoveryModule],
-    providers: [SdkBuiltinRunners, ...providers],
+    providers: [BuiltinRunners, ...providers],
   }).compile();
-  return app.get(SdkBuiltinRunners);
+  return app.get(BuiltinRunners);
 }
 
-describe('SdkBuiltinRunners', () => {
+describe('BuiltinRunners', () => {
   it("are the sdk's @Connector providers, by the names they describe themselves by", async () => {
     const found = await runners(Wiki);
     expect(found.names()).toEqual(['wiki']);

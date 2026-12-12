@@ -8,14 +8,11 @@ import {
   NoSuchConnectionError,
   RunConnectionQuery,
 } from '../../connections/contracts.js';
-import { ConnectionsPort } from '../application/ports.js';
 
 // What runs asks of connections, over the buses
 @Injectable()
-export class CqrsConnections extends ConnectionsPort {
-  constructor(private readonly queries: QueryBus) {
-    super();
-  }
+export class RunConnections {
+  constructor(private readonly queries: QueryBus) {}
 
   runners() {
     return this.queries.execute(new ConnectorsQuery());

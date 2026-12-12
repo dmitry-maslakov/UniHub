@@ -11,7 +11,7 @@ import request from 'supertest';
 import { RunRequestedEvent } from '../src/connections/contracts.js';
 import { PLUGINS_QUEUE } from '../src/processing/infrastructure/plugins.queue.js';
 import { SEARCH_INDEX_QUEUE } from '../src/processing/infrastructure/search/search-index.queue.js';
-import { BullmqRunQueues } from '../src/runs/infrastructure/bullmq/run-queues.js';
+import { RunQueue } from '../src/runs/infrastructure/bullmq/run-queues.js';
 import { RUN_SCHEDULES_QUEUE } from '../src/runs/infrastructure/bullmq/run-schedules.js';
 import { bootApp, bootWorker } from './app.js';
 import { testEnv } from './env.js';
@@ -33,7 +33,7 @@ const workers = (app: INestApplicationContext) =>
       app.get<Queue>(getQueueToken(RUN_SCHEDULES_QUEUE)),
       app.get<Queue>(getQueueToken(PLUGINS_QUEUE)),
       app.get<Queue>(getQueueToken(SEARCH_INDEX_QUEUE)),
-      app.get(BullmqRunQueues).queue(FAKE_CONNECTOR),
+      app.get(RunQueue).queue(FAKE_CONNECTOR),
     ].map(
       async (queue) =>
         (await queue.getWorkers()).filter((w) => w.db === db).length,
@@ -76,7 +76,7 @@ describe('roles', () => {
       ]),
     );
     const [run] = await runsOf(api, connectionId);
-    const runs = api.get(BullmqRunQueues).queue(FAKE_CONNECTOR);
+    const runs = api.get(RunQueue).queue(FAKE_CONNECTOR);
     expect(await runs.getJobState(run.id)).toBe('waiting');
 
     // nothing here takes it: no workers, no relay, nothing scheduled

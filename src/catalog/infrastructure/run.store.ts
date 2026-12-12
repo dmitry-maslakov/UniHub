@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectTransactionHost } from '@nestjs-cls/transactional';
 import { Outbox } from '@nestjs/outbox';
-import type { ContentHash } from '@app/kernel';
+import type { ContentHash, Json } from '@app/kernel';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { PrismaTxHost } from '../../platform/database/prisma.service.js';
 import {
@@ -11,11 +11,31 @@ import {
 } from '../domain/events.js';
 import type { Deferred } from '../domain/run/finish.js';
 import type { Place } from '../domain/run/item.js';
-import {
-  RunStore,
-  type ContentRefRow,
-  type LinkRow,
-} from '../domain/run/run.store.js';
+import type { Lease } from '../domain/run/lease.js';
+
+// A link's columns as a run writes them (connectors-v3.md, §2: what may
+// depend on who looks)
+export interface LinkRow {
+  itemId: string;
+  parentId: string | null;
+  rootId: string | null;
+  type: string;
+  title: string;
+  url: string | null;
+  mime: string | null;
+  size: number | null;
+  publishedAt: Date | null;
+  sourceUpdatedAt: Date | null;
+  meta: Json | null;
+  attrs: Json | null;
+  textHash: string | null;
+  contentRefId: string | null;
+}
+
+export interface ContentRefRow extends Lease {
+  id: string;
+  hash: string | null;
+}
 
 const json = (value: LinkRow['meta']) =>
   value === null ? Prisma.DbNull : (value as Prisma.InputJsonValue);
@@ -55,14 +75,16 @@ const andUnder = (connectionId: string, itemIds: string[]) => Prisma.sql`
   WHERE id IN (SELECT id FROM under)
     OR ("connectionId" = ${connectionId} AND "itemId" = ANY(${itemIds}::text[]))`;
 
+// Where a run's writes go: items, links, texts, content refs and sets, by
+// the hub's ids. "Under" an item is every link of the connection below it
+// by parents, at any depth; under no item (null), the whole connection.
+// Writes go through the transaction of the unit of work they're in.
 @Injectable()
-export class PrismaRunStore extends RunStore {
+export class RunStore {
   constructor(
     @InjectTransactionHost() private readonly txHost: PrismaTxHost,
     private readonly outbox: Outbox,
-  ) {
-    super();
-  }
+  ) {}
 
   private get tx() {
     return this.txHost.tx;

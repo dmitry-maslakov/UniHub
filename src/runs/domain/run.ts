@@ -175,27 +175,6 @@ export function notBefore(last: RunState | null, now: Date): Date | null {
   return at && at > now ? at : null;
 }
 
-// Runs as they're kept. A run's progress (upserts, blobs, bytes) and the
-// failure it reported are the run writer's to write; saving a run writes
-// how it stands, and only over the status it was read with: false when
-// another process moved it on meanwhile
-export abstract class RunRepository {
-  // RunActiveError when the connection has one waiting or going already
-  abstract add(run: Run): Promise<void>;
-  abstract find(id: string): Promise<Run | null>;
-  abstract byTokenHash(tokenHash: string): Promise<Run | null>;
-  // the connection's one waiting or going, null for none
-  abstract activeOf(connectionId: string): Promise<Run | null>;
-  // the connection's last run that ended, null for none
-  abstract lastEnded(connectionId: string): Promise<Run | null>;
-  abstract save(run: Run, was: RunStatus): Promise<boolean>;
-  // runs going with no job, the ones connectors opened
-  abstract opened(): Promise<Run[]>;
-  // runs of a queue's job, waiting or going: to queue the ones whose job
-  // is gone again
-  abstract ofJobs(): Promise<Run[]>;
-}
-
 // A connection's state as a run is given it and its Finish is checked
 // against: none (null) before its first run saved one, which the table
 // keeps as {}
