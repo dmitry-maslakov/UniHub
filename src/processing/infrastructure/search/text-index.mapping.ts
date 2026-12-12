@@ -7,47 +7,17 @@ import type { API, Types } from '@opensearch-project/opensearch';
 // as they were.
 export const GENERATION = 1;
 
-// the embedder whose vectors the index holds (EMBEDDING_MODEL and
-// EMBEDDING_DIMENSIONS); none for BM25 only
-export type Vectors = { model: string; dimensions: number } | null;
-
-// Another model, or the same one at another revision, is another index:
-// vectors of two models never mix in one.
-export const indexName = (prefix: string, vectors: Vectors) =>
-  `${prefix}-texts-g${GENERATION}-${vectors ? `${vectors.model}-${vectors.dimensions}` : 'bm25'}`;
+// The texts' index: BM25, named as it was when vectors were an option, so
+// it isn't made anew
+export const indexName = (prefix: string) =>
+  `${prefix}-texts-g${GENERATION}-bm25`;
 
 // The records' own index (records.ts: items' texts, names of bytes, trees'
-// paths), with a generation of its own: keyed by sha256 since connectors
-// v3, they're made anew from Postgres there, while the processors' chunks
-// and their vectors stay where they are. The texts' index may still hold
-// records of before (OpenSearchTextIndex takes them out).
+// paths), with a generation of its own
 export const RECORDS_GENERATION = 1;
 
-export const recordsIndexName = (prefix: string, vectors: Vectors) =>
-  `${prefix}-records-g${RECORDS_GENERATION}-${vectors ? `${vectors.model}-${vectors.dimensions}` : 'bm25'}`;
-
-export const pipelineName = (prefix: string) => `${prefix}-hybrid`;
-
-// How a hybrid search's scores are put together: each part's made 0 to 1
-// over its hits (knn always gives its k nearest, so the best of them is 1
-// whatever it is), then their mean, a weight per part. Changed by putting
-// it again with a new version, no new generation.
-export const PIPELINE = {
-  description:
-    'UniHub hybrid: min_max, then arithmetic_mean of (words, meaning)',
-  version: 1,
-  phase_results_processors: [
-    {
-      'normalization-processor': {
-        normalization: { technique: 'min_max' },
-        combination: {
-          technique: 'arithmetic_mean',
-          parameters: { weights: [0.5, 0.5] },
-        },
-      },
-    },
-  ],
-} satisfies API.SearchPipeline_Put_Request['body'];
+export const recordsIndexName = (prefix: string) =>
+  `${prefix}-records-g${RECORDS_GENERATION}-bm25`;
 
 // The same folding in every analyzer, so that Cyrillic, Latin and Latin
 // without č ć š ž đ give the same tokens. Stock lowercase and asciifolding
@@ -140,34 +110,23 @@ const analysis: Types.Indices_Common.IndexSettingsAnalysis = {
   },
 };
 
-// Chunks of texts, with their vectors when there's an embedder, and a
-// manifest per text; the records' chunks (an item's text's with vectors
-// too) and a manifest per record (text-index.documents.ts), each in an
+// Chunks of texts and a manifest per text; the records' chunks and a
+// manifest per record (text-index.documents.ts), each in an
 // index of its own of the same mapping, which a search reads both of. The
 // body of PUT /<index>; `_meta` says what made it.
-const bodyOf = (
-  vectors: Vectors,
-  made: { generation: number; of?: 'records' },
-) =>
+const bodyOf = (made: { generation: number; of?: 'records' }) =>
   ({
     settings: {
       index: {
         number_of_shards: 1,
         number_of_replicas: 0,
-        ...(vectors && { knn: true }),
         'highlight.max_analyzed_offset': 1_000_000,
       },
       analysis,
     },
     mappings: {
       dynamic: 'strict',
-      _meta: {
-        ...made,
-        ...(vectors && {
-          model: vectors.model,
-          dimensions: vectors.dimensions,
-        }),
-      },
+      _meta: made,
       properties: {
         // what a hit is: the content a text, a name or a path is of, or an
         // item's text
@@ -176,11 +135,10 @@ const bodyOf = (
         version: { type: 'integer' },
         page: { type: 'integer' },
         // a record's: a text, a title or a tree, its hash, what it was made
-        // from, a digest of its chunks, and a title's name or a tree's member
+        // from (its chunks too), and a title's name or a tree's member
         kind: { type: 'keyword' },
         record: { type: 'keyword' },
         fingerprint: { type: 'keyword' },
-        digest: { type: 'keyword' },
         member: { type: 'keyword' },
         chunk: { type: 'integer' },
         chunks: { type: 'integer' },
@@ -198,29 +156,11 @@ const bodyOf = (
             },
           },
         },
-        ...(vectors && {
-          // HNSW in Lucene, which filters before it searches, so the
-          // contents' filter keeps knn's k nearest (m and ef_construction as
-          // recall was measured)
-          vector: {
-            type: 'knn_vector',
-            dimension: vectors.dimensions,
-            space_type: 'cosinesimil',
-            method: {
-              name: 'hnsw',
-              engine: 'lucene',
-              parameters: { m: 16, ef_construction: 100 },
-            },
-          },
-        }),
       },
     },
   }) satisfies API.Indices_Create_RequestBody;
 
-export const indexBody = (vectors: Vectors) =>
-  bodyOf(vectors, {
-    generation: GENERATION,
-  });
+export const indexBody = () => bodyOf({ generation: GENERATION });
 
-export const recordsIndexBody = (vectors: Vectors) =>
-  bodyOf(vectors, { generation: RECORDS_GENERATION, of: 'records' });
+export const recordsIndexBody = () =>
+  bodyOf({ generation: RECORDS_GENERATION, of: 'records' });

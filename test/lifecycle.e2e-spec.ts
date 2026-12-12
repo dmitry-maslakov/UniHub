@@ -10,7 +10,7 @@ import { OPENSEARCH } from '../src/platform/search/opensearch.module.js';
 import { recordsIndexName } from '../src/processing/infrastructure/search/text-index.mapping.js';
 import { BlobStore } from '../src/storage/contracts.js';
 import { bootApp } from './app.js';
-import { testEnv, testVectors } from './env.js';
+import { testEnv } from './env.js';
 import { FakePluginsModule } from './fake-plugins.js';
 import { published } from './outbox.js';
 import { sha256 } from './sha256.js';
@@ -22,7 +22,7 @@ import { sourceOf, type Source } from './sources.js';
 // ReleaseContent's unit specs'.
 
 const connector = 'lifecycle-test';
-const records = recordsIndexName(testEnv.OPENSEARCH_INDEX_PREFIX, testVectors);
+const records = recordsIndexName(testEnv.OPENSEARCH_INDEX_PREFIX);
 const WAIT = { timeout: 30_000, interval: 200 };
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;

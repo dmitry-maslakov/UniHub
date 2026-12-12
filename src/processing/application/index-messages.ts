@@ -1,4 +1,4 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import {
   CONTENT_REFERENCED,
   CONTENT_UNREFERENCED,
@@ -31,16 +31,13 @@ export function recordsOf(message: Message): RecordRef[] {
 
 // What the search index makes of a message the plugins get too: a job for
 // each record it changed, under the message's id, so one the relay
-// publishes again is queued once. None with search off.
+// publishes again is queued once.
 @Injectable()
 export class IndexMessages {
-  constructor(
-    // none when search is off
-    @Optional() private readonly queue?: TextIndexQueue,
-  ) {}
+  constructor(private readonly queue: TextIndexQueue) {}
 
   async publish(messageId: string, message: Message) {
     for (const record of recordsOf(message))
-      await this.queue?.enqueueRecord(record, messageId);
+      await this.queue.enqueueRecord(record, messageId);
   }
 }

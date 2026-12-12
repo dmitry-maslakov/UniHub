@@ -21,18 +21,10 @@ const SNIPPET_CHARS = 400;
 // every analysis of the text: exact forms, stems, identifiers
 const FIELDS = [
   'text',
-  ...Object.keys(indexBody(null).mappings.properties.text.fields).map(
+  ...Object.keys(indexBody().mappings.properties.text.fields).map(
     (field) => `text.${field}`,
   ),
 ];
-// the chunks knn takes, nearest first, and as many of the words' hits: past
-// the 50 contents a search answers at most, as a content's best chunks are
-// often several
-const DEPTH = 100;
-// how many candidates HNSW looks at: under a filter that keeps a tenth of
-// the chunks, 256 found all of the true nearest (100 found 97%)
-const EF_SEARCH = 256;
-
 // what's read of a chunk: the page of a text it's on, or the record it's of
 type PageDoc = Pick<RepresentationKey, 'processor' | 'version'> &
   Pick<TextChunk, 'page'>;
@@ -145,9 +137,7 @@ export const termsOf = (
 
 const kind = (kind: RecordKind) => ({ term: { kind } });
 
-// The chunks of these hashes only, filtered in the query itself: a
-// post_filter would cut knn's k nearest down afterwards, to few or none.
-// Of bytes, their texts by the processors on, their names, and the paths of
+// The chunks of these hashes only. Of bytes, their texts by the processors on, their names, and the paths of
 // an archive's members (by the archive's hash, its record); of items, their
 // texts and titles. A title is keyed by a hash alone, the index can't tell
 // bytes' from a text's: it is looked through for either, and the reader's
@@ -188,7 +178,7 @@ const among = ({
   } satisfies Types.Common_QueryDsl.QueryContainer;
 };
 
-// BM25 alone: no vector for the query, or an index without vectors
+// BM25 on the words, among the hashes the caller may read
 export const keywordBody = (query: TextQuery) =>
   ({
     size: query.size,
@@ -197,49 +187,11 @@ export const keywordBody = (query: TextQuery) =>
     collapse,
   }) satisfies API.Search_RequestBody;
 
-// The words and the meaning, scored apart and put together by the hybrid
-// pipeline (text-index.mapping.ts), a part each. The filter is the hybrid
-// query's own, which OpenSearch applies to both parts, knn's before it
-// picks its nearest.
-export const hybridBody = (query: TextQuery & { vector: number[] }) =>
-  ({
-    size: query.size,
-    _source: ['hash'],
-    query: {
-      hybrid: {
-        filter: among(query),
-        pagination_depth: DEPTH,
-        queries: [
-          words(query.text),
-          {
-            knn: {
-              vector: {
-                vector: query.vector,
-                k: DEPTH,
-                method_parameters: { ef_search: EF_SEARCH },
-              },
-            },
-          },
-        ],
-      },
-    },
-    collapse,
-  }) satisfies API.Search_RequestBody;
-
-// By meaning too with the query's vector, into an index that has them (one
-// with a pipeline); by the words alone otherwise
-export const searchRequest = (query: TextQuery, pipeline: string | null) => {
-  const { vector } = query;
-  return vector && pipeline
-    ? { search_pipeline: pipeline, body: hybridBody({ ...query, vector }) }
-    : { body: keywordBody(query) };
-};
-
 // the first of each, the best, up to PAGES
 const firstOf = <T>(items: T[], by: (item: T) => string) =>
   [...Map.groupBy(items, by).values()].slice(0, PAGES).map(([first]) => first);
 
-// A content per hit, as both bodies collapse them, its chunks the inner
+// A content per hit, as the body collapses them, its chunks the inner
 // hits named pages, each with a fragment (no_match_size gives one to every
 // chunk): its texts' as its best pages, each by the best of its chunks
 // there, and its records' as they are, each by its best chunk, a tree's

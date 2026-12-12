@@ -2062,7 +2062,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description files and posts of the courses you read whose text matches, best first; with search by meaning on, up to `limit` even when none has the words, the nearest by meaning */
+            /** @description files and posts of the courses you read whose text matches, best first */
             200: {
                 headers: {
                     [name: string]: unknown;

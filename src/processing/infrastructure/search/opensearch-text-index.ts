@@ -2,30 +2,19 @@ import { isDeepStrictEqual } from 'node:util';
 import { Inject, Injectable } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import type { API, Client, Types } from '@opensearch-project/opensearch';
-import pRetry from 'p-retry';
 import type { ContentHash, PluginName } from '@app/kernel';
 import { opensearchConfig } from '../../../platform/search/opensearch.config.js';
 import { OPENSEARCH } from '../../../platform/search/opensearch.module.js';
-import {
-  TextIndex,
-  type IndexedChunk,
-  type IndexedRecordChunk,
-  type TextQuery,
-} from '../../application/ports.js';
+import { TextIndex, type TextQuery } from '../../application/ports.js';
+import type { TextChunk } from '../../domain/chunks.js';
 import {
   refId,
+  type RecordChunk,
   type RecordKey,
-  type RecordManifest,
   type RecordRef,
 } from '../../domain/records.js';
 import type { RepresentationKey } from '../../domain/representation.js';
-import { textSearchConfig } from '../../text-search.config.js';
-import {
-  bulkError,
-  isAlreadyThere,
-  isGone,
-  translated,
-} from './opensearch-errors.js';
+import { bulkError, isAlreadyThere, translated } from './opensearch-errors.js';
 import {
   chunkDocs,
   firstChunk,
@@ -40,12 +29,10 @@ import {
 import {
   indexBody,
   indexName,
-  PIPELINE,
-  pipelineName,
   recordsIndexBody,
   recordsIndexName,
 } from './text-index.mapping.js';
-import { contentHits, searchRequest } from './text-index.search.js';
+import { contentHits, keywordBody } from './text-index.search.js';
 
 // documents per bulk request
 const BULK = 200;
@@ -62,47 +49,33 @@ interface KeysPage<K> {
 
 // a record's manifest, as putRecord() wrote it
 type RecordFields = Omit<RecordKey, 'id'> & { record: RecordKey['id'] };
-type ManifestFields = RecordFields & { digest: string; chunks: number };
+type ManifestFields = RecordFields & { chunks: number };
 
-// The records of the texts' index from before they had one of their own:
-// keyed by catalog's ids, of kinds no search asks for but a tree's
-const LEGACY_RECORDS = { exists: { field: 'kind' } };
-
-// The indices, the texts' and the records', and with vectors the hybrid
-// search pipeline, made when first used, and made again when a write or a
-// read finds any gone (then tried once more), so the app starts while
-// OpenSearch is away and outlives a new volume or a deleted index or
-// pipeline. A search reads both indices.
+// The indices, the texts' and the records', made when first written to, so
+// the app starts while OpenSearch is away, and by every ensure() (the
+// hourly ReconcileIndex), which brings back one lost meanwhile. A search
+// reads both indices.
 @Injectable()
 export class OpenSearchTextIndex extends TextIndex {
   private readonly index: string;
-  private readonly body: ReturnType<typeof indexBody>;
   private readonly records: string;
-  private readonly recordsBody: ReturnType<typeof recordsIndexBody>;
-  // none without vectors: a keyword search takes no pipeline
-  private readonly pipeline: string | null;
   private ensured?: Promise<void>;
 
   constructor(
     @Inject(OPENSEARCH) private readonly client: Client,
     @Inject(opensearchConfig.KEY)
     { prefix }: ConfigType<typeof opensearchConfig>,
-    @Inject(textSearchConfig.KEY)
-    { embedding }: ConfigType<typeof textSearchConfig>,
   ) {
     super();
-    this.index = indexName(prefix, embedding);
-    this.body = indexBody(embedding);
-    this.records = recordsIndexName(prefix, embedding);
-    this.recordsBody = recordsIndexBody(embedding);
-    this.pipeline = embedding && pipelineName(prefix);
+    this.index = indexName(prefix);
+    this.records = recordsIndexName(prefix);
   }
 
   ensure() {
     return this.translating(() => this.create());
   }
 
-  put(key: RepresentationKey, chunks: readonly IndexedChunk[]) {
+  put(key: RepresentationKey, chunks: readonly TextChunk[]) {
     return this.onIndex(() =>
       this.writing(
         chunkDocs(key, chunks),
@@ -129,8 +102,8 @@ export class OpenSearchTextIndex extends TextIndex {
       ),
     );
     if (!body.found) return null;
-    const { record, chunks: _, ...manifest } = body._source as ManifestFields;
-    return { ...manifest, id: record } as RecordManifest;
+    const { record, chunks: _, ...key } = body._source as ManifestFields;
+    return { ...key, id: record } as RecordKey;
   }
 
   // As a text is written, but a record's manifest waits for the refresh
@@ -139,27 +112,14 @@ export class OpenSearchTextIndex extends TextIndex {
   // (gets are real-time, searches aren't) and is searchable within the
   // second. One whose manifest is missing but whose chunks aren't, a write
   // that failed partway, is replaced as well.
-  putRecord(manifest: RecordManifest, chunks: readonly IndexedRecordChunk[]) {
+  putRecord(key: RecordKey, chunks: readonly RecordChunk[]) {
     return this.onIndex(async () =>
       this.writing(
-        recordDocs(manifest, chunks),
-        recordManifest(manifest, chunks.length),
-        (await this.isThere(manifest))
-          ? recordOf(manifest, manifest.digest)
-          : null,
+        recordDocs(key, chunks),
+        recordManifest(key, chunks.length),
+        (await this.isThere(key)) ? recordOf(key, key.fingerprint) : null,
         this.records,
       ),
-    );
-  }
-
-  // its chunks are as they were, so nothing waits on a refresh
-  async putRecordFingerprint(key: RecordKey) {
-    await this.onIndex(() =>
-      this.client.update({
-        index: this.records,
-        id: refId(key),
-        body: { doc: { fingerprint: key.fingerprint } },
-      }),
     );
   }
 
@@ -184,37 +144,27 @@ export class OpenSearchTextIndex extends TextIndex {
       yield { ...key, id: record } as RecordKey;
   }
 
-  // Not after making sure of the index, which waits the client's 30 s on a
-  // stuck node (twice): a search finds the index or the pipeline gone by
-  // itself, answered at once, and only then makes them. One of another
+  // Not after making sure of the indices, which waits the client's 30 s on
+  // a stuck node: one not made yet has nothing to find. One of another
   // mapping is for the writes to refuse.
   async search(query: TextQuery) {
-    const { body } = await this.onIndex(
-      () =>
-        this.client.search(
-          {
-            index: [this.index, this.records],
-            ...searchRequest(query, this.pipeline),
-          },
-          { requestTimeout: SEARCH_TIMEOUT_MS },
-        ),
-      { first: false },
+    const { body } = await this.translating(() =>
+      this.client.search(
+        {
+          index: [this.index, this.records],
+          ignore_unavailable: true,
+          body: keywordBody(query),
+        },
+        { requestTimeout: SEARCH_TIMEOUT_MS },
+      ),
     );
     return contentHits(body.hits.hits);
   }
 
-  // The pipeline put (the same again is harmless) and the indices with
-  // their generation's mapping, each made if missing; then the texts'
-  // index rid of the records it held before they had their own.
+  // the indices with their generation's mapping, each made if missing
   private async create() {
-    if (this.pipeline)
-      await this.client.searchPipeline.put({
-        id: this.pipeline,
-        body: PIPELINE,
-      });
-    await this.made(this.index, this.body);
-    await this.made(this.records, this.recordsBody);
-    await this.deleting(this.index, LEGACY_RECORDS);
+    await this.made(this.index, indexBody());
+    await this.made(this.records, recordsIndexBody());
   }
 
   // One of this generation made before a field was added gets it: putting
@@ -225,8 +175,7 @@ export class OpenSearchTextIndex extends TextIndex {
     });
     const { body: mapping } = await this.client.indices.getMapping({ index });
     // made by hand, or by a write to a node left to create unihub-* indices
-    // (the compose files tell it not to): not this generation's analyzers,
-    // nor this model's vectors
+    // (the compose files tell it not to): not this generation's analyzers
     if (!isDeepStrictEqual(mapping[index]?.mappings._meta, body.mappings._meta))
       throw new Error(`index ${index} exists with another mapping: delete it`);
     await this.client.indices.putMapping({
@@ -236,8 +185,7 @@ export class OpenSearchTextIndex extends TextIndex {
   }
 
   // A text's or a record's chunks, BULK a request, then its manifest, then
-  // the documents of its other versions dropped, if it has any. Called in
-  // one try, so an index gone midway is filled anew. The manifest comes only
+  // the documents of its other versions dropped, if it has any. The manifest comes only
   // once every chunk is in (bulk isn't atomic); before a drop its refresh
   // shows the chunks to it and to a search.
   private async writing(
@@ -296,25 +244,12 @@ export class OpenSearchTextIndex extends TextIndex {
     return this.ensured;
   }
 
-  // the index made sure of `first`, or only once op finds it (or the
-  // pipeline) gone
-  private onIndex<T>(op: () => Promise<T>, { first = true } = {}) {
-    return this.translating(() =>
-      pRetry(
-        async (attempt) => {
-          if (first || attempt > 1) await this.ready();
-          return op();
-        },
-        {
-          retries: 1,
-          minTimeout: 0,
-          shouldRetry: ({ error }) => isGone(error),
-          onFailedAttempt: ({ error }) => {
-            if (isGone(error)) this.ensured = undefined;
-          },
-        },
-      ),
-    );
+  // the indices made sure of once, then op
+  private onIndex<T>(op: () => Promise<T>) {
+    return this.translating(async () => {
+      await this.ready();
+      return op();
+    });
   }
 
   private async translating<T>(op: () => Promise<T>) {

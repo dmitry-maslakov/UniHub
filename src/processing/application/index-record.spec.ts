@@ -1,9 +1,7 @@
 import { PluginName } from '@app/kernel';
-import { FakeEmbedder } from '../../../test/fake-models.js';
 import { sha256 } from '../../../test/sha256.js';
 import { postStrings, postText } from '../domain/post-text.js';
 import {
-  manifestOf,
   refId,
   textEntry,
   titleEntry,
@@ -12,7 +10,6 @@ import {
 } from '../domain/records.js';
 import type { Unpacking } from '../domain/unpacking.js';
 import { IndexRecord } from './index-record.js';
-import type { Embedder } from './ports.js';
 import {
   FakeContents,
   FakeTexts,
@@ -52,17 +49,14 @@ const refs = {
 
 // catalog has the text under its title, the lecture under two names and the
 // archive,
-// processing the tree, unless told otherwise; BM25 only unless an embedder
-// is given
+// processing the tree, unless told otherwise
 async function indexing({
-  embedder = null,
   texts = new FakeTexts().name(textHash, body, 'Exam'),
   contents = new FakeContents()
     .hold(lecture, 'l5.pdf')
     .hold(lecture, 'Lecture 5.pdf')
     .hold(tree.hash, 'labs.zip'),
 }: {
-  embedder?: Embedder | null;
   texts?: FakeTexts;
   contents?: FakeContents;
 } = {}) {
@@ -75,20 +69,13 @@ async function indexing({
     texts,
     contents,
     html,
-    indexRecord: new IndexRecord(
-      texts,
-      contents,
-      unpackings,
-      html,
-      index,
-      embedder,
-    ),
+    indexRecord: new IndexRecord(texts, contents, unpackings, html, index),
   };
 }
 
-const indexed = (entry: ReturnType<typeof textEntry>) => ({
-  manifest: manifestOf(entry),
-  chunks: entry.chunks,
+const indexed = ({ key, chunks }: ReturnType<typeof textEntry>) => ({
+  key,
+  chunks,
 });
 
 describe('IndexRecord', () => {
@@ -121,7 +108,7 @@ describe('IndexRecord', () => {
     });
     for (const ref of Object.values(refs))
       index.records.set(refId(ref), {
-        manifest: { ...ref, fingerprint: 'before', digest: 'd' },
+        key: { ...ref, fingerprint: 'before' },
         chunks: [],
       });
 
@@ -149,41 +136,13 @@ describe('IndexRecord', () => {
     ]);
   });
 
-  it("embeds a text's chunks, with the job's signal, but no name or path", async () => {
-    const embedder = new FakeEmbedder(4);
-    const embed = vi.spyOn(embedder, 'embed');
-    const { index, indexRecord } = await indexing({ embedder });
-    const { signal } = new AbortController();
-
-    for (const ref of Object.values(refs)) await indexRecord.run(ref, signal);
-
-    const { chunks } = textEntry(textHash, text);
-    expect(embed.mock.calls).toEqual([
-      [chunks.map(({ text }) => text), signal],
-    ]);
-    expect(index.records.get(refId(refs.text))!.chunks).toEqual(
-      await Promise.all(
-        chunks.map(async (chunk) => ({
-          ...chunk,
-          vector: (await embedder.embed([chunk.text]))[0],
-        })),
-      ),
-    );
-    expect(index.records.get(refId(refs.title))!.chunks).toEqual(
-      titleEntry(lecture, ['l5.pdf', 'Lecture 5.pdf']).chunks,
-    );
-  });
-
-  it('writes nothing of a record that did not change', async () => {
-    const embedder = new FakeEmbedder(4);
-    const { index, indexRecord } = await indexing({ embedder });
+  it('writes nothing of a record made from the same', async () => {
+    const { index, indexRecord } = await indexing();
     await indexRecord.run(refs.text);
-    const embed = vi.spyOn(embedder, 'embed');
     index.calls.length = 0;
 
     await indexRecord.run(refs.text);
 
-    expect(embed).not.toHaveBeenCalled();
     expect(index.calls).toEqual([]);
   });
 
@@ -195,8 +154,8 @@ describe('IndexRecord', () => {
     await indexRecord.run(refs.title);
 
     expect(index.calls.at(-1)).toBe('putRecord');
-    expect(index.records.get(refId(refs.title))!.manifest).toEqual(
-      manifestOf(
+    expect(index.records.get(refId(refs.title))).toEqual(
+      indexed(
         titleEntry(lecture, ['l5.pdf', 'Lecture 5.pdf', 'Predavanje 5.pdf']),
       ),
     );

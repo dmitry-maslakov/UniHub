@@ -63,10 +63,7 @@ async function reconciling(
   const index = new InMemoryTextIndex();
   for (const k of indexed) index.texts.set(keyId(k), { key: k, chunks: [] });
   for (const k of indexedRecords)
-    index.records.set(refId(k), {
-      manifest: { ...k, digest: 'd' },
-      chunks: [],
-    });
+    index.records.set(refId(k), { key: k, chunks: [] });
   const unpackings = new InMemoryUnpackings();
   await unpackings.save(tree);
   await unpackings.save(dead);

@@ -10,11 +10,11 @@ import { refId } from '../src/processing/domain/records.js';
 import { recordsIndexName } from '../src/processing/infrastructure/search/text-index.mapping.js';
 import { accounts } from './accounts.js';
 import { bootApp } from './app.js';
-import { testEnv, testVectors } from './env.js';
+import { testEnv } from './env.js';
 import { sha256 } from './sha256.js';
 import { sourceOf } from './sources.js';
 
-const records = recordsIndexName(testEnv.OPENSEARCH_INDEX_PREFIX, testVectors);
+const records = recordsIndexName(testEnv.OPENSEARCH_INDEX_PREFIX);
 const b64 = (s: string) => Buffer.from(s).toString('base64');
 const metadata = (meta: Record<string, string>) =>
   Object.entries(meta)

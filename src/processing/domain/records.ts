@@ -22,7 +22,9 @@ export type RecordRef = {
 };
 export type RecordKind = RecordRef['kind'];
 
-// and what it was made from, so the reconcile tells one that's out of date
+// and what it was made from, which gives its chunks: one made from the same
+// is left as it is, one made from something else written anew (the
+// reconcile tells it by this too)
 export type RecordKey = RecordRef & { fingerprint: string };
 
 // a chunk of the text, a name, a member's path
@@ -38,24 +40,12 @@ export interface RecordEntry {
   chunks: RecordChunk[];
 }
 
-// What the index says of a record: its key, and a digest of its chunks, so
-// one made again from something else but of the same chunks has only this
-// written again, its chunks and their vectors kept
-export type RecordManifest = RecordKey & { digest: string };
-
 // the ref as one string, for ids
 export const refId = ({ kind, id }: RecordRef) => `${kind}__${id}`;
 
 const sha256 = (text: string) =>
   ContentHash.parse(createHash('sha256').update(text).digest('hex'));
 const digest = (value: Json) => sha256(JSON.stringify(value));
-
-export const manifestOf = ({ key, chunks }: RecordEntry): RecordManifest => ({
-  ...key,
-  digest: digest(
-    chunks.map(({ hash, text, member }) => [hash, text, member ?? null]),
-  ),
-});
 
 // a text is the same for its hash; only the rule it is read by
 // (POST_TEXT_VERSION) makes it again

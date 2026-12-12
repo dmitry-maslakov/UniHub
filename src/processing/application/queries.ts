@@ -157,9 +157,7 @@ export interface SearchScope {
 
 // The hashes whose newest texts of the processors on match, or whose
 // names, paths in archives or items' texts do, best first, at most `limit`
-// hits. With an embedder, the texts nearest the query's meaning too: knn
-// always has nearest ones, so then there are up to `limit` even when none
-// has the words. Names are found by their words alone.
+// hits.
 export class SearchTextsQuery extends Query<TextHit[]> {
   constructor(
     public readonly text: string,

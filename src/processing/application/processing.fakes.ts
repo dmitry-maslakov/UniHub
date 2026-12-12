@@ -2,8 +2,8 @@ import type { ContentHash, PluginName } from '@app/kernel';
 import type { TextChunk } from '../domain/chunks.js';
 import {
   refId,
+  type RecordChunk,
   type RecordKey,
-  type RecordManifest,
   type RecordRef,
 } from '../domain/records.js';
 import { UnpackingRepository, type Unpacking } from '../domain/unpacking.js';
@@ -24,10 +24,8 @@ import {
   TextIndex,
   TextIndexQueue,
   type FileFact,
-  type IndexedRecordChunk,
   type SearchOutcome,
   type TextQuery,
-  type UnrankedReason,
   ReleasedAnnouncer,
 } from './ports.js';
 import type { TextHit } from './queries.js';
@@ -223,7 +221,7 @@ export class InMemoryTextIndex extends TextIndex {
   >();
   readonly records = new Map<
     string,
-    { manifest: RecordManifest; chunks: readonly IndexedRecordChunk[] }
+    { key: RecordKey; chunks: readonly RecordChunk[] }
   >();
   readonly calls: string[] = [];
   readonly searched: TextQuery[] = [];
@@ -253,24 +251,12 @@ export class InMemoryTextIndex extends TextIndex {
   }
 
   async recordManifest(ref: RecordRef) {
-    return this.records.get(refId(ref))?.manifest ?? null;
+    return this.records.get(refId(ref))?.key ?? null;
   }
 
-  async putRecord(
-    manifest: RecordManifest,
-    chunks: readonly IndexedRecordChunk[],
-  ) {
+  async putRecord(key: RecordKey, chunks: readonly RecordChunk[]) {
     this.calls.push('putRecord');
-    this.records.set(refId(manifest), { manifest, chunks });
-  }
-
-  async putRecordFingerprint(key: RecordKey) {
-    this.calls.push('putRecordFingerprint');
-    const record = this.records.get(refId(key))!;
-    this.records.set(refId(key), {
-      ...record,
-      manifest: { ...record.manifest, fingerprint: key.fingerprint },
-    });
+    this.records.set(refId(key), { key, chunks });
   }
 
   async removeRecord(ref: RecordRef) {
@@ -280,10 +266,7 @@ export class InMemoryTextIndex extends TextIndex {
 
   async *recordKeys() {
     this.calls.push('recordKeys');
-    for (const {
-      manifest: { digest: _, ...key },
-    } of this.records.values())
-      yield key as RecordKey;
+    for (const { key } of this.records.values()) yield key;
   }
 
   async search(query: TextQuery) {
@@ -315,18 +298,12 @@ export class FakeTextIndexQueue extends TextIndexQueue {
   }
 }
 
-// how each search came out and how long it took, and why one kept the
-// index's order
+// how each search came out and how long it took
 export class RecordedSearchMetrics extends SearchMetrics {
   readonly searches: { outcome: SearchOutcome; seconds: number }[] = [];
-  readonly unrankedBy: UnrankedReason[] = [];
 
   searched(outcome: SearchOutcome, seconds: number) {
     this.searches.push({ outcome, seconds });
-  }
-
-  unranked(reason: UnrankedReason) {
-    this.unrankedBy.push(reason);
   }
 }
 

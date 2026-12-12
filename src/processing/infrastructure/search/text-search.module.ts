@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
-import { ConfigModule, type ConfigType } from '@nestjs/config';
+import { ConfigModule } from '@nestjs/config';
 import { TerminusModule } from '@nestjs/terminus';
 import { roleConfig } from '../../../platform/role/role.config.js';
 import { opensearchConfig } from '../../../platform/search/opensearch.config.js';
@@ -9,10 +9,7 @@ import { PluginsModule } from '../../../plugins/contracts.js';
 import { IndexRecord } from '../../application/index-record.js';
 import { IndexText } from '../../application/index-text.js';
 import {
-  Embedder,
   ContentFacts,
-  QueryEmbedder,
-  Reranker,
   TextFacts,
   TextIndex,
   TextIndexQueue,
@@ -20,7 +17,6 @@ import {
 import { ReconcileIndex } from '../../application/reconcile-index.js';
 import { RepresentationRepository } from '../../domain/representation.js';
 import { UnpackingRepository } from '../../domain/unpacking.js';
-import { textSearchConfig } from '../../text-search.config.js';
 import {
   CatalogContentFacts,
   CatalogTextFacts,
@@ -33,18 +29,14 @@ import { OpenSearchTextIndex } from './opensearch-text-index.js';
 import { ReconcileIndexSchedule } from './reconcile-index.schedule.js';
 import { SEARCH_INDEX_QUEUE } from './search-index.queue.js';
 import { SearchIndexWorker } from './search-index.worker.js';
-import { PASSAGE_TIMEOUT, QUERY_TIMEOUT, TeiEmbedder } from './tei-embedder.js';
-import { TeiReranker } from './tei-reranker.js';
 
 const DAY = 24 * 60 * 60;
 
 // The processors' texts in OpenSearch, and the records (items' texts, names
-// of bytes, trees' paths), kept in step with postgres. Imported only when search is
-// on (processing.module.ts).
+// of bytes, trees' paths), kept in step with postgres.
 @Module({
   imports: [
     ConfigModule.forFeature(opensearchConfig),
-    ConfigModule.forFeature(textSearchConfig),
     ConfigModule.forFeature(roleConfig),
     OpenSearchModule,
     // IndexRecord reads posts' HTML
@@ -77,34 +69,13 @@ const DAY = 24 * 60 * 60;
     { provide: TextFacts, useClass: CatalogTextFacts },
     { provide: TextIndex, useClass: OpenSearchTextIndex },
     { provide: TextIndexQueue, useClass: BullmqTextIndexQueue },
-    // null without EMBEDDING_URL: BM25 only
-    {
-      provide: Embedder,
-      inject: [textSearchConfig.KEY],
-      useFactory: ({ embedding }: ConfigType<typeof textSearchConfig>) =>
-        embedding && new TeiEmbedder(embedding, embedding.url, PASSAGE_TIMEOUT),
-    },
-    {
-      provide: QueryEmbedder,
-      inject: [textSearchConfig.KEY],
-      useFactory: ({ embedding }: ConfigType<typeof textSearchConfig>) =>
-        embedding &&
-        new TeiEmbedder(embedding, embedding.queryUrl, QUERY_TIMEOUT),
-    },
-    // null without RERANK_URL: the index's order
-    {
-      provide: Reranker,
-      inject: [textSearchConfig.KEY],
-      useFactory: ({ rerank }: ConfigType<typeof textSearchConfig>) =>
-        rerank && new TeiReranker(rerank),
-    },
     IndexText,
     IndexRecord,
     ReconcileIndex,
     SearchIndexWorker,
     ReconcileIndexSchedule,
   ],
-  // to ProcessContent and SearchTexts, which do without them when it's off
-  exports: [BullModule, TextIndex, TextIndexQueue, QueryEmbedder, Reranker],
+  // to ProcessContent and SearchTexts
+  exports: [BullModule, TextIndex, TextIndexQueue],
 })
 export class TextSearchModule {}

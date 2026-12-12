@@ -23,7 +23,6 @@ Declined:
 - file-level access: files inherit their course's
 - a course turned off, read by no route till it's turned on, as a fourth mode: a user keeps a course in the background (README, Course modes), which is where they find it and cuts no read; everything readable stays reachable. Keeping a course from one agent is that agent's scope, not the user's reads
 - a course in the background left out of MCP or of a search that doesn't say `scope=default`: a mode is never access, so an agent reads what the user reads; the web app asks for `scope=default`
-- search vectors (embeddings) only for the courses someone keeps on My courses or in search: the index is shared by content hash, so it'd need a table of what everyone keeps, hours of embedding whenever a course moves up, and would tell that someone keeps a file's course; instead, when it matters, an operator's switch of vectors per connection or connector (words alone) and the `search-index` queue taking own and personal contents first
 - unpicking a public portal's course to hide it: a hidden pick stays picked, so what it's shown with (`into`) comes back with it
 - an app-wide limit per address: a campus behind NAT shares one address, so one script would lock everyone out. Better Auth limits `/api/auth` itself, MCP is limited per user
 - env checked once in `ConfigModule.forRoot({ validationSchema })`: each module's `registerAs` factory checks and shapes its own settings (lists, maps, booleans), which a root check can't hand back to the namespaces
@@ -57,16 +56,12 @@ Put off:
 - course settings of top items the user no longer reads, kept with no foreign key: a sweep against what they read, once the rows pile up
 - `scope` in MCP's `search`: an agent searches everything the user reads, as before
 - placements of top items the user no longer reads, or into courses gone, kept with no foreign key: a sweep against what they read, as for course settings
-- a read alias for the search index, moved to a new one (another generation or model) once the reconcile has filled it: until then searches answer from the new one, partly filled (README, Search index)
-- a floor for the meaning part of a search (knn's `min_score`, a radial search): it needs a value measured per model; until then, with an embedder, a search answers up to `limit` files even when none has the words (README, Search)
+- a read alias for the search index, moved to a new one (another generation) once the reconcile has filled it: until then searches answer from the new one, partly filled (README, Search index)
 - OpenSearch's security plugin, with TLS certificates and users of its own (`OPENSEARCH_USERNAME`, `OPENSEARCH_PASSWORD`): needed once anything past the one compose network reaches it, a second host; until then it's off and its port isn't published (README, Deploying search)
 - searches through more than 65,536 contents (`index.max_terms_count`, an admin's the first to get there, and every user's nearer since a public portal is read whole): contents numbered, so `terms` can take them as a bitmap, or the ones not to find left out (`must_not`) instead; neither tried. The members of archives with a text count among them, and bring it closer; posts, files and archives are ids of their own, a filter each with its own count
-- OpenSearch 3.10's fusion mode for the hybrid query
-- vectors as `half_float` should memory run short: a new generation
 - a file renamed is found by its new name from the next hourly reconcile on: catalog records no event for a rename or a move (`FILE_CONTENT_CHANGED` is content's), and one for plugins would be another sdk topic
 - a post's text is every string of its `raw` but links and dates: the hub knows no portal's field names, so a portal's ids and enums (`online_upload`, `application/pdf`) are words too. A connector naming the fields that hold its text (the sdk's `ItemRecord`, the proto) would make it exact
 - paging search results: one window of up to 50 contents now
-- a CI job on real TEI servers with small models: the adapters are checked against msw's answers, the e2e specs run on fake models
 - random access for unpackers, a container's size and a ranged `content()` over its blob (yauzl's `RandomAccessReader`): an unpacker gets a stream from the start, as a processor does, so a zip, its directory at its end, is read whole into memory up to the unpacker's limit; when memory calls for it
 - search in health and monitoring (`/api/health/search`, OpenSearch's disk; the `search-index` queue's backlog and its outages are metrics now): `/api/health` leaves search out, so an index away doesn't take down the app caddy waits on
 - trees keyed by content and unpacker, with a second unpacker: one tree per content now, so the same bytes in files two unpackers take (`x.zip`, `x.epub`) would be walked by turns, each seeing the other's tree as not current

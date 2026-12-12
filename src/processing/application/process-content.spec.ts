@@ -118,20 +118,6 @@ describe('ProcessContent', () => {
     expect(textIndex.enqueued).toEqual([job().key, job().key]);
   });
 
-  it('stores the same with search off, without the queue', async () => {
-    const representations = new InMemoryRepresentations();
-    const process = new ProcessContent(
-      catalogOf({ processors: [processor('pdf', ['.pdf'], parts('text'))] }),
-      holdersOf(FakeContents.of([{ name: 'a.pdf', mime, hash }])),
-      new InMemoryBlobs({ holding: [lecture] }),
-      representations,
-    );
-
-    await process.run(job());
-
-    expect(representations.saved).toHaveLength(1);
-  });
-
   it('skips a processor turned off since the job was queued', async () => {
     const representations = new InMemoryRepresentations();
     const process = new ProcessContent(
@@ -139,6 +125,7 @@ describe('ProcessContent', () => {
       holdersOf(new FakeContents()),
       new InMemoryBlobs(),
       representations,
+      new FakeTextIndexQueue(),
     );
 
     await process.run(job());
@@ -209,6 +196,7 @@ describe('ProcessContent', () => {
         holdersOf(new FakeContents()),
         new InMemoryBlobs(),
         representations,
+        new FakeTextIndexQueue(),
       );
 
       await process.giveUp(job());

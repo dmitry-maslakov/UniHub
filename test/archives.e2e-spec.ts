@@ -13,7 +13,7 @@ import { OPENSEARCH } from '../src/platform/search/opensearch.module.js';
 import { ReconcileIndex } from '../src/processing/application/reconcile-index.js';
 import { recordsIndexName } from '../src/processing/infrastructure/search/text-index.mapping.js';
 import { bootApp } from './app.js';
-import { testEnv, testVectors } from './env.js';
+import { testEnv } from './env.js';
 import { sha256 } from './sha256.js';
 import { sourceOf, type Source } from './sources.js';
 
@@ -67,7 +67,7 @@ describe('archives', { timeout: 60_000 }, () => {
   // the ids of a record's documents in the index
   const record = async (kind: string, id: string) => {
     const { body } = await app.get<Client>(OPENSEARCH).search({
-      index: recordsIndexName(testEnv.OPENSEARCH_INDEX_PREFIX, testVectors),
+      index: recordsIndexName(testEnv.OPENSEARCH_INDEX_PREFIX),
       body: {
         size: 100,
         query: {
