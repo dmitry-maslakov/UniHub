@@ -14,9 +14,9 @@ interface SessionRequest {
 }
 
 // Needs a session signed in within the last day, as Better Auth's own
-// routes for what outlasts a session do (API keys, approving a screen): an
+// routes for what outlasts a session do (approving a screen, letting an app in): an
 // older one is a 403 with the same code theirs answer. After the auth guard,
-// which every route has unless it lets anyone in; an API key is no session.
+// which every route has unless it lets anyone in; an access token is no session.
 @Injectable()
 export class FreshSessionGuard implements CanActivate {
   canActivate(ctx: ExecutionContext) {

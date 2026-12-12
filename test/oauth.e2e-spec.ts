@@ -1,10 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
-import { AuthService } from '@thallesp/nestjs-better-auth';
-import type { Auth } from '../src/identity/infrastructure/better-auth.js';
 import type { Mail } from '../src/identity/domain/mailer.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
-import { accounts, ORIGIN } from './accounts.js';
+import { accounts, CLIENT_ID, ISSUER, ORIGIN, RESOURCE } from './accounts.js';
 import { bootApp } from './app.js';
 
 // An AI app connecting by OAuth, as claude.ai or ChatGPT does, through the
@@ -15,9 +13,6 @@ import { bootApp } from './app.js';
 // checks the hub's settings and wiring. The app listens: the hub fetches its
 // own keys over loopback.
 
-const ISSUER = `${ORIGIN}/api/auth`;
-const RESOURCE = `${ORIGIN}/api/mcp`;
-const CLIENT_ID = 'https://agent.example/oauth/client.json';
 const REDIRECT_URI = 'https://agent.example/oauth/callback';
 
 // the app's metadata document, at a made-up host the fake transport serves
@@ -48,10 +43,17 @@ const claimsOf = (jwt: string) =>
 describe('OAuth for MCP clients', { timeout: 20_000 }, () => {
   let app: INestApplication;
   const mails: Mail[] = [];
-  const { http, post, signUp, signIn, userId, ban } = accounts(
-    () => app,
-    mails,
-  );
+  const {
+    http,
+    post,
+    linkTo,
+    signUp,
+    signIn,
+    userId,
+    makeAdmin,
+    ban,
+    accessToken,
+  } = accounts(() => app, mails);
   const password = 'correct horse 1';
 
   // one JSON-RPC call to /api/mcp
@@ -68,12 +70,10 @@ describe('OAuth for MCP clients', { timeout: 20_000 }, () => {
       .type('form')
       .send({ client_id: CLIENT_ID, resource: RESOURCE, ...form });
 
-  // The whole way an app goes, from the authorize request to its tokens:
-  // the consent asked for the first time only, Better Auth remembering it
-  // per app and user. `asked` says whether it was.
-  async function connect(email: string) {
-    const verifier = base64url(randomBytes(32));
-    const authorize = await http()
+  // An app's authorize request, and the user signing in for it: where the
+  // hub sends them next (the consent, or back to the app)
+  async function authorize(email: string, secret: string, verifier: string) {
+    const authorized = await http()
       .get('/api/auth/oauth2/authorize')
       .query({
         response_type: 'code',
@@ -89,18 +89,27 @@ describe('OAuth for MCP clients', { timeout: 20_000 }, () => {
       })
       .expect(302);
     // to the web app's sign-in, with the signed query
-    const login = new URL(authorize.headers.location, ORIGIN);
+    const login = new URL(authorized.headers.location, ORIGIN);
     expect(login.pathname).toBe('/sign-in');
 
     const signedIn = await post('/sign-in/email', {
       email,
-      password,
+      password: secret,
       oauth_query: login.search.slice(1),
     }).expect(200);
     const cookie = (signedIn.headers['set-cookie'] as unknown as string[]).join(
       '; ',
     );
-    let next = new URL(signedIn.body.url, ORIGIN);
+    return { cookie, next: new URL(signedIn.body.url, ORIGIN) };
+  }
+
+  // The whole way an app goes, from the authorize request to its tokens:
+  // the consent asked for the first time only, Better Auth remembering it
+  // per app and user. `asked` says whether it was.
+  async function connect(email: string, secret = password) {
+    const verifier = base64url(randomBytes(32));
+    const { cookie, next: first } = await authorize(email, secret, verifier);
+    let next = first;
     const asked = next.pathname === '/consent';
     if (asked)
       next = new URL(
@@ -132,23 +141,8 @@ describe('OAuth for MCP clients', { timeout: 20_000 }, () => {
   }
 
   // a JWT the hub signs as it does access tokens, with other claims
-  const signed = async (claims: Record<string, unknown>) => {
-    const { token } = await app
-      .get<AuthService<Auth>>(AuthService)
-      .api.signJWT({
-        body: {
-          payload: {
-            iss: ISSUER,
-            aud: RESOURCE,
-            azp: CLIENT_ID,
-            sub: await userId('ana@oauth.test'),
-            scope: 'courses:read',
-            ...claims,
-          },
-        },
-      });
-    return token;
-  };
+  const signed = (claims: Record<string, unknown>) =>
+    accessToken('ana@oauth.test', claims);
 
   beforeAll(async () => {
     app = await bootApp({ mails, clientMetadata });
@@ -212,6 +206,8 @@ describe('OAuth for MCP clients', { timeout: 20_000 }, () => {
     for (const headers of [
       {} as Record<string, string>,
       { authorization: 'Bearer not.a.token' },
+      // as API keys were sent, before there were none
+      { authorization: 'Bearer uh_4fQkeyWithoutDots' },
       {
         authorization: `Bearer ${await signed({ aud: `${ORIGIN}/api/other` })}`,
       },
@@ -244,11 +240,26 @@ describe('OAuth for MCP clients', { timeout: 20_000 }, () => {
     await ban('ana@oauth.test', false);
   });
 
-  it("ends an app's refresh tokens and consent with a new password", async () => {
+  it("ends an app's refresh tokens and consent with a new password, however it's set", async () => {
+    const prisma = app.get(PrismaService);
+    const where = { user: { email: 'ana@oauth.test' } };
+    const held = async () => [
+      await prisma.oauthRefreshToken.count({ where }),
+      await prisma.oauthConsent.count({ where }),
+    ];
+    const other = 'battery staple 2';
+
+    // changed by the user, once a failed change has left them alone
     const { refresh_token, cookie } = await connect('ana@oauth.test');
     await post(
       '/change-password',
-      { currentPassword: password, newPassword: 'battery staple 2' },
+      { currentPassword: 'wrong', newPassword: 'anything else 3' },
+      cookie,
+    ).expect(400);
+    expect(await held()).not.toContain(0);
+    await post(
+      '/change-password',
+      { currentPassword: password, newPassword: other },
       cookie,
     ).expect(200);
     const refused = await tokenRequest({
@@ -256,18 +267,52 @@ describe('OAuth for MCP clients', { timeout: 20_000 }, () => {
       refresh_token,
     }).expect(400);
     expect(refused.body.error).toBe('invalid_grant');
-    expect(
-      await app.get(PrismaService).oauthRefreshToken.count({
-        where: { user: { email: 'ana@oauth.test' } },
-      }),
-    ).toBe(0);
+    expect(await held()).toEqual([0, 0]);
+
+    // reset by mail; let in again, the user asked again
+    expect((await connect('ana@oauth.test', other)).asked).toBe(true);
+    await post('/request-password-reset', {
+      email: 'ana@oauth.test',
+      redirectTo: '/reset',
+    }).expect(200);
+    const link = await linkTo('ana@oauth.test');
+    await post('/reset-password', {
+      token: link.pathname.split('/').at(-1)!,
+      newPassword: password,
+    }).expect(200);
+    expect(await held()).toEqual([0, 0]);
+
+    // set by an admin
+    await connect('ana@oauth.test');
+    await signUp('admin@oauth.test', password);
+    await makeAdmin('admin@oauth.test');
     await post(
-      '/change-password',
-      { currentPassword: 'battery staple 2', newPassword: password },
-      await signIn('ana@oauth.test', 'battery staple 2'),
+      '/admin/set-user-password',
+      { userId: await userId('ana@oauth.test'), newPassword: password },
+      await signIn('admin@oauth.test', password),
     ).expect(200);
-    // let in again, the user asked again
-    expect((await connect('ana@oauth.test')).asked).toBe(true);
+    expect(await held()).toEqual([0, 0]);
+  });
+
+  it('lets an app in only from a session signed in just now', async () => {
+    await signUp('cy@oauth.test', password);
+    const { cookie, next } = await authorize(
+      'cy@oauth.test',
+      password,
+      base64url(randomBytes(32)),
+    );
+    expect(next.pathname).toBe('/consent');
+    await app.get(PrismaService).session.updateMany({
+      where: { userId: await userId('cy@oauth.test') },
+      data: { createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000) },
+    });
+    const stale = await post(
+      '/oauth2/consent',
+      { accept: true, oauth_query: next.search.slice(1) },
+      cookie,
+    );
+    expect(stale.status).toBe(403);
+    expect(stale.body.code).toBe('SESSION_NOT_FRESH');
   });
 
   it("ends an app's refresh tokens when the user revokes its consent", async () => {

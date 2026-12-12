@@ -13,7 +13,7 @@ import { hasPassword, linkedAccountsQuery } from '../api/linked-accounts';
 import { passwordSchema } from '../model/schema';
 
 // Changing the password, for an account that has one. The hub ends what the
-// old password let in: API keys and connected apps, and the other devices.
+// old password let in: connected apps and the other devices.
 export function PasswordSection() {
   const { t } = useTranslation(['account', 'auth', 'common']);
   const queryClient = useQueryClient();
@@ -40,7 +40,6 @@ export function PasswordSection() {
         refresh(),
         queryClient.invalidateQueries({ queryKey: ['auth', 'sessions'] }),
         queryClient.invalidateQueries({ queryKey: ['auth', 'connected-apps'] }),
-        queryClient.invalidateQueries({ queryKey: ['api-keys'] }),
       ]);
     },
     onError: (error) => {

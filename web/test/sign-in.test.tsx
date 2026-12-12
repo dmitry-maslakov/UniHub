@@ -20,9 +20,6 @@ describe('sign-in', () => {
         signedIn = true;
         return HttpResponse.json({ redirect: false, token: 't', user });
       }),
-      http.get(auth('/api-key/list'), () =>
-        HttpResponse.json({ apiKeys: [], total: 0 }),
-      ),
     );
     const { router } = renderApp('/sign-in?next=/connect');
 

@@ -10,7 +10,7 @@ import { processorsOn } from './fake-plugins.js';
 import { noneForEveryone, sources } from './sources.js';
 import { sha256 } from './sha256.js';
 
-// Each tool once, behind the API key, the request checks and the limit.
+// Each tool once, behind an access token, the request checks and the limit.
 // What a request may hold is checked on its values' specs and on
 // McpRequestMiddleware, who reads what on fakes (CourseReader); a tool
 // declares which schema it takes, so one bad call each shows it is there.
@@ -21,8 +21,8 @@ const ALG = topSlug(SPACE, 'c1');
 describe('MCP', { timeout: 20_000 }, () => {
   let app: INestApplication;
   const mails: Mail[] = [];
-  const { http, post, signUp, userId, ban } = accounts(() => app, mails);
-  let key: string;
+  const { http, signUp, userId, agent } = accounts(() => app, mails);
+  let auth: Record<string, string>;
   let cookie: string;
   let fileId: string;
 
@@ -31,12 +31,12 @@ describe('MCP', { timeout: 20_000 }, () => {
   const rpc = (
     method: string,
     params: object,
-    auth: Record<string, string> = { 'x-api-key': key },
+    headers: Record<string, string> = auth,
   ) =>
     http()
       .post('/api/mcp')
       .set('accept', 'application/json, text/event-stream')
-      .set(auth)
+      .set(headers)
       .send({ jsonrpc: '2.0', id: ++id, method, params });
   const call = async (name: string, args: object = {}) => {
     const res = await rpc('tools/call', { name, arguments: args }).expect(200);
@@ -51,6 +51,8 @@ describe('MCP', { timeout: 20_000 }, () => {
       mails,
       imports: [processorsOn('office-text', 'ocr')],
     });
+    // the hub fetches its own keys over loopback to check a token
+    await app.listen(0);
     const prisma = app.get(PrismaService);
     await noneForEveryone(app);
 
@@ -166,30 +168,24 @@ describe('MCP', { timeout: 20_000 }, () => {
       },
     });
     fileId = await src.itemId('f1');
-    key = (
-      await post('/api-key/create', { name: 'claude' }, cookie).expect(200)
-    ).body.key;
+    auth = await agent('agent@mcp.test');
   });
 
   afterAll(() => app.close());
 
-  it('needs an API key, a session is not enough', async () => {
-    await rpc('tools/list', {}, {}).expect(401);
-    await rpc('tools/list', {}, { 'x-api-key': 'not-a-key' }).expect(401);
+  it('needs an access token, a session is not enough', async () => {
     // the route exists only behind the guards, under /api
     await http().post('/mcp').expect(404);
     await rpc('tools/list', {}, { cookie }).expect(401);
-    // the key as a bearer token works too, the way MCP clients send it
-    await rpc('tools/list', {}, { authorization: `Bearer ${key}` }).expect(200);
   });
 
   it('turns away a body that is not JSON before anything reads it', async () => {
     // the transport would read it whole, without a limit, and only then
-    // answer 415; here not even the key gets looked up
-    for (const auth of [{ 'x-api-key': key }, {}])
+    // answer 415; here not even the token gets checked
+    for (const headers of [auth, {}])
       await http()
         .post('/api/mcp')
-        .set(auth)
+        .set(headers)
         .set('content-type', 'text/plain')
         .send('x'.repeat(10_000))
         .expect(415);
@@ -312,14 +308,11 @@ describe('MCP', { timeout: 20_000 }, () => {
   });
 
   it('says why a user reads no course, and where to connect a source', async () => {
-    const none = await signUp('none@mcp.test');
-    const theirs = (
-      await post('/api-key/create', { name: 'claude' }, none).expect(200)
-    ).body.key;
+    await signUp('none@mcp.test');
     const res = await rpc(
       'tools/call',
       { name: 'list_courses', arguments: {} },
-      { 'x-api-key': theirs },
+      await agent('none@mcp.test'),
     ).expect(200);
     const [list, note] = res.body.result.content as { text: string }[];
     expect(JSON.parse(list.text)).toEqual([]);
@@ -352,23 +345,14 @@ describe('MCP', { timeout: 20_000 }, () => {
     }
   });
 
-  it("stops a banned user's key", async () => {
-    await ban('agent@mcp.test');
-    await rpc('tools/list', {}).expect(401);
-    await ban('agent@mcp.test', false);
-  });
-
-  it('counts calls per user, whatever key they come with', async () => {
-    const second = (
-      await post('/api-key/create', { name: 'second' }, cookie).expect(200)
-    ).body.key;
-    const left = async (k: string) =>
+  it('counts calls per user, whatever token they come with', async () => {
+    const left = async (headers: Record<string, string>) =>
       Number(
-        (await rpc('tools/list', {}, { 'x-api-key': k }).expect(200)).headers[
+        (await rpc('tools/list', {}, headers).expect(200)).headers[
           'x-ratelimit-remaining-mcp'
         ],
       );
-    const first = await left(key);
-    expect(await left(second)).toBe(first - 1);
+    const first = await left(auth);
+    expect(await left(await agent('agent@mcp.test'))).toBe(first - 1);
   });
 });

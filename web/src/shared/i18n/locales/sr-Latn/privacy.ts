@@ -16,7 +16,6 @@ export default {
       password: 'heš lozinke ili veza sa tvojom Google prijavom;',
       sessions:
         'tvoje sesije, sa IP adresom i pregledačem (user agent) sa kojih je svaka napravljena;',
-      keys: 'tvoji API ključevi, sačuvani kao heš;',
       consents: 'saglasnosti i tokeni za AI aplikacije koje povežeš.',
     },
     tokens:
@@ -40,11 +39,11 @@ export default {
   },
   keeping: {
     title: 'Čuvanje i brisanje podataka',
-    body: 'Kad se nalog obriše, brišu se i njegove sesije, API ključevi, povezani nalozi na portalima i tokeni, kao i saglasnosti i tokeni povezanih aplikacija, a s njima i ono što su povezani nalozi na portalima doneli, a ne vidi ga nijedan drugi nalog. Sadržaj predmeta koji vide i drugi nalozi ostaje dok ga oni vide. Nalog možeš da obrišeš u delu Nalog, ili piši na <mail>{{contact}}</mail>.',
+    body: 'Kad se nalog obriše, brišu se i njegove sesije, povezani nalozi na portalima i tokeni, kao i saglasnosti i tokeni povezanih aplikacija, a s njima i ono što su povezani nalozi na portalima doneli, a ne vidi ga nijedan drugi nalog. Sadržaj predmeta koji vide i drugi nalozi ostaje dok ga oni vide. Nalog možeš da obrišeš u delu Nalog, ili piši na <mail>{{contact}}</mail>.',
   },
   security: {
     title: 'Bezbednost',
-    body: 'UniHub radi samo preko HTTPS-a. Tokeni portala su šifrovani, a API ključevi se čuvaju kao heš.',
+    body: 'UniHub radi samo preko HTTPS-a. Tokeni portala su šifrovani.',
   },
   changes: {
     title: 'Izmene',

@@ -101,7 +101,7 @@ describe('the account', () => {
 
     expect(
       await screen.findByText(
-        'Changing it signs out your other devices, revokes your API keys and disconnects your AI apps.',
+        'Changing it signs out your other devices and disconnects your AI apps.',
       ),
     ).toBeVisible();
     await userEvent.type(

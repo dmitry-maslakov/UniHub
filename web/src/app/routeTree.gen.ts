@@ -27,7 +27,6 @@ import { Route as AuthResetPasswordRouteImport } from './routes/_auth/reset-pass
 import { Route as AuthSignInRouteImport } from './routes/_auth/sign-in'
 import { Route as AuthSignUpRouteImport } from './routes/_auth/sign-up'
 import { Route as AppCoursesIndexRouteImport } from './routes/_app/courses/index'
-import { Route as AppSettingsApiKeysRouteImport } from './routes/_app/settings/api-keys'
 import { Route as AppSettingsPortalsRouteImport } from './routes/_app/settings/portals'
 import { Route as AuthSignInPhoneRouteImport } from './routes/_auth/sign-in_.phone'
 import { Route as AppCoursesSlugIndexRouteImport } from './routes/_app/courses/$slug/index'
@@ -122,11 +121,6 @@ const AppCoursesIndexRoute = AppCoursesIndexRouteImport.update({
   path: '/courses/',
   getParentRoute: () => AppRoute,
 } as any)
-const AppSettingsApiKeysRoute = AppSettingsApiKeysRouteImport.update({
-  id: '/settings/api-keys',
-  path: '/settings/api-keys',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppSettingsPortalsRoute = AppSettingsPortalsRouteImport.update({
   id: '/settings/portals',
   path: '/settings/portals',
@@ -171,7 +165,6 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof AuthResetPasswordRoute
   '/sign-in': typeof AuthSignInRoute
   '/sign-up': typeof AuthSignUpRoute
-  '/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/settings/portals': typeof AppSettingsPortalsRoute
   '/sign-in/phone': typeof AuthSignInPhoneRoute
   '/courses/': typeof AppCoursesIndexRoute
@@ -195,7 +188,6 @@ export interface FileRoutesByTo {
   '/reset-password': typeof AuthResetPasswordRoute
   '/sign-in': typeof AuthSignInRoute
   '/sign-up': typeof AuthSignUpRoute
-  '/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/settings/portals': typeof AppSettingsPortalsRoute
   '/sign-in/phone': typeof AuthSignInPhoneRoute
   '/courses': typeof AppCoursesIndexRoute
@@ -222,7 +214,6 @@ export interface FileRoutesById {
   '/_auth/sign-in': typeof AuthSignInRoute
   '/_auth/sign-up': typeof AuthSignUpRoute
   '/_app/': typeof AppIndexRoute
-  '/_app/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/_app/settings/portals': typeof AppSettingsPortalsRoute
   '/_auth/sign-in_/phone': typeof AuthSignInPhoneRoute
   '/_app/courses/': typeof AppCoursesIndexRoute
@@ -248,7 +239,6 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sign-in'
     | '/sign-up'
-    | '/settings/api-keys'
     | '/settings/portals'
     | '/sign-in/phone'
     | '/courses/'
@@ -272,7 +262,6 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sign-in'
     | '/sign-up'
-    | '/settings/api-keys'
     | '/settings/portals'
     | '/sign-in/phone'
     | '/courses'
@@ -298,7 +287,6 @@ export interface FileRouteTypes {
     | '/_auth/sign-in'
     | '/_auth/sign-up'
     | '/_app/'
-    | '/_app/settings/api-keys'
     | '/_app/settings/portals'
     | '/_auth/sign-in_/phone'
     | '/_app/courses/'
@@ -441,13 +429,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCoursesIndexRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/settings/api-keys': {
-      id: '/_app/settings/api-keys'
-      path: '/settings/api-keys'
-      fullPath: '/settings/api-keys'
-      preLoaderRoute: typeof AppSettingsApiKeysRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/_app/settings/portals': {
       id: '/_app/settings/portals'
       path: '/settings/portals'
@@ -497,7 +478,6 @@ interface AppRouteChildren {
   AppSourcesRoute: typeof AppSourcesRoute
   AppSubscriptionsRoute: typeof AppSubscriptionsRoute
   AppIndexRoute: typeof AppIndexRoute
-  AppSettingsApiKeysRoute: typeof AppSettingsApiKeysRoute
   AppSettingsPortalsRoute: typeof AppSettingsPortalsRoute
   AppCoursesIndexRoute: typeof AppCoursesIndexRoute
   AppCoursesSlugIndexRoute: typeof AppCoursesSlugIndexRoute
@@ -516,7 +496,6 @@ const AppRouteChildren: AppRouteChildren = {
   AppSourcesRoute: AppSourcesRoute,
   AppSubscriptionsRoute: AppSubscriptionsRoute,
   AppIndexRoute: AppIndexRoute,
-  AppSettingsApiKeysRoute: AppSettingsApiKeysRoute,
   AppSettingsPortalsRoute: AppSettingsPortalsRoute,
   AppCoursesIndexRoute: AppCoursesIndexRoute,
   AppCoursesSlugIndexRoute: AppCoursesSlugIndexRoute,

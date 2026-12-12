@@ -1,10 +1,15 @@
 import type { INestApplication } from '@nestjs/common';
+import { AuthService } from '@thallesp/nestjs-better-auth';
 import request from 'supertest';
 import { ADMIN_ROLE } from '../src/identity/contracts.js';
 import type { Mail } from '../src/identity/domain/mailer.js';
+import type { Auth } from '../src/identity/infrastructure/better-auth.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
 
 export const ORIGIN = 'http://localhost:3000';
+export const ISSUER = `${ORIGIN}/api/auth`;
+export const RESOURCE = `${ORIGIN}/api/mcp`;
+export const CLIENT_ID = 'https://agent.example/oauth/client.json';
 
 // Signs people up the way a browser would, reading their mail from `mails`
 // (the test's stand-in for the Mailer); what only an admin could do to a
@@ -49,5 +54,43 @@ export function accounts(app: () => INestApplication, mails: Mail[]) {
   // banned for good, or no more
   const ban = (email: string, banned = true) =>
     users().update({ where: { email }, data: { banned } });
-  return { http, post, linkTo, signIn, signUp, userId, makeAdmin, ban };
+  // An OAuth access token for /api/mcp, as the hub signs those it issues an
+  // AI app (oauth.e2e-spec.ts goes the whole way to one), `claims` changing
+  // it. The app has to listen: the hub fetches its own keys over loopback.
+  const accessToken = async (
+    email: string,
+    claims: Record<string, unknown> = {},
+  ) => {
+    const { token } = await app()
+      .get<AuthService<Auth>>(AuthService)
+      .api.signJWT({
+        body: {
+          payload: {
+            iss: ISSUER,
+            aud: RESOURCE,
+            azp: CLIENT_ID,
+            sub: await userId(email),
+            scope: 'courses:read',
+            ...claims,
+          },
+        },
+      });
+    return token;
+  };
+  // the Authorization an AI app sends /api/mcp with
+  const agent = async (email: string) => ({
+    authorization: `Bearer ${await accessToken(email)}`,
+  });
+  return {
+    http,
+    post,
+    linkTo,
+    signIn,
+    signUp,
+    userId,
+    makeAdmin,
+    ban,
+    accessToken,
+    agent,
+  };
 }

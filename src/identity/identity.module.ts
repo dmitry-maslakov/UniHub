@@ -18,7 +18,6 @@ import {
 import { IsAdminHandler } from './application/is-admin.handler.js';
 import { StandingHandler } from './application/standing.handler.js';
 import { AccessTokens } from './domain/access-tokens.js';
-import { ApiKeys } from './domain/api-keys.js';
 import { UserDeletedEvent } from './domain/events.js';
 import { GroupRepository } from './domain/groups.js';
 import { Mailer } from './domain/mailer.js';
@@ -26,7 +25,6 @@ import { ReaderRepository } from './domain/reader.js';
 import { identityConfig } from './identity.config.js';
 import { createAuth } from './infrastructure/better-auth.js';
 import { BetterAuthAccessTokens } from './infrastructure/better-auth-access-tokens.js';
-import { BetterAuthApiKeys } from './infrastructure/better-auth-api-keys.js';
 import {
   CLIENT_METADATA_FETCH,
   ClientMetadataModule,
@@ -105,7 +103,6 @@ import { SignInMethodsController } from './infrastructure/http/sign-in-methods.c
     IsAdminHandler,
     AuthenticateAgent,
     ...mcpSettings,
-    { provide: ApiKeys, useClass: BetterAuthApiKeys },
     { provide: AccessTokens, useClass: BetterAuthAccessTokens },
     { provide: ReaderRepository, useClass: PrismaReaderRepository },
     { provide: GroupRepository, useClass: PrismaGroupRepository },

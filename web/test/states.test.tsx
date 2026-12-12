@@ -7,7 +7,7 @@ import { createQueryClient } from '@/app/entrypoint/query-client';
 import { ApiError } from '@/shared/api';
 import { QueryState } from '@/shared/ui';
 import { renderApp } from './render';
-import { auth, server, signedIn } from './server';
+import { server, signedIn } from './server';
 
 const api = (path: string) => `http://localhost:3000/api${path}`;
 
@@ -100,21 +100,6 @@ describe('states', () => {
 
     expect(await screen.findByText('Operating systems')).toBeVisible();
     expect(screen.queryByText("Couldn't load this")).toBeNull();
-  });
-
-  it('says there are no keys yet, and what to name one', async () => {
-    signedIn();
-    server.use(
-      http.get(auth('/api-key/list'), () =>
-        HttpResponse.json({ apiKeys: [], total: 0 }),
-      ),
-    );
-    renderApp('/connect');
-
-    expect(await screen.findByText('No keys yet')).toBeVisible();
-    expect(
-      screen.getByText(/Name one after the app or computer it's for/),
-    ).toBeVisible();
   });
 
   it('says offline when the network fails', async () => {

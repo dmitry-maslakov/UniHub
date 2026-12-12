@@ -1,5 +1,4 @@
 import type { INestApplication } from '@nestjs/common';
-import { AuthService } from '@thallesp/nestjs-better-auth';
 import type { Mail } from '../src/identity/domain/mailer.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
 import { bootApp } from './app.js';
@@ -15,13 +14,6 @@ describe('identity', { timeout: 20_000 }, () => {
     () => app,
     mails,
   );
-  // as an app without cookies does: the session token in Authorization
-  const postWithToken = (path: string, body: object, token: string) =>
-    http()
-      .post(`/api/auth${path}`)
-      .set('origin', ORIGIN)
-      .set('authorization', `Bearer ${token}`)
-      .send(body);
 
   beforeAll(async () => {
     app = await bootApp({ mails });
@@ -58,9 +50,6 @@ describe('identity', { timeout: 20_000 }, () => {
 
   it('resets a forgotten password by mail, signing out everywhere', async () => {
     const before = await signUp('bo@uni.test');
-    const { key } = (
-      await post('/api-key/create', { name: 'agent' }, before).expect(200)
-    ).body as { key: string };
     await post('/request-password-reset', {
       email: 'bo@uni.test',
       redirectTo: '/reset',
@@ -79,11 +68,6 @@ describe('identity', { timeout: 20_000 }, () => {
       .set('cookie', before)
       .expect(200);
     expect(old.body).toBeNull();
-    // a key made from the old session goes with it
-    const { valid } = await app
-      .get(AuthService)
-      .api.verifyApiKey({ body: { key } });
-    expect(valid).toBe(false);
   });
 
   it('refuses links to other sites and requests from them', async () => {
@@ -93,7 +77,7 @@ describe('identity', { timeout: 20_000 }, () => {
       redirectTo: 'https://evil.test/steal',
     }).expect(403);
     await http()
-      .post('/api/auth/api-key/create')
+      .post('/api/auth/update-user')
       .set('origin', 'https://evil.test')
       .set('cookie', cookie)
       .send({ name: 'x' })
@@ -129,12 +113,6 @@ describe('identity', { timeout: 20_000 }, () => {
       .set('authorization', `Bearer ${token.body.access_token}`)
       .expect(200);
     expect(session.body.user.email).toBe('cy@uni.test');
-    // a screen signed in just now makes a key for its MCP client
-    await postWithToken(
-      '/api-key/create',
-      { name: 'screen' },
-      token.body.access_token,
-    ).expect(200);
 
     await post('/device/code', { client_id: 'someone-else' }).expect(400);
   });
@@ -218,12 +196,10 @@ describe('identity', { timeout: 20_000 }, () => {
     expect(token.body.access_token).toEqual(expect.any(String));
   });
 
-  it('lets users delete their own account with their password, and drops their keys', async () => {
+  it('lets users delete their own account with their password', async () => {
     const cookie = await signUp('gone@uni.test');
     const id = await userId('gone@uni.test');
-    await post('/api-key/create', { name: 'agent' }, cookie).expect(200);
     const prisma = app.get(PrismaService);
-    expect(await prisma.apikey.count({ where: { referenceId: id } })).toBe(1);
     await prisma.courseSetting.create({
       data: { userId: id, space: 'canvas', key: 'os', mode: 'main' },
     });
@@ -244,7 +220,6 @@ describe('identity', { timeout: 20_000 }, () => {
       200,
     );
     expect(await prisma.user.count({ where: { id } })).toBe(0);
-    expect(await prisma.apikey.count({ where: { referenceId: id } })).toBe(0);
     // connections' course settings and placements
     await vi.waitFor(async () => {
       expect(await prisma.courseSetting.count({ where: { userId: id } })).toBe(
@@ -280,27 +255,19 @@ describe('identity', { timeout: 20_000 }, () => {
     ).toBe(0);
   });
 
-  it('gives API keys to users just signed in, by cookie or token', async () => {
+  it("approves a screen's sign-in only from a session signed in just now", async () => {
     const cookie = await signUp('di@uni.test');
+    // and as an app without cookies sends it: the session token as Bearer
     const { headers } = await post('/sign-in/email', {
       email: 'di@uni.test',
       password: 'correct horse 1',
     }).expect(200);
     const token = headers['set-auth-token'] as string;
-    const created = await post('/api-key/create', { name: 'claude' }, cookie);
-    expect(created.status).toBe(200);
-    await postWithToken('/api-key/create', { name: 'cli' }, token).expect(200);
-
-    const { valid, key } = await app
-      .get(AuthService)
-      .api.verifyApiKey({ body: { key: created.body.key } });
-    expect(valid).toBe(true);
-    expect(key?.referenceId).toBe(created.body.referenceId);
-
-    // sessions signed in two days ago are still sessions, but make no key
+    // sessions signed in two days ago are still sessions, but approve no
+    // screen, which would get a fresh session of its own
     const day = 24 * 60 * 60 * 1000;
     await app.get(PrismaService).session.updateMany({
-      where: { userId: created.body.referenceId },
+      where: { userId: await userId('di@uni.test') },
       data: { createdAt: new Date(Date.now() - 2 * day) },
     });
     await http()
@@ -308,15 +275,6 @@ describe('identity', { timeout: 20_000 }, () => {
       .set('cookie', cookie)
       .expect(200)
       .expect((res) => expect(res.body.user.email).toBe('di@uni.test'));
-    for (const stale of [
-      await post('/api-key/create', { name: 'later' }, cookie),
-      await postWithToken('/api-key/create', { name: 'later' }, token),
-    ]) {
-      expect(stale.status).toBe(403);
-      expect(stale.body.code).toBe('SESSION_NOT_FRESH');
-    }
-
-    // nor approve a screen's sign-in, which would give it a fresh session
     const { user_code } = (
       await post('/device/code', { client_id: 'unihub-web' }).expect(200)
     ).body as Record<string, string>;
@@ -325,75 +283,17 @@ describe('identity', { timeout: 20_000 }, () => {
       .query({ user_code })
       .set('cookie', cookie)
       .expect(200);
-    const approve = await post(
-      '/device/approve',
-      { userCode: user_code },
-      cookie,
-    );
-    expect(approve.status).toBe(403);
-    expect(approve.body.code).toBe('SESSION_NOT_FRESH');
-  });
-
-  it("ends a user's keys when they or an admin set a new password", async () => {
-    const valid = async (key: string) =>
-      (await app.get(AuthService).api.verifyApiKey({ body: { key } })).valid;
-    const keyOf = async (cookie: string) =>
-      (await post('/api-key/create', { name: 'agent' }, cookie).expect(200))
-        .body.key as string;
-
-    const own = await signUp('dk@uni.test');
-    const first = await keyOf(own);
-    await post(
-      '/change-password',
-      { currentPassword: 'correct horse 1', newPassword: 'battery staple 2' },
-      own,
-    ).expect(200);
-    expect(await valid(first)).toBe(false);
-
-    const user = await signUp('dl@uni.test');
-    const second = await keyOf(user);
-    await signUp('dm@uni.test');
-    await makeAdmin('dm@uni.test');
-    const adminCookie = await signIn('dm@uni.test', 'correct horse 1');
-    await post(
-      '/admin/set-user-password',
-      { userId: await userId('dl@uni.test'), newPassword: 'battery staple 2' },
-      adminCookie,
-    ).expect(200);
-    expect(await valid(second)).toBe(false);
-
-    // a failed change leaves them alone
-    const third = await keyOf(user);
-    await post(
-      '/change-password',
-      { currentPassword: 'wrong', newPassword: 'anything else 3' },
-      await signIn('dl@uni.test', 'battery staple 2'),
-    ).expect(400);
-    expect(await valid(third)).toBe(true);
-  });
-
-  it('gives keys that expire in 90 days, which clients cannot change', async () => {
-    const cookie = await signUp('dj@uni.test');
-    const created = await post('/api-key/create', { name: 'x' }, cookie).expect(
-      200,
-    );
-    const left = new Date(created.body.expiresAt).getTime() - Date.now();
-    const day = 24 * 60 * 60 * 1000;
-    expect(left).toBeGreaterThan(89 * day);
-    expect(left).toBeLessThanOrEqual(90 * day);
-
-    await post(
-      '/api-key/create',
-      // within the plugin's own 1 to 365 days, so only the setting refuses it
-      { name: 'month', expiresIn: 30 * 24 * 60 * 60 },
-      cookie,
-    ).expect(400);
-    // null would mean "never expires"
-    await post(
-      '/api-key/update',
-      { keyId: created.body.id, expiresIn: null },
-      cookie,
-    ).expect(400);
+    for (const approve of [
+      await post('/device/approve', { userCode: user_code }, cookie),
+      await http()
+        .post('/api/auth/device/approve')
+        .set('origin', ORIGIN)
+        .set('authorization', `Bearer ${token}`)
+        .send({ userCode: user_code }),
+    ]) {
+      expect(approve.status).toBe(403);
+      expect(approve.body.code).toBe('SESSION_NOT_FRESH');
+    }
   });
 
   it('says whether Google sign-in is on, to anyone', async () => {

@@ -21,10 +21,10 @@ const lecture = readFileSync(
 describe('File view', { timeout: 30_000 }, () => {
   let app: INestApplication;
   const mails: Mail[] = [];
-  const { http, post, signUp, userId } = accounts(() => app, mails);
+  const { http, signUp, userId, agent } = accounts(() => app, mails);
   let reader: string;
   let stranger: string;
-  let key: string;
+  let auth: Record<string, string>;
   const ids: Record<string, string> = {};
 
   const view = (path: string, cookie = reader) =>
@@ -41,7 +41,7 @@ describe('File view', { timeout: 30_000 }, () => {
     http()
       .post('/api/mcp')
       .set('accept', 'application/json, text/event-stream')
-      .set('x-api-key', key)
+      .set(auth)
       .send({
         jsonrpc: '2.0',
         id: 1,
@@ -59,6 +59,8 @@ describe('File view', { timeout: 30_000 }, () => {
 
   beforeAll(async () => {
     app = await bootApp({ mails });
+    // the hub fetches its own keys over loopback to check a token
+    await app.listen(0);
     const src = sources(app, SPACE);
     const wide = await sharp({
       create: {
@@ -100,9 +102,7 @@ describe('File view', { timeout: 30_000 }, () => {
       ),
     );
     for (const [key] of files) ids[key] = await src.itemId(key);
-    key = (
-      await post('/api-key/create', { name: 'claude' }, reader).expect(200)
-    ).body.key;
+    auth = await agent('reader@view.test');
   });
 
   afterAll(() => app.close());

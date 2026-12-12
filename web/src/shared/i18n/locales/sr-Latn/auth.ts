@@ -98,8 +98,7 @@ export default {
   },
   newPassword: {
     title: 'Izaberi novu lozinku',
-    description:
-      'Sve prijave se završavaju, a tvoji API ključevi prestaju da rade.',
+    description: 'Sve prijave se završavaju, a AI aplikacije se isključuju.',
     label: 'Nova lozinka',
     help: 'Najmanje 8 znakova.',
     confirm: 'Nova lozinka ponovo',

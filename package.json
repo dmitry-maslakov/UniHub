@@ -30,7 +30,6 @@
     "connections:seed": "APP_ROLE=api node dist/main.js connections-seed"
   },
   "dependencies": {
-    "@better-auth/api-key": "^1.7.18",
     "@better-auth/cimd": "^1.7.18",
     "@better-auth/mcp": "^1.7.18",
     "@better-auth/oauth-provider": "^1.7.18",

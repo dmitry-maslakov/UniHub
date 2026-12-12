@@ -47,7 +47,7 @@ interface Result {
 describe('search API', { timeout: 60_000 }, () => {
   let app: INestApplication;
   const mails: Mail[] = [];
-  const { http, post, signUp, userId } = accounts(() => app, mails);
+  const { http, signUp, userId, agent } = accounts(() => app, mails);
   let opensearch: Client;
   // the group of everyone's connection, and one only its owner reads
   let ours: Source;
@@ -60,11 +60,11 @@ describe('search API', { timeout: 60_000 }, () => {
   const found = async (cookie: string, q: string, limit = 10) =>
     (await search(cookie, { q, limit }).expect(200)).body.results as Result[];
   const ids = (results: Result[]) => results.map((r) => r.itemId);
-  const tool = (key: string, args: object) =>
+  const tool = (auth: Record<string, string>, args: object) =>
     http()
       .post('/api/mcp')
       .set('accept', 'application/json, text/event-stream')
-      .set('x-api-key', key)
+      .set(auth)
       .send({
         jsonrpc: '2.0',
         id: 1,
@@ -136,13 +136,14 @@ describe('search API', { timeout: 60_000 }, () => {
   };
   // a user, signed in
   const reader = (name: string) => signUp(`${name}@search.test`);
-  const keyOf = async (cookie: string) =>
-    (await post('/api-key/create', { name: 'agent' }, cookie).expect(200)).body
-      .key as string;
+  // the same user's AI app, by an access token
+  const agentOf = (name: string) => agent(`${name}@search.test`);
   const course = [{ key: 'ours', type: 'course', title: 'Ours' }];
 
   beforeAll(async () => {
     app = await bootApp({ mails, imports: [FakePluginsModule] });
+    // the hub fetches its own keys over loopback to check a token
+    await app.listen(0);
     opensearch = app.get(OPENSEARCH);
     await noneForEveryone(app);
     ours = await sourceOf(app, {
@@ -221,7 +222,7 @@ describe('search API', { timeout: 60_000 }, () => {
 
   it('finds an item of a connection the user reads by its text, none of another, through the route and the tool alike', async () => {
     const student = await reader('posts');
-    const key = await keyOf(student);
+    const key = await agentOf('posts');
 
     const results = await found(student, 'kolokvijum iz niti');
 
@@ -245,7 +246,7 @@ describe('search API', { timeout: 60_000 }, () => {
 
   it('searches files or posts only when asked, through the route and the tool alike', async () => {
     const student = await reader('kinds');
-    const key = await keyOf(student);
+    const key = await agentOf('kinds');
     const kinds = (results: Result[]) => [
       ...new Set(results.map((r) => r.type)),
     ];
@@ -313,7 +314,7 @@ describe('search API', { timeout: 60_000 }, () => {
 
   it('searches a course by its slug, and answers one the user reads nothing of as not there', async () => {
     const student = await reader('course');
-    const key = await keyOf(student);
+    const key = await agentOf('course');
 
     expect(
       ids(
@@ -358,7 +359,7 @@ describe('search API', { timeout: 60_000 }, () => {
 
   it('answers the route and the tool alike, and checks what each is asked', async () => {
     const student = await reader('both');
-    const key = await keyOf(student);
+    const key = await agentOf('both');
 
     const rest = await found(student, 'mrežama');
     const mcp = await tool(key, { q: 'mrežama' });
@@ -373,7 +374,7 @@ describe('search API', { timeout: 60_000 }, () => {
 
   it('counts calls per user, REST and MCP together, 20 a minute', async () => {
     const student = await reader('limit');
-    const key = await keyOf(student);
+    const key = await agentOf('limit');
 
     const first = await search(student, { q: 'semafor' }).expect(200);
     expect(first.headers['x-ratelimit-limit-search']).toBe('20');
