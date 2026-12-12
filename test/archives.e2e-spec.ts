@@ -152,9 +152,14 @@ describe('archives', { timeout: 60_000 }, () => {
     });
     await app.get(ReconcileIndex).run();
 
-    await vi.waitFor(async () => {
-      expect(await record('tree', sha256(zip))).toEqual([]);
-      expect(await record('title', sha256(zip))).toEqual([]);
-    }, WAIT);
-  });
+    // behind whatever else the reconcile queued of what the specs before left
+    // (the files share the index), a text's job a refresh (about 1 s) each
+    await vi.waitFor(
+      async () => {
+        expect(await record('tree', sha256(zip))).toEqual([]);
+        expect(await record('title', sha256(zip))).toEqual([]);
+      },
+      { ...WAIT, timeout: 120_000 },
+    );
+  }, 180_000);
 });
