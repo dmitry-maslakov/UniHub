@@ -18,7 +18,7 @@ import { RunRequestedEvent } from '../src/connections/contracts.js';
 import { PluginsOutboxTransport } from '../src/processing/contracts.js';
 import type { PluginJob } from '../src/processing/application/plugin-job.js';
 import { PLUGINS_QUEUE } from '../src/processing/infrastructure/plugins.queue.js';
-import { runQueueName } from '../src/runs/infrastructure/bullmq/run-queues.js';
+import { runQueueName } from '../src/runs/infrastructure/bullmq/run-queue.js';
 import { bootApp } from './app.js';
 import { testEnv } from './env.js';
 import { fakeManifest } from './fake-plugins.js';

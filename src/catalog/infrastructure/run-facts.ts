@@ -3,18 +3,15 @@ import { InjectTransactionHost } from '@nestjs-cls/transactional';
 import type { Json } from '@app/kernel';
 import { jsonInput } from '../../platform/database/json-input.js';
 import type { PrismaTxHost } from '../../platform/database/prisma.service.js';
-import { ConnectionFacts, RunLog } from '../application/run.ports.js';
 import type { FailInput } from '../domain/run/finish.js';
 
-// RunWriter's ports on connections' and runs' tables, in the run's
-// transaction. They write a few columns only; the modules that own the
-// tables (connections, runs) may take them over.
+// What a run's writes change outside catalog's tables: its connection
+// (connections') and its row of history (runs'), in the run's transaction.
+// A few columns only; the modules that own the tables may take them over.
 
 @Injectable()
-export class PrismaConnectionFacts extends ConnectionFacts {
-  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {
-    super();
-  }
+export class ConnectionFacts {
+  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
 
   async reject(connectionId: string) {
     await this.txHost.tx.connection.updateMany({
@@ -46,10 +43,8 @@ export class PrismaConnectionFacts extends ConnectionFacts {
 }
 
 @Injectable()
-export class PrismaRunLog extends RunLog {
-  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {
-    super();
-  }
+export class RunLog {
+  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
 
   async count(
     runId: string,

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import { FakeHub } from '@app/plugin-sdk/testing';
+import { RecordingHub } from '@app/plugin-sdk/testing';
 import { gitSettings } from './git.config.js';
 import { GitConnector } from './git.connector.js';
 import { FakeForge, oidOf } from './git.fakes.js';
@@ -17,7 +17,9 @@ const fork = { host: 'github.com', path: 'ana/os-labs' };
 const LIMITS = { GIT_MAX_FILES: '100', GIT_MAX_FILE_MB: '1' };
 
 let forge: FakeForge;
-let hub: FakeHub;
+let hub: RecordingHub;
+// each person's one connection
+let ids: Record<string, string>;
 
 const connectorOf = (env: Record<string, string> = LIMITS) =>
   new GitConnector(
@@ -26,25 +28,17 @@ const connectorOf = (env: Record<string, string> = LIMITS) =>
   );
 
 const connect = (user: string, url: string) =>
-  hub.connect({
-    connector: 'git',
-    owner: { user },
-    kind: 'repo',
-    settings: { url },
-  });
+  (ids[user] = hub.connect({ kind: 'repo', settings: { url } }));
 
 const sync = (id: string, env?: Record<string, string>) =>
   hub.sync(connectorOf(env), id);
 
-const keys = (user: string) =>
-  hub
-    .view(user)
-    .map((t) => t.key)
-    .sort();
+const keys = (user: string) => hub.links(ids[user]).map((t) => t.key);
 
 beforeEach(() => {
   forge = new FakeForge();
-  hub = new FakeHub().connector('git', { topType: 'repo' }).user('a').user('b');
+  hub = new RecordingHub();
+  ids = {};
 });
 
 describe('GitSync', () => {
@@ -102,7 +96,7 @@ describe('GitSync', () => {
       type: 'page',
       text: '# OS labs',
     });
-    expect(hub.bytes('a', fileKeyOf(labs, 'lab1/task.pdf'))?.toString()).toBe(
+    expect(hub.bytes(ids.a, fileKeyOf(labs, 'lab1/task.pdf'))?.toString()).toBe(
       'pdf-1',
     );
     expect(hub.connection(a).state).toEqual({
@@ -114,7 +108,7 @@ describe('GitSync', () => {
     forge.push(LABS, 'c1', { 'a.md': 'a' });
     const a = connect('a', LABS);
     await sync(a);
-    const before = hub.view('a');
+    const before = hub.links(ids.a);
 
     const second = await sync(a);
 
@@ -122,7 +116,7 @@ describe('GitSync', () => {
     expect(second.items).toEqual([]);
     expect(second.setsUsed).toEqual([]);
     expect(second.blobs).toEqual([]);
-    expect(hub.view('a')).toEqual(before);
+    expect(hub.links(ids.a)).toEqual(before);
   });
 
   it('sends on a push only the blobs it changed, the others the same things with the same pages', async () => {
@@ -139,7 +133,7 @@ describe('GitSync', () => {
     const item = (run: typeof first) =>
       run.items.find((i) => i.key === fileKeyOf(labs, 'a.md'));
     expect(item(second)).toEqual(item(first));
-    expect(hub.bytes('a', fileKeyOf(labs, 'b.md'))?.toString()).toBe('b2');
+    expect(hub.bytes(ids.a, fileKeyOf(labs, 'b.md'))?.toString()).toBe('b2');
   });
 
   it('drops what a force-push took away', async () => {
@@ -166,8 +160,8 @@ describe('GitSync', () => {
     expect(second.items).toEqual([]);
     expect(second.blobs).toEqual([]);
     expect(forge.opened).toEqual([]);
-    expect(hub.view('b').map((t) => [t.key, t.hash])).toEqual(
-      hub.view('a').map((t) => [t.key, t.hash]),
+    expect(hub.links(ids.b).map((t) => [t.key, t.hash])).toEqual(
+      hub.links(ids.a).map((t) => [t.key, t.hash]),
     );
   });
 
@@ -181,7 +175,7 @@ describe('GitSync', () => {
     expect(forked.blobs.map((b) => b.contentId)).toEqual([
       `github.com:blob:${oidOf('mine')}`,
     ]);
-    expect(hub.bytes('b', fileKeyOf(fork, 'a.md'))?.toString()).toBe('a');
+    expect(hub.bytes(ids.b, fileKeyOf(fork, 'a.md'))?.toString()).toBe('a');
   });
 
   it('lists anew when a limit changes the list', async () => {
@@ -209,7 +203,7 @@ describe('GitSync', () => {
     };
     const run = await sync(connect('a', LABS));
     expect(run.setsUsed[0].setId).toContain('@c2#');
-    expect(hub.bytes('a', fileKeyOf(labs, 'a.md'))?.toString()).toBe('a2');
+    expect(hub.bytes(ids.a, fileKeyOf(labs, 'a.md'))?.toString()).toBe('a2');
   });
 
   it('keeps what it had and names nothing while the forge is away, and lists again after', async () => {
@@ -259,7 +253,7 @@ describe('GitSync', () => {
 
       expect(run.fails).toMatchObject([{ scope: '', kind: 'down' }]);
       expect(keys('a')).toContain(fileKeyOf(labs, 'a.md'));
-      expect(hub.bytes('a', fileKeyOf(labs, 'a.md'))?.toString()).toBe('a');
+      expect(hub.bytes(ids.a, fileKeyOf(labs, 'a.md'))?.toString()).toBe('a');
     } finally {
       server.close();
       await rm(root, { recursive: true, force: true });

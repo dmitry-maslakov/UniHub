@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import type { Job, Queue } from 'bullmq';
-import { RunSchedules } from '../../application/ports.js';
 import { Runs } from '../../application/runs.js';
 
 // The hub's schedule of runs: a job scheduler per connection (by its id)
@@ -15,12 +14,10 @@ interface Tick {
 }
 
 @Injectable()
-export class BullmqRunSchedules extends RunSchedules {
+export class RunSchedules {
   constructor(
     @InjectQueue(RUN_SCHEDULES_QUEUE) private readonly queue: Queue<Tick>,
-  ) {
-    super();
-  }
+  ) {}
 
   async set(connectionId: string, repeat: { every: number; offset: number }) {
     await this.queue.upsertJobScheduler(connectionId, repeat, {

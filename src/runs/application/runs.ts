@@ -13,21 +13,18 @@ import { newRunToken } from '../domain/run-token.js';
 import {
   notBefore,
   Run,
-  RunRepository,
   runState,
   type RunStatus,
   type RunTrigger,
 } from '../domain/run.js';
 import { hubStarts, type Runner } from '../domain/runner.js';
 import { runsConfig } from '../runs.config.js';
-import {
-  ConnectionsPort,
-  OpenedLeases,
-  RunMetrics,
-  RunQueue,
-  type RunConnection,
-  type RunJob,
-} from './ports.js';
+import { RunQueue } from '../infrastructure/bullmq/run-queue.js';
+import { RunConnections } from '../infrastructure/run-connections.js';
+import { RunMetrics } from '../infrastructure/run-metrics.js';
+import { RunRepository } from '../infrastructure/run.repository.js';
+import { OpenedLeases } from '../infrastructure/opened-leases.js';
+import type { RunConnection, RunJob } from './run-types.js';
 
 // a run taken: it goes now, for its connection, as the writer writes it
 export interface Taken {
@@ -52,7 +49,7 @@ export class Runs {
     private readonly runs: RunRepository,
     private readonly queue: RunQueue,
     private readonly leases: OpenedLeases,
-    private readonly connections: ConnectionsPort,
+    private readonly connections: RunConnections,
     private readonly metrics: RunMetrics,
     @Inject(runsConfig.KEY)
     private readonly config: ConfigType<typeof runsConfig>,

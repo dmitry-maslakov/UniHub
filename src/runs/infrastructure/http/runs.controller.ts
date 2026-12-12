@@ -14,7 +14,7 @@ import {
   Roles,
 } from '../../../identity/contracts.js';
 import { RunViews } from '../../application/history.js';
-import type { RunView } from '../../application/ports.js';
+import type { RunView } from '../../application/run-types.js';
 import type { RunFailCode, RunStatus, RunTrigger } from '../../domain/run.js';
 
 const STATUSES = [

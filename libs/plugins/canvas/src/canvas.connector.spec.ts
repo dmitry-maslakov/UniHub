@@ -1,5 +1,5 @@
 import { http, HttpResponse, passthrough } from 'msw';
-import { connectorContract, FakeHub } from '@app/plugin-sdk/testing';
+import { connectorContract, RecordingHub } from '@app/plugin-sdk/testing';
 import { RETRY } from './canvas-api.js';
 import { CanvasConnector } from './canvas.connector.js';
 import {
@@ -31,26 +31,23 @@ const connector = (sites: string[] | null = null) =>
   new CanvasConnector({ sites: sites as never, userAgent: 'test' });
 const going = new AbortController().signal;
 
-// a person's connection, owned by them, on a hub of one connector
+// a person's connection, the one of its hub
+const idOf = new WeakMap<RecordingHub, string>();
 function connect(token = TOKEN) {
-  const hub = new FakeHub().connector('canvas').user('a');
+  const hub = new RecordingHub();
   const id = hub.connect({
-    connector: 'canvas',
-    owner: { user: 'a' },
     kind: 'account',
     settings: { site: CANVAS_URL },
     secrets: { token },
   });
+  idOf.set(hub, id);
   return { hub, id, sync: () => hub.sync(connector(), id) };
 }
 
-const keysOf = (hub: FakeHub) =>
-  hub
-    .view('a')
-    .map((t) => t.key)
-    .sort();
-const thing = (hub: FakeHub, key: string) =>
-  hub.view('a').find((t) => t.key === `${H}/${key}`);
+const keysOf = (hub: RecordingHub) =>
+  hub.links(idOf.get(hub)!).map((t) => t.key);
+const thing = (hub: RecordingHub, key: string) =>
+  hub.links(idOf.get(hub)!).find((t) => t.key === `${H}/${key}`);
 
 const withoutId = (path: string, id: number) => {
   const all = canvas.answers[path] as { id: number }[];
@@ -121,7 +118,9 @@ describe('CanvasConnector, a run', () => {
 
     expect(keysOf(hub)).toEqual(WHOLE);
     const parents = Object.fromEntries(
-      hub.view('a').map((t) => [t.key.slice(H.length + 1), t.parent]),
+      hub
+        .links(idOf.get(hub)!)
+        .map((t) => [t.key.slice(H.length + 1), t.parent]),
     );
     const of = (key: string) => parents[key]?.slice(H.length + 1);
     expect(of('course:101')).toBeUndefined();
@@ -148,7 +147,7 @@ describe('CanvasConnector, a run', () => {
       contentId: `${H}/file:3001@2026-10-02T12:00:00Z`,
       hash: expect.any(String),
     });
-    expect(hub.bytes('a', `${H}/file:3001`)?.toString()).toBe(
+    expect(hub.bytes(idOf.get(hub)!, `${H}/file:3001`)?.toString()).toBe(
       '%PDF lecture one',
     );
     expect(thing(hub, 'file:3003')).toBeDefined();
@@ -367,8 +366,6 @@ describe('CanvasConnector, a run', () => {
     expect(thing(hub, 'file:3002')?.hash).toBeDefined();
 
     canvas.server.resetHandlers();
-    // the lease the cut download held on its bytes runs out
-    hub.advance(11 * 60_000);
     await sync();
     expect(thing(hub, 'file:3001')?.hash).toBeDefined();
   });

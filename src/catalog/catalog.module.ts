@@ -4,16 +4,9 @@ import { StorageModule } from '../storage/contracts.js';
 import { catalogConfig } from './catalog.config.js';
 import { Lifecycle } from './application/lifecycle.js';
 import { RunWriter } from './application/run-writer.js';
-import { LifecycleStore } from './domain/lifecycle/lifecycle.store.js';
 import { LifecycleSchedule } from './infrastructure/lifecycle.schedule.js';
-import { PrismaLifecycleStore } from './infrastructure/prisma-lifecycle.store.js';
-import { ConnectionFacts, RunLog } from './application/run.ports.js';
-import { RunStore } from './domain/run/run.store.js';
-import {
-  PrismaConnectionFacts,
-  PrismaRunLog,
-} from './infrastructure/prisma-run.ports.js';
-import { PrismaRunStore } from './infrastructure/prisma-run.store.js';
+import { ConnectionFacts, RunLog } from './infrastructure/run-facts.js';
+import { RunStore } from './infrastructure/run.store.js';
 import {
   SetsInUseHandler,
   VisibleHashesHandler,
@@ -60,10 +53,9 @@ import {
     RunWriter,
     Lifecycle,
     LifecycleSchedule,
-    { provide: LifecycleStore, useClass: PrismaLifecycleStore },
-    { provide: RunStore, useClass: PrismaRunStore },
-    { provide: ConnectionFacts, useClass: PrismaConnectionFacts },
-    { provide: RunLog, useClass: PrismaRunLog },
+    RunStore,
+    ConnectionFacts,
+    RunLog,
     ListCoursesHandler,
     ListCourseItemsHandler,
     GetCourseItemHandler,

@@ -9,10 +9,11 @@ import { Interval, Timeout } from '@nestjs/schedule';
 import { DelayedError, type Job, type Worker } from 'bullmq';
 import { roleConfig } from '../../../platform/role/role.config.js';
 import { Executor } from '../../application/executor.js';
-import { BuiltinRunners, type RunJob } from '../../application/ports.js';
 import { Runs } from '../../application/runs.js';
 import { RunScheduler } from '../../application/scheduler.js';
-import { BullmqRunQueues } from './run-queues.js';
+import { RunQueue } from './run-queue.js';
+import type { RunJob } from '../../application/run-types.js';
+import { BuiltinRunners } from '../in-process/builtin-runners.js';
 
 // how often runs connectors opened and let lapse are looked for
 const REAP_MS = 60_000;
@@ -30,7 +31,7 @@ export class RunWorkers implements OnModuleDestroy {
   private readonly shutdown = new AbortController();
 
   constructor(
-    private readonly queues: BullmqRunQueues,
+    private readonly queues: RunQueue,
     private readonly builtin: BuiltinRunners,
     private readonly executor: Executor,
     private readonly runs: Runs,

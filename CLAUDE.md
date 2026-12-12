@@ -7,7 +7,7 @@ See @AGENTS.md as well.
 - PR descriptions: `Closes #N` and 2–4 short bullets, no signature
 - every PR gets one independent reviewer with no context but the diff, covering correctness, Nest and library canon, and architecture; agreed fixes go in, then the PR is merged right away. A declined point goes under Declined only if a later review would raise it again
 - connectors for private portals never go into this repo; they run elsewhere and talk gRPC. Ones for public, documented platforms (Canvas) may, with all that belongs to one school (its address, tokens) in env only and made-up hosts and courses in fixtures
-- a rule is unit-tested where it lives: the domain on its own, a use case on fakes of its ports. e2e specs check the wiring only (README, Tests), so a rule one of them checks belongs in a unit spec. The text analyzers' rules live in OpenSearch, so `search-analysis.e2e-spec.ts` checks them there
+- a rule is tested once, where it lives: the domain on its own in a unit spec; a use case that reads or writes the database on the test Postgres (an e2e spec, the real repositories, stand-ins only for what isn't the database: a queue, Redis, another module's bus), never on an in-memory copy of a repository. No port for a single implementation just so a spec can fake it: inject the class. A connector's spec records what its runs send (`RecordingHub`), the hub's rules are the hub's specs'. The text analyzers' rules live in OpenSearch, so `search-analysis.e2e-spec.ts` checks them there
 
 ## Turned down or put off on review, to go through later
 

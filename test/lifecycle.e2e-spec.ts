@@ -4,7 +4,6 @@ import { ContentHash } from '@app/kernel';
 import { CONTENT_UNREFERENCED } from '../src/catalog/contracts.js';
 import { Lifecycle } from '../src/catalog/application/lifecycle.js';
 import { catalogConfig } from '../src/catalog/catalog.config.js';
-import { LifecycleStore } from '../src/catalog/domain/lifecycle/lifecycle.store.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
 import { OPENSEARCH } from '../src/platform/search/opensearch.module.js';
 import { recordsIndexName } from '../src/processing/infrastructure/search/text-index.mapping.js';
@@ -16,10 +15,8 @@ import { published } from './outbox.js';
 import { sha256 } from './sha256.js';
 import { sourceOf, type Source } from './sources.js';
 
-// The rules of the lifecycle that live in SQL (what is closed, what is
-// removed, what a ref holds), and the way bytes go on the postgres, the
-// outbox and the index: the ordering and the counting are Lifecycle's and
-// ReleaseContent's unit specs'.
+// The lifecycle on postgres: what is closed, what is removed, what a ref
+// holds, and the way bytes go on the outbox and the index.
 
 const connector = 'lifecycle-test';
 const records = recordsIndexName(testEnv.OPENSEARCH_INDEX_PREFIX);
@@ -37,12 +34,11 @@ describe('lifecycle', { timeout: 60_000 }, () => {
   let n = 0;
 
   // as the app has it, switched on or off
-  const lifecycle = (gcEnabled = true) =>
-    new Lifecycle(app.get(LifecycleStore), {
-      ...app.get<ReturnType<typeof catalogConfig>>(catalogConfig.KEY),
-      gcEnabled,
-    } as never);
-  const gc = () => lifecycle().run();
+  const gc = (gcEnabled = true) => {
+    app.get<ReturnType<typeof catalogConfig>>(catalogConfig.KEY).gcEnabled =
+      gcEnabled;
+    return app.get(Lifecycle).run();
+  };
 
   // a file the connection holds under a name of its own; its hash
   const upload = async (name: string, content: string) => {
@@ -113,7 +109,7 @@ describe('lifecycle', { timeout: 60_000 }, () => {
     await unlink(key);
     await age(hash);
 
-    expect(await lifecycle(false).run()).toBeNull();
+    expect(await gc(false)).toBeNull();
 
     expect(await prisma.contentRef.count({ where: { hash } })).toBe(1);
     expect(await prisma.item.count({ where: { key } })).toBe(1);
@@ -156,8 +152,14 @@ describe('lifecycle', { timeout: 60_000 }, () => {
 
     const swept = await gc();
 
-    expect(swept).toMatchObject({ refs: 1, texts: 1, hashes: 1 });
-    expect(swept!.items).toBeGreaterThanOrEqual(2);
+    // at least its own: other specs share the database, and leave refs
+    // their clocks made old
+    expect(swept).toMatchObject({
+      items: expect.toSatisfy((n: number) => n >= 2),
+      refs: expect.toSatisfy((n: number) => n >= 1),
+      texts: expect.toSatisfy((n: number) => n >= 1),
+      hashes: expect.toSatisfy((n: number) => n >= 1),
+    });
     expect(
       await prisma.item.count({ where: { key: { in: [`f-${n}`, `p-${n}`] } } }),
     ).toBe(0);

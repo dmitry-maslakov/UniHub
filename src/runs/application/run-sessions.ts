@@ -8,9 +8,12 @@ import {
 } from '../../catalog/contracts.js';
 import { RunLostError } from '../domain/errors.js';
 import { hashOfToken, isRunToken } from '../domain/run-token.js';
-import { RunRepository, runState } from '../domain/run.js';
-import { ConnectionsPort, OpenedLeases, RunMetrics } from './ports.js';
+import { runState } from '../domain/run.js';
 import { ctxOf } from './runs.js';
+import { RunConnections } from '../infrastructure/run-connections.js';
+import { RunMetrics } from '../infrastructure/run-metrics.js';
+import { RunRepository } from '../infrastructure/run.repository.js';
+import { OpenedLeases } from '../infrastructure/opened-leases.js';
 
 // a going run, as its calls write: who as (the writer's RunCtx); its lease
 // is kept apart (OpenedLeases), by its id
@@ -42,7 +45,7 @@ export class RunSessions {
   constructor(
     private readonly runs: RunRepository,
     private readonly leases: OpenedLeases,
-    private readonly connections: ConnectionsPort,
+    private readonly connections: RunConnections,
     private readonly writer: RunWriter,
     private readonly metrics: RunMetrics,
   ) {}

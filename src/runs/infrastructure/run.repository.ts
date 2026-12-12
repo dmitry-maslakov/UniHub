@@ -3,14 +3,9 @@ import { InjectTransactionHost } from '@nestjs-cls/transactional';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { Run as Row } from '../../generated/prisma/client.js';
 import type { PrismaTxHost } from '../../platform/database/prisma.service.js';
-import { RunHistory, type RunView } from '../application/ports.js';
+import type { RunView } from '../application/run-types.js';
 import { RunActiveError } from '../domain/errors.js';
-import {
-  Run,
-  RunRepository,
-  type RunState,
-  type RunStatus,
-} from '../domain/run.js';
+import { Run, type RunState, type RunStatus } from '../domain/run.js';
 
 const toState = (row: Row): RunState => ({
   id: row.id,
@@ -42,10 +37,8 @@ const ACTIVE: RunStatus[] = ['queued', 'running'];
 // Runs in the Run table. A run's progress and the failure it reported are
 // the run writer's columns (catalog's RunLog): saving a run leaves them.
 @Injectable()
-export class PrismaRunRepository extends RunRepository {
-  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {
-    super();
-  }
+export class RunRepository {
+  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
 
   async add(run: Run) {
     const s = run.snapshot;
@@ -138,10 +131,8 @@ const toView = (row: Row): RunView => ({
 });
 
 @Injectable()
-export class PrismaRunHistory extends RunHistory {
-  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {
-    super();
-  }
+export class RunHistory {
+  constructor(@InjectTransactionHost() private readonly txHost: PrismaTxHost) {}
 
   async ofConnection(connectionId: string, limit: number) {
     const rows = await this.txHost.tx.run.findMany({

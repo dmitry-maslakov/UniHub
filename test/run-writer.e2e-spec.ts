@@ -3,29 +3,25 @@ import { ConfigModule } from '@nestjs/config';
 import { Outbox } from '@nestjs/outbox';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { RunWriter } from '../src/catalog/application/run-writer.js';
-import {
-  ConnectionFacts,
-  RunLog,
-} from '../src/catalog/application/run.ports.js';
 import { catalogConfig } from '../src/catalog/catalog.config.js';
 import { CONTENT_REFERENCED } from '../src/catalog/domain/events.js';
 import type { ItemInput } from '../src/catalog/domain/run/item.js';
+import { MAX_MESSAGE } from '../src/catalog/domain/run/finish.js';
 import { LEASE_MS } from '../src/catalog/domain/run/lease.js';
 import type { RunCtx } from '../src/catalog/domain/run/run-ctx.js';
-import { RunStore } from '../src/catalog/domain/run/run.store.js';
 import {
-  PrismaConnectionFacts,
-  PrismaRunLog,
-} from '../src/catalog/infrastructure/prisma-run.ports.js';
-import { PrismaRunStore } from '../src/catalog/infrastructure/prisma-run.store.js';
+  ConnectionFacts,
+  RunLog,
+} from '../src/catalog/infrastructure/run-facts.js';
+import { RunStore } from '../src/catalog/infrastructure/run.store.js';
 import { DatabaseModule } from '../src/platform/database/database.module.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
 import { BlobStore } from '../src/storage/contracts.js';
 import { InMemoryBlobs } from './in-memory-blobs.js';
 import { sha256 } from './sha256.js';
 
-// RunWriter on the Postgres store (the rules are run-writer.spec.ts's, on
-// fakes): the same cases, through its SQL, the migration's checks included
+// RunWriter's rules on Postgres, through its SQL, the migration's checks
+// included
 describe('RunWriter on Postgres', () => {
   let module: TestingModule;
   let writer: RunWriter;
@@ -37,9 +33,9 @@ describe('RunWriter on Postgres', () => {
       imports: [ConfigModule.forRoot({ isGlobal: true }), DatabaseModule],
       providers: [
         RunWriter,
-        { provide: RunStore, useClass: PrismaRunStore },
-        { provide: ConnectionFacts, useClass: PrismaConnectionFacts },
-        { provide: RunLog, useClass: PrismaRunLog },
+        RunStore,
+        ConnectionFacts,
+        RunLog,
         { provide: Outbox, useValue: outbox },
         { provide: BlobStore, useValue: new InMemoryBlobs({ maxBytes: 1000 }) },
         {
@@ -253,6 +249,78 @@ describe('RunWriter on Postgres', () => {
     );
   });
 
+  it('takes a personal connection to its quota of items, and a removed one frees its place', async () => {
+    const c = await connection();
+    const p = { ...(await runOf(c)), space: `p:${c}`, trusted: false };
+    const file = (n: number): ItemInput => ({ key: `f${n}`, type: 'file' });
+    await writer.upsert(p, [1, 2, 3, 4, 5].map(file));
+    // sent again, nothing new
+    await writer.upsert(p, [file(1)]);
+    await expect(writer.upsert(p, [file(6)])).rejects.toMatchObject({
+      reason: 'QUOTA',
+    });
+    await writer.remove(p, ['f1']);
+    await writer.upsert(p, [file(6)]);
+    expect(await keysOf(c)).toHaveLength(5);
+  });
+
+  it("refuses bytes that don't hash to the sha256 sent, before or after them", async () => {
+    const run = await runOf(await connection());
+    const hash = async () =>
+      (
+        await db.contentRef.findFirst({
+          where: { space: run.space, contentId: 'x@1' },
+        })
+      )?.hash ?? null;
+    await expect(
+      writer.putBlob(
+        run,
+        'x@1',
+        Readable.from([Buffer.from('pdf')]),
+        sha256('other'),
+      ),
+    ).rejects.toMatchObject({ reason: 'CONTENT_HASH_MISMATCH' });
+    let sha: string | undefined;
+    async function* parts(said: string) {
+      yield Buffer.from('pdf');
+      // the stream's last part says it
+      sha = sha256(said);
+    }
+    await expect(
+      writer.putBlob(run, 'x@1', Readable.from(parts('other')), () => sha),
+    ).rejects.toMatchObject({ reason: 'CONTENT_HASH_MISMATCH' });
+    expect(await hash()).toBeNull();
+    expect(
+      await writer.putBlob(run, 'x@1', Readable.from(parts('pdf')), () => sha),
+    ).toEqual({ hash: sha256('pdf'), stored: true });
+  });
+
+  it('applies neither Complete nor a set for a partial run, and a set holds only what the run that registers it sent', async () => {
+    const c = await connection();
+    const partial = await runOf(c);
+    await writer.upsert(partial, tree());
+    await writer.complete(partial, '');
+    await writer.useSet(partial, '', 'all@1');
+    await writer.finish(partial, { state: {}, partial: true });
+    expect(await keysOf(c)).toHaveLength(5);
+    expect(await db.itemSet.count({ where: { space: partial.space } })).toBe(0);
+
+    const full = await runOf(c);
+    await writer.upsert(full, tree().slice(0, 3));
+    await writer.complete(full, '');
+    await writer.useSet(full, '', 'all@1');
+    await writer.finish(full, { state: {} });
+    const set = await db.itemSet.findUniqueOrThrow({
+      where: { space_key: { space: full.space, key: 'all@1' } },
+      include: { members: { include: { item: true } } },
+    });
+    expect(set.members.map((m) => m.item.key).sort()).toEqual([
+      'c1',
+      'c1/t',
+      'f1',
+    ]);
+  });
+
   it("keeps the state within the database's check", async () => {
     const c = await connection();
     const state = Object.fromEntries(
@@ -266,5 +334,56 @@ describe('RunWriter on Postgres', () => {
     await expect(
       writer.finish(await runOf(c), { state: big }),
     ).rejects.toMatchObject({ reason: 'STATE_TOO_LARGE' });
+  });
+  it('tells a personal connection nothing of what its space holds, and closes nothing on its not_found', async () => {
+    const trusted = await runOf(await connection());
+    await writer.putBlob(trusted, 'x@1', Readable.from([Buffer.from('pdf')]));
+    await writer.upsert(trusted, tree());
+    await writer.useSet(trusted, 'c1', 'c1@1');
+    await writer.finish(trusted, { state: {} });
+    const c = await connection();
+    const p = { ...(await runOf(c)), trusted: false, space: trusted.space };
+    expect(await writer.have(p, ['x@1'])).toEqual([
+      { contentId: 'x@1', state: 'missing' },
+    ]);
+    expect(await writer.haveSet(p, 'c1@1')).toBe('unknown');
+    await writer.upsert(p, tree().slice(0, 3));
+    await writer.fail(p, { scope: 'c1', code: 'not_found' });
+    await writer.fail(p, { scope: '', code: 'forbidden' });
+    expect(await keysOf(c)).toEqual(['c1', 'c1/t', 'f1']);
+  });
+
+  it("completes a scope of its own connection only, and keeps a failure's message short", async () => {
+    const a = await connection();
+    const b = await connection();
+    const runA = await runOf(a);
+    const runB = { ...(await runOf(b)), space: runA.space };
+    await writer.upsert(runA, tree());
+    await writer.upsert(runB, tree());
+    const next = await runOf(a);
+    await writer.upsert(next, [tree()[2]]);
+    await writer.complete(next, 'c1/t');
+    await writer.fail(next, {
+      scope: 'c1/t',
+      code: 'down',
+      message: 'x'.repeat(MAX_MESSAGE + 50),
+    });
+    await writer.finish(next, { state: {} });
+    expect(await keysOf(a)).toEqual(['c1', 'c1/t', 'f1']);
+    expect(await keysOf(b)).toHaveLength(5);
+    const row = await db.run.findUniqueOrThrow({ where: { id: next.runId } });
+    expect(row.failMessage).toHaveLength(MAX_MESSAGE);
+  });
+
+  it('refuses bytes while another run holds the lease on them', async () => {
+    const a = await runOf(await connection());
+    const b = { ...(await runOf(await connection())), space: a.space };
+    expect((await writer.have(a, ['l@1']))[0].state).toBe('missing');
+    await expect(
+      writer.putBlob(b, 'l@1', Readable.from([Buffer.from('pdf')])),
+    ).rejects.toMatchObject({ reason: 'CONTENT_LEASED' });
+    expect(
+      await writer.putBlob(a, 'l@1', Readable.from([Buffer.from('pdf')])),
+    ).toMatchObject({ stored: true });
   });
 });

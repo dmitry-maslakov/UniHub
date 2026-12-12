@@ -11,9 +11,10 @@ import { RunWriter } from '../../catalog/contracts.js';
 import { runState } from '../domain/run.js';
 import { runsConfig } from '../runs.config.js';
 import { InProcessRunPort } from './in-process-port.js';
-import { BuiltinRunners, type RunConnection, type RunJob } from './ports.js';
 import { RunSessions } from './run-sessions.js';
 import { Runs } from './runs.js';
+import { BuiltinRunners } from '../infrastructure/in-process/builtin-runners.js';
+import type { RunConnection, RunJob } from './run-types.js';
 
 const sdkConnection = (c: RunConnection): SdkConnection => ({
   id: c.id,

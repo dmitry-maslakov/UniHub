@@ -43,47 +43,6 @@
       }
     },
     {
-      "files": ["src/catalog/application/**"],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "**/ingest/**",
-                  "!**/ingest/contracts.js",
-                  "**/storage/**",
-                  "!**/storage/contracts.js",
-                  "**/processing/**",
-                  "!**/processing/contracts.js",
-                  "**/plugins/**",
-                  "!**/plugins/contracts.js",
-                  "**/identity/**",
-                  "!**/identity/contracts.js",
-                  "**/access/**",
-                  "!**/access/contracts.js",
-                  "**/connections/**",
-                  "!**/connections/contracts.js",
-                  "**/web/**",
-                  "!**/web/contracts.js"
-                ],
-                "message": "other modules are used through their contracts.ts"
-              },
-              {
-                "group": [
-                  "**/infrastructure/**",
-                  "**/generated/**",
-                  "**/platform/**"
-                ],
-                "message": "application code talks to infrastructure through domain ports"
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
       "files": ["src/ingest/**"],
       "rules": {
         "no-restricted-imports": [

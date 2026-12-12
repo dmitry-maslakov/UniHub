@@ -3,7 +3,7 @@ import type { ConfigType } from '@nestjs/config';
 import { Queue, Worker, type Processor } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { REDIS } from '../../../platform/redis/redis.module.js';
-import { RunQueue, type RunJob } from '../../application/ports.js';
+import type { RunJob } from '../../application/run-types.js';
 import { runsConfig } from '../../runs.config.js';
 
 // each connector's runs wait in a queue of their own
@@ -15,16 +15,14 @@ const RUN = 'run';
 // app's Redis client. A run's job is its run's id, so one run is queued
 // once. Jobs leave Redis as they end: their history is the Run table's.
 @Injectable()
-export class BullmqRunQueues extends RunQueue implements OnApplicationShutdown {
+export class RunQueue implements OnApplicationShutdown {
   private readonly queues = new Map<string, Queue<RunJob>>();
 
   constructor(
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(runsConfig.KEY)
     private readonly config: ConfigType<typeof runsConfig>,
-  ) {
-    super();
-  }
+  ) {}
 
   queue(connectorId: string) {
     let queue = this.queues.get(connectorId);

@@ -1,3 +1,6 @@
+import type { ICommandHandler, IQueryHandler } from '@nestjs/cqrs';
+import { CommandHandler, CqrsModule, QueryHandler } from '@nestjs/cqrs';
+import { ThrottlerStorageService } from '@nestjs/throttler';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, createClient } from '@connectrpc/connect';
@@ -9,15 +12,121 @@ import {
   ManifestSchema,
   stableHash,
 } from '@app/connector-kit';
-import { sha256 } from '../../../../test/sha256.js';
-import { ConnectRouter } from './connect-router.js';
 import {
-  announced,
-  bootHub,
-  KEY,
-  OTHER_KEY,
-  wikiConnection,
-} from './transport.fixtures.js';
+  AnnounceManifestCommand,
+  ConnectorOfKeyQuery,
+} from '../src/connections/contracts.js';
+import { ErrorsModule } from '../src/platform/errors/errors.module.js';
+import { roleConfig } from '../src/platform/role/role.config.js';
+import type { RunConnection } from '../src/connections/contracts.js';
+import { CallerAuth } from '../src/runs/infrastructure/transport/auth.interceptor.js';
+import { ConnectRouter } from '../src/runs/infrastructure/transport/connect-router.js';
+import { HubService } from '../src/runs/infrastructure/transport/hub.service.js';
+import { KeyThrottle } from '../src/runs/infrastructure/transport/key-throttle.js';
+import { transportConfig } from '../src/runs/infrastructure/transport/transport.config.js';
+import { hashOfToken } from '../src/runs/domain/run-token.js';
+import { runner, runsRig } from './runs-rig.js';
+import { sha256 } from './sha256.js';
+
+// The Hub service over a real socket, on runs' use cases and the run
+// writer on Postgres (runs-rig.ts); the connectors' keys and what they
+// announce are handlers of the spec's.
+
+const KEY = 'ck_the-key-of-wiki';
+const OTHER_KEY = 'ck_the-key-of-other';
+
+@QueryHandler(ConnectorOfKeyQuery)
+class KeyHandler implements IQueryHandler<ConnectorOfKeyQuery> {
+  async execute({ key }: ConnectorOfKeyQuery) {
+    return key === KEY ? 'wiki' : key === OTHER_KEY ? 'other' : null;
+  }
+}
+
+const announced: AnnounceManifestCommand[] = [];
+
+@CommandHandler(AnnounceManifestCommand)
+class AnnounceHandler implements ICommandHandler<AnnounceManifestCommand> {
+  async execute(command: AnnounceManifestCommand) {
+    announced.push(command);
+  }
+}
+
+async function bootHub({ callsPerMinute = 600 } = {}) {
+  announced.length = 0;
+  const rig = await runsRig({
+    runners: [runner('wiki'), runner('other')],
+    realWriter: true,
+    imports: [CqrsModule.forRoot(), ErrorsModule],
+    providers: [
+      {
+        provide: transportConfig.KEY,
+        useValue: {
+          grpc: { host: '127.0.0.1', port: 0 },
+          maxMessageBytes: 1024 * 1024,
+          callsPerMinute,
+          callTimeoutMs: 5000,
+        },
+      },
+      {
+        provide: roleConfig.KEY,
+        useValue: { api: true, worker: false, models: false },
+      },
+      ThrottlerStorageService,
+      KeyThrottle,
+      CallerAuth,
+      HubService,
+      ConnectRouter,
+      KeyHandler,
+      AnnounceHandler,
+    ],
+  });
+  // the connections of the spec, by name
+  const ids: Record<string, string> = {};
+  const connect = (name: string, more: Partial<RunConnection> = {}) =>
+    rig
+      .connect('wiki', {
+        kind: 'token',
+        settings: { site: 'wiki.example' },
+        secrets: { token: 'secret' },
+        state: { at: 1 },
+        ...more,
+      })
+      .then((id) => (ids[name] = id));
+  return {
+    ...rig,
+    ids,
+    connect,
+    // a run of a connection of 'wiki' going, opened as a connector opens
+    // one: its token
+    async run(name: string, more: Partial<RunConnection> = {}) {
+      return (await rig.runs.open('wiki', await connect(name, more))).token;
+    },
+    // its lease ran out
+    async lose(token: string) {
+      const run = await rig.db.run.findFirstOrThrow({
+        where: { tokenHash: hashOfToken(token) },
+      });
+      await rig.leases.release(run.id);
+    },
+    // the keys of a connection's links
+    async keys(name: string) {
+      return (
+        await rig.db.link.findMany({
+          where: { connectionId: ids[name] },
+          select: { item: { select: { key: true } } },
+        })
+      )
+        .map((l) => l.item.key)
+        .sort();
+    },
+    async state(name: string) {
+      return (
+        await rig.db.connection.findUniqueOrThrow({ where: { id: ids[name] } })
+      ).state;
+    },
+    grpcUrl: `http://127.0.0.1:${rig.app.get(ConnectRouter).port}`,
+  };
+}
 
 const item = (init: Parameters<typeof create<typeof ItemSchema>>[1]) =>
   create(ItemSchema, init);
@@ -85,19 +194,14 @@ describe('the Hub service', () => {
     hub = await bootHub();
     const token = await hub.run('A');
     expect(await drive(client(token))).toBe(sha256('pdf'));
-    const links = [...hub.store.linksOf('A')].map(([key, link]) => ({
-      key,
-      parent: link.parentId && hub.store.keyOf(link.parentId),
-      hasContent: link.contentRefId !== null,
-    }));
-    expect(links).toEqual([
-      { key: 'c1', parent: null, hasContent: false },
-      { key: 'c1/f1', parent: 'c1', hasContent: true },
-      { key: 'c1/f2', parent: 'c1', hasContent: true },
-    ]);
-    expect(hub.connections.states.get('A')?.state).toEqual({ at: 2 });
+    expect(await hub.keys('A')).toEqual(['c1', 'c1/f1', 'c1/f2']);
+    expect(await hub.state('A')).toEqual({ at: 2 });
     expect(hub.blobs.stored.size).toBe(1);
-    expect(hub.log.failures).toHaveLength(1);
+    expect(
+      await hub.db.run.findFirstOrThrow({
+        where: { connectionId: hub.ids.A },
+      }),
+    ).toMatchObject({ failScope: 'c9', status: 'succeeded' });
   });
 
   it("writes only to the token's connection", async () => {
@@ -106,14 +210,14 @@ describe('the Hub service', () => {
     tokens.rt_b = await hub.run('B');
     const a = client(tokens.rt_a);
     await a.rpc.upsert({ items: [item({ key: 'c1', type: 'course' })] });
-    expect([...hub.store.linksOf('A').keys()]).toEqual(['c1']);
-    expect(hub.store.linksOf('B').size).toBe(0);
+    expect(await hub.keys('A')).toEqual(['c1']);
+    expect(await hub.keys('B')).toEqual([]);
     // the connection the call names is none of its say: there is none to name
     await client(tokens.rt_b).rpc.upsert({
       items: [item({ key: 'c2', type: 'course' })],
     });
-    expect([...hub.store.linksOf('A').keys()]).toEqual(['c1']);
-    expect([...hub.store.linksOf('B').keys()]).toEqual(['c2']);
+    expect(await hub.keys('A')).toEqual(['c1']);
+    expect(await hub.keys('B')).toEqual(['c2']);
   });
 
   it('refuses a PutBlob whose sha256 is wrong, as DATA_LOSS, and keeps nothing', async () => {
@@ -129,7 +233,11 @@ describe('the Hub service', () => {
       .catch((e) => e);
     expect(wrong).toBeInstanceOf(ConnectError);
     expect((wrong as ConnectError).code).toBe(Code.DataLoss);
-    expect(hub.store.refs[0].hash).toBeNull();
+    expect(
+      await hub.db.contentRef.findFirst({
+        where: { space: 'wiki', contentId: 'f@1' },
+      }),
+    ).toMatchObject({ hash: null });
     // none at the end is as wrong
     async function* bare() {
       yield { part: { case: 'contentId' as const, value: 'f@1' } };
@@ -194,10 +302,10 @@ describe('the Hub service', () => {
     await expect(
       rpc.finish({ stateJson: '{}', expected: stableHash({ at: 0 }) }),
     ).rejects.toSatisfy((e) => hubReasonOf(e) === 'RUN_LOST');
-    expect(hub.connections.states.get('A')).toBeUndefined();
+    expect(await hub.state('A')).toEqual({ at: 1 });
     // the state the run began with
     await rpc.finish({ stateJson: '{"a":1}', expected: stableHash({ at: 1 }) });
-    expect(hub.connections.states.get('A')?.state).toEqual({ a: 1 });
+    expect(await hub.state('A')).toEqual({ a: 1 });
     // and the run is over: its token writes no more
     await expect(rpc.complete({ scope: '' })).rejects.toSatisfy(
       (e) => hubReasonOf(e) === 'RUN_LOST',
@@ -207,28 +315,22 @@ describe('the Hub service', () => {
   describe('the calls with a connector key', () => {
     it("lists the connector's connections and opens a run of one", async () => {
       hub = await bootHub();
-      hub.ports.connections.set(
-        'c1',
-        wikiConnection('c1', { settings: { site: 'a' } }),
-      );
+      const c1 = await hub.connect('c1', { settings: { site: 'a' } });
       // one that reads nothing now isn't listed
-      hub.ports.connections.set(
-        'c2',
-        wikiConnection('c2', { status: 'disabled' }),
-      );
+      await hub.connect('c2', { status: 'disabled' });
       const { rpc } = client(KEY);
       expect((await rpc.connections({})).connections).toEqual([
-        expect.objectContaining({ id: 'c1', settingsJson: '{"site":"a"}' }),
+        expect.objectContaining({ id: c1, settingsJson: '{"site":"a"}' }),
       ]);
-      const opened = await rpc.openRun({ connectionId: 'c1' });
+      const opened = await rpc.openRun({ connectionId: c1 });
       expect(opened.token).toMatch(/^rt_/);
-      expect(hub.repo.rows.get(opened.runId)).toMatchObject({
-        connectionId: 'c1',
+      expect(await hub.row(opened.runId)).toMatchObject({
+        connectionId: c1,
         status: 'running',
       });
       // not another connector's
       await expect(
-        client(OTHER_KEY).rpc.openRun({ connectionId: 'c1' }),
+        client(OTHER_KEY).rpc.openRun({ connectionId: c1 }),
       ).rejects.toMatchObject({ code: Code.NotFound });
     });
 

@@ -100,7 +100,7 @@ export interface FailInput {
 }
 
 // The hub's calls of one run (section 8): the in-process one of a built-in
-// connector, or FakeHub. A refusal is a HubRefusedError.
+// connector, or the test kit's RecordingHub. A refusal is a HubRefusedError.
 export interface RunPort {
   upsert(items: RunItem[]): Promise<void>;
   remove(keys: string[]): Promise<void>;

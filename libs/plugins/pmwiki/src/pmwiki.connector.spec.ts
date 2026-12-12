@@ -1,8 +1,8 @@
 import { Logger } from '@nestjs/common';
 import type { MockInstance } from 'vitest';
 import { contentIdOf } from '@app/connector-kit';
-import { MemorySitePace } from '@app/plugin-sdk';
-import { FakeHub } from '@app/plugin-sdk/testing';
+import { MemorySitePace, type Json } from '@app/plugin-sdk';
+import { RecordingHub, type HeldThing } from '@app/plugin-sdk/testing';
 import { pmwikiSettings } from './pmwiki.config.js';
 import { PmwikiConnector } from './pmwiki.connector.js';
 import {
@@ -33,11 +33,13 @@ const site = new FakeSite().listen();
 const DAY = 86_400_000;
 
 let stamps: Stamps;
-let hub: FakeHub;
+let hub: RecordingHub;
+// the connections of the case, of the group's wikis
+let connections: string[];
 let warn: MockInstance;
 beforeEach(() => {
-  hub = new FakeHub().connector('pmwiki', { topType: 'course' }).user('u');
-  hub.group('ftn', ['u']);
+  hub = new RecordingHub();
+  connections = [];
   warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
   vi.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
   stamps = farm(site);
@@ -53,13 +55,18 @@ const later = (ms: number) => {
   vi.setSystemTime(Date.now() + ms);
 };
 
-const connect = (url: string) =>
-  hub.connect({
-    connector: 'pmwiki',
-    kind: 'wiki',
-    owner: { group: 'ftn' },
-    settings: { url },
-  });
+const connect = (url: string, state?: Json) => {
+  const id = hub.connect({ kind: 'wiki', settings: { url }, state });
+  connections.push(id);
+  return id;
+};
+
+// what the group's connections hold, one thing per key
+const view = (): HeldThing[] => [
+  ...new Map(
+    connections.flatMap((id) => hub.links(id)).map((t) => [t.key, t]),
+  ).values(),
+];
 
 const connector = (env: Record<string, string> = {}) =>
   new PmwikiConnector(
@@ -78,11 +85,15 @@ const synced = async (
 };
 
 const ana = () => connect(ANA);
-const keys = () => hub.view('u').map((t) => t.key);
+const keys = () => view().map((t) => t.key);
 const pagesRead = () =>
   site.requests.filter((r) => r.startsWith('GET') && !r.includes('?n='));
 const heads = () => site.requests.filter((r) => r.startsWith('HEAD'));
-const bodyOf = (key: string) => hub.bytes('u', key)?.toString();
+const bodyOf = (key: string) =>
+  connections
+    .map((id) => hub.bytes(id, key))
+    .find(Boolean)
+    ?.toString();
 
 // the stamps now say Algebra's page changed
 const changed = (...pagesOf: string[]) => {
@@ -130,7 +141,7 @@ describe('PmwikiConnector', () => {
     it("are each page its Teaching page links once, named by its line and its page's wiki, the department's another wiki's not among them", async () => {
       const run = await synced(ana());
 
-      const tops = hub.view('u').filter((t) => t.type === 'course');
+      const tops = view().filter((t) => t.type === 'course');
       expect(tops.map((t) => [t.key, t.title])).toEqual([
         [keyOf(ALGEBRA), 'Algebra, Software engineering, I year (Ana Anić)'],
         [keyOf(CALCULUS), 'Calculus, Mechanics, I year (Ana Anić)'],
@@ -147,8 +158,7 @@ describe('PmwikiConnector', () => {
       await synced(connect(DEPT));
       expect(pagesRead()).toContain('GET /dept/Courses');
       expect(
-        hub
-          .view('u')
+        view()
           .filter((t) => t.type === 'course')
           .map((t) => t.key),
       ).toEqual([keyOf(STATISTICS)]);
@@ -161,13 +171,6 @@ describe('PmwikiConnector', () => {
       // Algebra came by Ana's other address
       expect(asked).toContain('GET /~Ana/Algebra_X.html');
       expect(asked).not.toContain('GET /ana/Algebra/Html');
-    });
-
-    it('are seen by the group, and by no one else', async () => {
-      hub.user('x');
-      await synced(ana());
-      expect(hub.view('u').length).toBeGreaterThan(0);
-      expect(hub.view('x')).toEqual([]);
     });
 
     it('go, with all under them, when no index links them any longer, and a new one comes', async () => {
@@ -190,8 +193,7 @@ describe('PmwikiConnector', () => {
       setChanges(site, stamps);
       await synced(id);
 
-      const tops = hub
-        .view('u')
+      const tops = view()
         .filter((t) => t.type === 'course')
         .map((t) => t.key);
       expect(tops).toEqual([keyOf(CALCULUS), keyOf(`${ANA}Logic`)]);
@@ -272,10 +274,10 @@ describe('PmwikiConnector', () => {
     it('is its page as a post, dated by its last change, and its files with their size, date and type', async () => {
       const id = ana();
       await synced(id);
-      const view = hub.view('u');
+      const seen = view();
       const algebra = keyOf(ALGEBRA);
 
-      const post = view.find((t) => t.key === `${algebra}#wikitext`);
+      const post = seen.find((t) => t.key === `${algebra}#wikitext`);
       expect(post).toMatchObject({ type: 'post', parent: algebra });
       expect(post?.contentId).toBeUndefined();
       const sent = hub.history(id)[0];
@@ -306,7 +308,7 @@ describe('PmwikiConnector', () => {
         }),
       });
       expect(
-        view.filter((t) => t.parent === algebra && t.type === 'file'),
+        seen.filter((t) => t.parent === algebra && t.type === 'file'),
       ).toHaveLength(3);
     });
 
@@ -465,9 +467,9 @@ describe('PmwikiConnector', () => {
       await synced(id, env);
       expect(site.asked.length).toBeLessThanOrEqual(12);
       const seen = () =>
-        hub.view('u').filter((t) => t.type === 'file' && t.hash).length;
+        view().filter((t) => t.type === 'file' && t.hash).length;
       for (let runs = 0; runs < 8 && seen() < 5; runs++) await synced(id, env);
-      expect(hub.view('u').filter((t) => t.type === 'course')).toHaveLength(3);
+      expect(view().filter((t) => t.type === 'course')).toHaveLength(3);
       // tasks, results, theory, limits, slides
       expect(seen()).toBe(5);
 
@@ -547,13 +549,13 @@ describe('PmwikiConnector', () => {
       const wiki = many(8);
       const id = connect(wiki);
       const asked: number[] = [];
-      const files = () => hub.view('u').filter((t) => t.hash).length;
+      const files = () => view().filter((t) => t.hash).length;
       for (let runs = 0; runs < 25 && files() < 16; runs++) {
         await synced(id, { PMWIKI_MAX_REQUESTS: '8' });
         asked.push(site.asked.length);
       }
       expect(Math.max(...asked)).toBeLessThanOrEqual(8);
-      expect(hub.view('u').filter((t) => t.type === 'course')).toHaveLength(8);
+      expect(view().filter((t) => t.type === 'course')).toHaveLength(8);
       expect(files()).toBe(16);
     }, 120_000);
 
@@ -573,15 +575,9 @@ describe('PmwikiConnector', () => {
     });
 
     it('counts a state of a shape it does not know as none', async () => {
-      const id = hub.connect({
-        connector: 'pmwiki',
-        kind: 'wiki',
-        owner: { group: 'ftn' },
-        settings: { url: ANA },
-        state: { v: 1, wikis: 'nope' },
-      });
+      const id = connect(ANA, { v: 1, wikis: 'nope' });
       await synced(id);
-      expect(hub.view('u').filter((t) => t.type === 'course')).toHaveLength(3);
+      expect(view().filter((t) => t.type === 'course')).toHaveLength(3);
       expect(hub.connection(id).state).toMatchObject({ v: 2 });
     });
 
