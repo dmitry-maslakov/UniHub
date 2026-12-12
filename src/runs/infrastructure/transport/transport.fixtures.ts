@@ -42,33 +42,20 @@ import {
   runner,
 } from '../../application/runs.fakes.js';
 import type { RunConnection } from '../../application/ports.js';
-import { BlobsController } from './blobs.controller.js';
 import { CallerAuth } from './auth.interceptor.js';
-import { CONNECT_PATH, ConnectExpress } from './connect-express.js';
 import { ConnectRouter } from './connect-router.js';
-import { ConnectRoutes } from './connect-routes.js';
 import { HubService } from './hub.service.js';
 import { KeyThrottle } from './key-throttle.js';
 import { transportConfig } from './transport.config.js';
 import { hashOfToken } from '../../domain/run-token.js';
 
-// The Hub service over real sockets on fakes of what is behind it: the
+// The Hub service over a real socket on fakes of what is behind it: the
 // writer on in-memory tables, runs' own use cases (Runs, RunSessions) on
 // in-memory fakes of their queue, leases and connections, the connectors'
 // keys and what they announce. For the specs of the transports.
 
 export const KEY = 'ck_the-key-of-wiki';
 export const OTHER_KEY = 'ck_the-key-of-other';
-
-// the queue, with how long each take was told to wait
-export class WaitingQueue extends FakeQueue {
-  readonly waited: number[] = [];
-
-  override take(connectorId: string, lockToken: string, waitMs = 0) {
-    this.waited.push(waitMs);
-    return super.take(connectorId, lockToken);
-  }
-}
 
 // a connection of the connector 'wiki', in its space unless it's someone's
 export const wikiConnection = (
@@ -113,7 +100,7 @@ export async function bootHub({
   const log = new InMemoryRunLog();
   const blobs = new InMemoryBlobs({ maxBytes });
   const repo = new InMemoryRuns();
-  const queue = new WaitingQueue();
+  const queue = new FakeQueue();
   const leases = new FakeLeases();
   const ports = new FakeConnections([runner('wiki'), runner('other')]);
   const metrics = new FakeMetrics();
@@ -134,7 +121,6 @@ export async function bootHub({
         ],
       }),
     ],
-    controllers: [BlobsController],
     providers: [
       RunWriter,
       { provide: RunStore, useValue: store },
@@ -153,7 +139,7 @@ export async function bootHub({
       {
         provide: RunSessions,
         useFactory: (writer: RunWriter) =>
-          new RunSessions(repo, queue, leases, ports, writer, metrics),
+          new RunSessions(repo, leases, ports, writer, metrics),
         inject: [RunWriter],
       },
       {
@@ -173,22 +159,14 @@ export async function bootHub({
       KeyThrottle,
       CallerAuth,
       HubService,
-      ConnectRoutes,
       ConnectRouter,
-      ConnectExpress,
       KeyHandler,
       AnnounceHandler,
     ],
   }).compile();
-  const app: INestApplication = module.createNestApplication({
-    bodyParser: false,
-  });
-  app.setGlobalPrefix('api');
-  app.use(CONNECT_PATH, app.get(ConnectExpress).middleware);
+  const app: INestApplication = module.createNestApplication();
   await app.init();
-  await app.listen(0, '127.0.0.1');
   const router = app.get(ConnectRouter);
-  const { port } = app.getHttpServer().address() as { port: number };
   const runs = app.get(Runs);
   return {
     app,
@@ -214,8 +192,7 @@ export async function bootHub({
       );
       await leases.release(run!.id);
     },
-    // the h2c server's address and the API's
+    // the h2c server's address
     grpcUrl: `http://127.0.0.1:${router.port}`,
-    httpUrl: `http://127.0.0.1:${port}${CONNECT_PATH}`,
   };
 }

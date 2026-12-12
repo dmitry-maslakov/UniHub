@@ -1,7 +1,8 @@
 import { Readable } from 'node:stream';
-import { ErrorReason, type BlobData, type HubReason } from '@app/connector-kit';
+import { ErrorReason, type HubReason } from '@app/connector-kit';
 import {
   HubRefusedError,
+  type BlobData,
   type ContentState,
   type FailInput,
   type FinishInput,

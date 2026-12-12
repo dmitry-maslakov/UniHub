@@ -9,28 +9,14 @@ import {
 import { RunLostError } from '../domain/errors.js';
 import { hashOfToken, isRunToken } from '../domain/run-token.js';
 import { RunRepository, runState } from '../domain/run.js';
-import {
-  ConnectionsPort,
-  OpenedLeases,
-  RunMetrics,
-  RunQueue,
-} from './ports.js';
+import { ConnectionsPort, OpenedLeases, RunMetrics } from './ports.js';
 import { ctxOf } from './runs.js';
 
-// How a going run's lease is held: by its job's lock (a run the hub
-// assigned a connector outside it), apart (one the connector opened), or by
-// the hub's own worker (one in process)
-export type RunLease =
-  | { kind: 'job'; jobId: string; lockToken: string }
-  | { kind: 'opened'; runId: string }
-  | { kind: 'process' };
-
-// a going run, as its calls write: who as (the writer's RunCtx), and its
-// lease
+// a going run, as its calls write: who as (the writer's RunCtx); its lease
+// is kept apart (OpenedLeases), by its id
 export interface RunSession {
   ctx: RunCtx;
   connectorId: string;
-  lease: RunLease;
   // the hash of its token, for a run outside the hub
   tokenHash?: string;
 }
@@ -55,7 +41,6 @@ export class RunSessions {
 
   constructor(
     private readonly runs: RunRepository,
-    private readonly queue: RunQueue,
     private readonly leases: OpenedLeases,
     private readonly connections: ConnectionsPort,
     private readonly writer: RunWriter,
@@ -113,13 +98,9 @@ export class RunSessions {
       connection && (await this.connections.runner(connection.connectorId));
     if (!connection || !runner)
       throw new RunLostError('its connection is gone');
-    const { jobId } = run.snapshot;
     const session: RunSession = {
       ctx: ctxOf(run, connection, runner),
       connectorId: runner.id,
-      lease: jobId
-        ? { kind: 'job', jobId, lockToken: hash }
-        : { kind: 'opened', runId: run.id },
       tokenHash: hash,
     };
     this.cache.set(hash, session);
@@ -128,21 +109,12 @@ export class RunSessions {
     return session;
   }
 
-  private renew({ connectorId, lease }: RunSession) {
-    switch (lease.kind) {
-      case 'job':
-        return this.queue.extend(connectorId, lease.jobId, lease.lockToken);
-      case 'opened':
-        return this.leases.renew(lease.runId);
-      case 'process':
-        return Promise.resolve(true);
-    }
+  private renew({ ctx }: RunSession) {
+    return this.leases.renew(ctx.runId);
   }
 
-  private async release({ connectorId, lease, tokenHash }: RunSession) {
+  private async release({ ctx, tokenHash }: RunSession) {
     if (tokenHash) this.cache.delete(tokenHash);
-    if (lease.kind === 'job')
-      await this.queue.done(connectorId, lease.jobId, lease.lockToken);
-    else if (lease.kind === 'opened') await this.leases.release(lease.runId);
+    await this.leases.release(ctx.runId);
   }
 }

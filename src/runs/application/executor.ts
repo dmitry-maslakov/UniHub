@@ -44,7 +44,7 @@ export class Executor {
   // lock lost): the caller puts the job back. Any other error ends the run
   // failed, unless its Finish got through
   async execute(connectorId: string, job: RunJob, signal: AbortSignal) {
-    const taken = await this.runs.take(connectorId, job, null);
+    const taken = await this.runs.take(connectorId, job);
     if (!taken) return;
     const connector = this.builtin.find(connectorId);
     if (!connector) {
@@ -55,11 +55,8 @@ export class Executor {
       );
       return;
     }
-    const session = {
-      ctx: taken.ctx,
-      connectorId,
-      lease: { kind: 'process' as const },
-    };
+    // its lease is the worker's job lock
+    const session = { ctx: taken.ctx, connectorId };
     const run = new RunContext(
       sdkConnection(taken.connection),
       new InProcessRunPort(this.writer, this.sessions, session),

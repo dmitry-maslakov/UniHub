@@ -1,6 +1,6 @@
 import { Command, Query } from '@nestjs/cqrs';
 import type { JsonObject, JsonValue } from '@bufbuild/protobuf';
-import type { Manifest, RunGrant } from '@app/connector-kit';
+import type { Manifest } from '@app/connector-kit';
 import type { ConnectionStatus } from '../domain/connection.js';
 import type { ConnectorTransportKind } from '../domain/connector.js';
 import type {
@@ -93,17 +93,6 @@ export interface ConnectionSummary {
 
 export class ConnectionsOfConnectorQuery extends Query<ConnectionSummary[]> {
   constructor(public readonly connectorId: string) {
-    super();
-  }
-}
-
-// starts a run the hub assigned at a push connector (Sync), through its
-// transport; ConnectorUnavailableError when it can't be reached
-export class PushRunCommand extends Command<void> {
-  constructor(
-    public readonly connectorId: string,
-    public readonly grant: RunGrant,
-  ) {
     super();
   }
 }

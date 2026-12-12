@@ -1,5 +1,5 @@
 // What the hub implements, and a connector calls (connectors-v3.md, section 8).
-// Announce, NextRun, Connections and OpenRun carry the connector's key
+// Announce, Connections and OpenRun carry the connector's key
 // (`authorization: Bearer <key>`); every other call carries the token of its
 // run. What a run writes touches only the links of its connection.
 
@@ -11,7 +11,7 @@ import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegen
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { EmptySchema } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_empty } from "@bufbuild/protobuf/wkt";
-import type { ContentAnswer, FailCode, Item, ManifestSchema, RunGrant, RunGrantSchema, SourceFacts } from "./types_pb.js";
+import type { ContentAnswer, FailCode, Item, ManifestSchema, RunGrantSchema, SourceFacts } from "./types_pb.js";
 import { file_unihub_connector_v2_types } from "./types_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -19,43 +19,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file unihub/connector/v2/hub.proto.
  */
 export const file_unihub_connector_v2_hub: GenFile = /*@__PURE__*/
-  fileDesc("Ch11bmlodWIvY29ubmVjdG9yL3YyL2h1Yi5wcm90bxITdW5paHViLmNvbm5lY3Rvci52MiImCg5OZXh0UnVuUmVxdWVzdBIUCgx3YWl0X3NlY29uZHMYASABKAUiTgoPTmV4dFJ1blJlc3BvbnNlEjEKBWdyYW50GAEgASgLMh0udW5paHViLmNvbm5lY3Rvci52Mi5SdW5HcmFudEgAiAEBQggKBl9ncmFudCJEChFDb25uZWN0aW9uU3VtbWFyeRIKCgJpZBgBIAEoCRIMCgRraW5kGAIgASgJEhUKDXNldHRpbmdzX2pzb24YAyABKAkiUgoTQ29ubmVjdGlvbnNSZXNwb25zZRI7Cgtjb25uZWN0aW9ucxgBIAMoCzImLnVuaWh1Yi5jb25uZWN0b3IudjIuQ29ubmVjdGlvblN1bW1hcnkiJwoOT3BlblJ1blJlcXVlc3QSFQoNY29ubmVjdGlvbl9pZBgBIAEoCSI5Cg1VcHNlcnRSZXF1ZXN0EigKBWl0ZW1zGAEgAygLMhkudW5paHViLmNvbm5lY3Rvci52Mi5JdGVtIiIKDlVwc2VydFJlc3BvbnNlEhAKCGFjY2VwdGVkGAEgASgFIh0KDVJlbW92ZVJlcXVlc3QSDAoEa2V5cxgBIAMoCSIgCg9Db21wbGV0ZVJlcXVlc3QSDQoFc2NvcGUYASABKAkiIgoLSGF2ZVJlcXVlc3QSEwoLY29udGVudF9pZHMYASADKAkiQwoMSGF2ZVJlc3BvbnNlEjMKB2Fuc3dlcnMYASADKAsyIi51bmlodWIuY29ubmVjdG9yLnYyLkNvbnRlbnRBbnN3ZXIiUAoOUHV0QmxvYlJlcXVlc3QSFAoKY29udGVudF9pZBgBIAEoCUgAEg4KBGRhdGEYAiABKAxIABIQCgZzaGEyNTYYAyABKAlIAEIGCgRwYXJ0IiEKD1B1dEJsb2JSZXNwb25zZRIOCgZzaGEyNTYYASABKAkiIAoOSGF2ZVNldFJlcXVlc3QSDgoGc2V0X2lkGAEgASgJIiAKD0hhdmVTZXRSZXNwb25zZRINCgVrbm93bhgBIAEoCCIuCg1Vc2VTZXRSZXF1ZXN0Eg0KBXNjb3BlGAEgASgJEg4KBnNldF9pZBgCIAEoCSKlAQoLRmFpbFJlcXVlc3QSDQoFc2NvcGUYASABKAkSKwoEY29kZRgCIAEoDjIdLnVuaWh1Yi5jb25uZWN0b3IudjIuRmFpbENvZGUSIAoTcmV0cnlfYWZ0ZXJfc2Vjb25kcxgDIAEoBUgAiAEBEhQKB21lc3NhZ2UYBCABKAlIAYgBAUIWChRfcmV0cnlfYWZ0ZXJfc2Vjb25kc0IKCghfbWVzc2FnZSKQAQoNRmluaXNoUmVxdWVzdBISCgpzdGF0ZV9qc29uGAEgASgJEhUKCGV4cGVjdGVkGAIgASgJSACIAQESDwoHcGFydGlhbBgDIAEoCBI2Cgxzb3VyY2VfZmFjdHMYBCABKAsyIC51bmlodWIuY29ubmVjdG9yLnYyLlNvdXJjZUZhY3RzQgsKCV9leHBlY3RlZDLqBwoDSHViEkEKCEFubm91bmNlEh0udW5paHViLmNvbm5lY3Rvci52Mi5NYW5pZmVzdBoWLmdvb2dsZS5wcm90b2J1Zi5FbXB0eRJUCgdOZXh0UnVuEiMudW5paHViLmNvbm5lY3Rvci52Mi5OZXh0UnVuUmVxdWVzdBokLnVuaWh1Yi5jb25uZWN0b3IudjIuTmV4dFJ1blJlc3BvbnNlEk8KC0Nvbm5lY3Rpb25zEhYuZ29vZ2xlLnByb3RvYnVmLkVtcHR5GigudW5paHViLmNvbm5lY3Rvci52Mi5Db25uZWN0aW9uc1Jlc3BvbnNlEk0KB09wZW5SdW4SIy51bmlodWIuY29ubmVjdG9yLnYyLk9wZW5SdW5SZXF1ZXN0Gh0udW5paHViLmNvbm5lY3Rvci52Mi5SdW5HcmFudBJRCgZVcHNlcnQSIi51bmlodWIuY29ubmVjdG9yLnYyLlVwc2VydFJlcXVlc3QaIy51bmlodWIuY29ubmVjdG9yLnYyLlVwc2VydFJlc3BvbnNlEkQKBlJlbW92ZRIiLnVuaWh1Yi5jb25uZWN0b3IudjIuUmVtb3ZlUmVxdWVzdBoWLmdvb2dsZS5wcm90b2J1Zi5FbXB0eRJICghDb21wbGV0ZRIkLnVuaWh1Yi5jb25uZWN0b3IudjIuQ29tcGxldGVSZXF1ZXN0GhYuZ29vZ2xlLnByb3RvYnVmLkVtcHR5EksKBEhhdmUSIC51bmlodWIuY29ubmVjdG9yLnYyLkhhdmVSZXF1ZXN0GiEudW5paHViLmNvbm5lY3Rvci52Mi5IYXZlUmVzcG9uc2USVgoHUHV0QmxvYhIjLnVuaWh1Yi5jb25uZWN0b3IudjIuUHV0QmxvYlJlcXVlc3QaJC51bmlodWIuY29ubmVjdG9yLnYyLlB1dEJsb2JSZXNwb25zZSgBElQKB0hhdmVTZXQSIy51bmlodWIuY29ubmVjdG9yLnYyLkhhdmVTZXRSZXF1ZXN0GiQudW5paHViLmNvbm5lY3Rvci52Mi5IYXZlU2V0UmVzcG9uc2USRAoGVXNlU2V0EiIudW5paHViLmNvbm5lY3Rvci52Mi5Vc2VTZXRSZXF1ZXN0GhYuZ29vZ2xlLnByb3RvYnVmLkVtcHR5EkAKBEZhaWwSIC51bmlodWIuY29ubmVjdG9yLnYyLkZhaWxSZXF1ZXN0GhYuZ29vZ2xlLnByb3RvYnVmLkVtcHR5EkQKBkZpbmlzaBIiLnVuaWh1Yi5jb25uZWN0b3IudjIuRmluaXNoUmVxdWVzdBoWLmdvb2dsZS5wcm90b2J1Zi5FbXB0eWIGcHJvdG8z", [file_google_protobuf_empty, file_unihub_connector_v2_types]);
-
-/**
- * @generated from message unihub.connector.v2.NextRunRequest
- */
-export type NextRunRequest = Message<"unihub.connector.v2.NextRunRequest"> & {
-  /**
-   * @generated from field: int32 wait_seconds = 1;
-   */
-  waitSeconds: number;
-};
-
-/**
- * Describes the message unihub.connector.v2.NextRunRequest.
- * Use `create(NextRunRequestSchema)` to create a new message.
- */
-export const NextRunRequestSchema: GenMessage<NextRunRequest> = /*@__PURE__*/
-  messageDesc(file_unihub_connector_v2_hub, 0);
-
-/**
- * @generated from message unihub.connector.v2.NextRunResponse
- */
-export type NextRunResponse = Message<"unihub.connector.v2.NextRunResponse"> & {
-  /**
-   * unset when no run came in time
-   *
-   * @generated from field: optional unihub.connector.v2.RunGrant grant = 1;
-   */
-  grant?: RunGrant | undefined;
-};
-
-/**
- * Describes the message unihub.connector.v2.NextRunResponse.
- * Use `create(NextRunResponseSchema)` to create a new message.
- */
-export const NextRunResponseSchema: GenMessage<NextRunResponse> = /*@__PURE__*/
-  messageDesc(file_unihub_connector_v2_hub, 1);
+  fileDesc("Ch11bmlodWIvY29ubmVjdG9yL3YyL2h1Yi5wcm90bxITdW5paHViLmNvbm5lY3Rvci52MiJEChFDb25uZWN0aW9uU3VtbWFyeRIKCgJpZBgBIAEoCRIMCgRraW5kGAIgASgJEhUKDXNldHRpbmdzX2pzb24YAyABKAkiUgoTQ29ubmVjdGlvbnNSZXNwb25zZRI7Cgtjb25uZWN0aW9ucxgBIAMoCzImLnVuaWh1Yi5jb25uZWN0b3IudjIuQ29ubmVjdGlvblN1bW1hcnkiJwoOT3BlblJ1blJlcXVlc3QSFQoNY29ubmVjdGlvbl9pZBgBIAEoCSI5Cg1VcHNlcnRSZXF1ZXN0EigKBWl0ZW1zGAEgAygLMhkudW5paHViLmNvbm5lY3Rvci52Mi5JdGVtIiIKDlVwc2VydFJlc3BvbnNlEhAKCGFjY2VwdGVkGAEgASgFIh0KDVJlbW92ZVJlcXVlc3QSDAoEa2V5cxgBIAMoCSIgCg9Db21wbGV0ZVJlcXVlc3QSDQoFc2NvcGUYASABKAkiIgoLSGF2ZVJlcXVlc3QSEwoLY29udGVudF9pZHMYASADKAkiQwoMSGF2ZVJlc3BvbnNlEjMKB2Fuc3dlcnMYASADKAsyIi51bmlodWIuY29ubmVjdG9yLnYyLkNvbnRlbnRBbnN3ZXIiUAoOUHV0QmxvYlJlcXVlc3QSFAoKY29udGVudF9pZBgBIAEoCUgAEg4KBGRhdGEYAiABKAxIABIQCgZzaGEyNTYYAyABKAlIAEIGCgRwYXJ0IiEKD1B1dEJsb2JSZXNwb25zZRIOCgZzaGEyNTYYASABKAkiIAoOSGF2ZVNldFJlcXVlc3QSDgoGc2V0X2lkGAEgASgJIiAKD0hhdmVTZXRSZXNwb25zZRINCgVrbm93bhgBIAEoCCIuCg1Vc2VTZXRSZXF1ZXN0Eg0KBXNjb3BlGAEgASgJEg4KBnNldF9pZBgCIAEoCSKlAQoLRmFpbFJlcXVlc3QSDQoFc2NvcGUYASABKAkSKwoEY29kZRgCIAEoDjIdLnVuaWh1Yi5jb25uZWN0b3IudjIuRmFpbENvZGUSIAoTcmV0cnlfYWZ0ZXJfc2Vjb25kcxgDIAEoBUgAiAEBEhQKB21lc3NhZ2UYBCABKAlIAYgBAUIWChRfcmV0cnlfYWZ0ZXJfc2Vjb25kc0IKCghfbWVzc2FnZSKQAQoNRmluaXNoUmVxdWVzdBISCgpzdGF0ZV9qc29uGAEgASgJEhUKCGV4cGVjdGVkGAIgASgJSACIAQESDwoHcGFydGlhbBgDIAEoCBI2Cgxzb3VyY2VfZmFjdHMYBCABKAsyIC51bmlodWIuY29ubmVjdG9yLnYyLlNvdXJjZUZhY3RzQgsKCV9leHBlY3RlZDKUBwoDSHViEkEKCEFubm91bmNlEh0udW5paHViLmNvbm5lY3Rvci52Mi5NYW5pZmVzdBoWLmdvb2dsZS5wcm90b2J1Zi5FbXB0eRJPCgtDb25uZWN0aW9ucxIWLmdvb2dsZS5wcm90b2J1Zi5FbXB0eRooLnVuaWh1Yi5jb25uZWN0b3IudjIuQ29ubmVjdGlvbnNSZXNwb25zZRJNCgdPcGVuUnVuEiMudW5paHViLmNvbm5lY3Rvci52Mi5PcGVuUnVuUmVxdWVzdBodLnVuaWh1Yi5jb25uZWN0b3IudjIuUnVuR3JhbnQSUQoGVXBzZXJ0EiIudW5paHViLmNvbm5lY3Rvci52Mi5VcHNlcnRSZXF1ZXN0GiMudW5paHViLmNvbm5lY3Rvci52Mi5VcHNlcnRSZXNwb25zZRJECgZSZW1vdmUSIi51bmlodWIuY29ubmVjdG9yLnYyLlJlbW92ZVJlcXVlc3QaFi5nb29nbGUucHJvdG9idWYuRW1wdHkSSAoIQ29tcGxldGUSJC51bmlodWIuY29ubmVjdG9yLnYyLkNvbXBsZXRlUmVxdWVzdBoWLmdvb2dsZS5wcm90b2J1Zi5FbXB0eRJLCgRIYXZlEiAudW5paHViLmNvbm5lY3Rvci52Mi5IYXZlUmVxdWVzdBohLnVuaWh1Yi5jb25uZWN0b3IudjIuSGF2ZVJlc3BvbnNlElYKB1B1dEJsb2ISIy51bmlodWIuY29ubmVjdG9yLnYyLlB1dEJsb2JSZXF1ZXN0GiQudW5paHViLmNvbm5lY3Rvci52Mi5QdXRCbG9iUmVzcG9uc2UoARJUCgdIYXZlU2V0EiMudW5paHViLmNvbm5lY3Rvci52Mi5IYXZlU2V0UmVxdWVzdBokLnVuaWh1Yi5jb25uZWN0b3IudjIuSGF2ZVNldFJlc3BvbnNlEkQKBlVzZVNldBIiLnVuaWh1Yi5jb25uZWN0b3IudjIuVXNlU2V0UmVxdWVzdBoWLmdvb2dsZS5wcm90b2J1Zi5FbXB0eRJACgRGYWlsEiAudW5paHViLmNvbm5lY3Rvci52Mi5GYWlsUmVxdWVzdBoWLmdvb2dsZS5wcm90b2J1Zi5FbXB0eRJECgZGaW5pc2gSIi51bmlodWIuY29ubmVjdG9yLnYyLkZpbmlzaFJlcXVlc3QaFi5nb29nbGUucHJvdG9idWYuRW1wdHliBnByb3RvMw", [file_google_protobuf_empty, file_unihub_connector_v2_types]);
 
 /**
  * @generated from message unihub.connector.v2.ConnectionSummary
@@ -82,7 +46,7 @@ export type ConnectionSummary = Message<"unihub.connector.v2.ConnectionSummary">
  * Use `create(ConnectionSummarySchema)` to create a new message.
  */
 export const ConnectionSummarySchema: GenMessage<ConnectionSummary> = /*@__PURE__*/
-  messageDesc(file_unihub_connector_v2_hub, 2);
+  messageDesc(file_unihub_connector_v2_hub, 0);
 
 /**
  * @generated from message unihub.connector.v2.ConnectionsResponse
@@ -99,7 +63,7 @@ export type ConnectionsResponse = Message<"unihub.connector.v2.ConnectionsRespon
  * Use `create(ConnectionsResponseSchema)` to create a new message.
  */
 export const ConnectionsResponseSchema: GenMessage<ConnectionsResponse> = /*@__PURE__*/
-  messageDesc(file_unihub_connector_v2_hub, 3);
+  messageDesc(file_unihub_connector_v2_hub, 1);
 
 /**
  * @generated from message unihub.connector.v2.OpenRunRequest
@@ -116,7 +80,7 @@ export type OpenRunRequest = Message<"unihub.connector.v2.OpenRunRequest"> & {
  * Use `create(OpenRunRequestSchema)` to create a new message.
  */
 export const OpenRunRequestSchema: GenMessage<OpenRunRequest> = /*@__PURE__*/
-  messageDesc(file_unihub_connector_v2_hub, 4);
+  messageDesc(file_unihub_connector_v2_hub, 2);
 
 /**
  * @generated from message unihub.connector.v2.UpsertRequest
@@ -133,7 +97,7 @@ export type UpsertRequest = Message<"unihub.connector.v2.UpsertRequest"> & {
  * Use `create(UpsertRequestSchema)` to create a new message.
  */
 export const UpsertRequestSchema: GenMessage<UpsertRequest> = /*@__PURE__*/
-  messageDesc(file_unihub_connector_v2_hub, 5);
+  messageDesc(file_unihub_connector_v2_hub, 3);
 
 /**
  * @generated from message unihub.connector.v2.UpsertResponse
@@ -150,7 +114,7 @@ export type UpsertResponse = Message<"unihub.connector.v2.UpsertResponse"> & {
  * Use `create(UpsertResponseSchema)` to create a new message.
  */
 export const UpsertResponseSchema: GenMessage<UpsertResponse> = /*@__PURE__*/
-  messageDesc(file_unihub_connector_v2_hub, 6);
+  messageDesc(file_unihub_connector_v2_hub, 4);
 
 /**
  * @generated from message unihub.connector.v2.RemoveRequest
@@ -167,7 +131,7 @@ export type RemoveRequest = Message<"unihub.connector.v2.RemoveRequest"> & {
  * Use `create(RemoveRequestSchema)` to create a new message.
  */
 export const RemoveRequestSchema: GenMessage<RemoveRequest> = /*@__PURE__*/
-  messageDesc(file_unihub_connector_v2_hub, 7);
+  messageDesc(file_unihub_connector_v2_hub, 5);
 
 /**
  * @generated from message unihub.connector.v2.CompleteRequest
@@ -187,7 +151,7 @@ export type CompleteRequest = Message<"unihub.connector.v2.CompleteRequest"> & {
  * Use `create(CompleteRequestSchema)` to create a new message.
  */
 export const CompleteRequestSchema: GenMessage<CompleteRequest> = /*@__PURE__*/
-  messageDesc(file_unihub_connector_v2_hub, 8);
+  messageDesc(file_unihub_connector_v2_hub, 6);
 
 /**
  * @generated from message unihub.connector.v2.HaveRequest
@@ -204,7 +168,7 @@ export type HaveRequest = Message<"unihub.connector.v2.HaveRequest"> & {
  * Use `create(HaveRequestSchema)` to create a new message.
  */
 export const HaveRequestSchema: GenMessage<HaveRequest> = /*@__PURE__*/
-  messageDesc(file_unihub_connector_v2_hub, 9);
+  messageDesc(file_unihub_connector_v2_hub, 7);
 
 /**
  * @generated from message unihub.connector.v2.HaveResponse
@@ -221,7 +185,7 @@ export type HaveResponse = Message<"unihub.connector.v2.HaveResponse"> & {
  * Use `create(HaveResponseSchema)` to create a new message.
  */
 export const HaveResponseSchema: GenMessage<HaveResponse> = /*@__PURE__*/
-  messageDesc(file_unihub_connector_v2_hub, 10);
+  messageDesc(file_unihub_connector_v2_hub, 8);
 
 /**
  * @generated from message unihub.connector.v2.PutBlobRequest
@@ -258,7 +222,7 @@ export type PutBlobRequest = Message<"unihub.connector.v2.PutBlobRequest"> & {
  * Use `create(PutBlobRequestSchema)` to create a new message.
  */
 export const PutBlobRequestSchema: GenMessage<PutBlobRequest> = /*@__PURE__*/
-  messageDesc(file_unihub_connector_v2_hub, 11);
+  messageDesc(file_unihub_connector_v2_hub, 9);
 
 /**
  * @generated from message unihub.connector.v2.PutBlobResponse
@@ -275,7 +239,7 @@ export type PutBlobResponse = Message<"unihub.connector.v2.PutBlobResponse"> & {
  * Use `create(PutBlobResponseSchema)` to create a new message.
  */
 export const PutBlobResponseSchema: GenMessage<PutBlobResponse> = /*@__PURE__*/
-  messageDesc(file_unihub_connector_v2_hub, 12);
+  messageDesc(file_unihub_connector_v2_hub, 10);
 
 /**
  * @generated from message unihub.connector.v2.HaveSetRequest
@@ -292,7 +256,7 @@ export type HaveSetRequest = Message<"unihub.connector.v2.HaveSetRequest"> & {
  * Use `create(HaveSetRequestSchema)` to create a new message.
  */
 export const HaveSetRequestSchema: GenMessage<HaveSetRequest> = /*@__PURE__*/
-  messageDesc(file_unihub_connector_v2_hub, 13);
+  messageDesc(file_unihub_connector_v2_hub, 11);
 
 /**
  * @generated from message unihub.connector.v2.HaveSetResponse
@@ -309,7 +273,7 @@ export type HaveSetResponse = Message<"unihub.connector.v2.HaveSetResponse"> & {
  * Use `create(HaveSetResponseSchema)` to create a new message.
  */
 export const HaveSetResponseSchema: GenMessage<HaveSetResponse> = /*@__PURE__*/
-  messageDesc(file_unihub_connector_v2_hub, 14);
+  messageDesc(file_unihub_connector_v2_hub, 12);
 
 /**
  * @generated from message unihub.connector.v2.UseSetRequest
@@ -331,7 +295,7 @@ export type UseSetRequest = Message<"unihub.connector.v2.UseSetRequest"> & {
  * Use `create(UseSetRequestSchema)` to create a new message.
  */
 export const UseSetRequestSchema: GenMessage<UseSetRequest> = /*@__PURE__*/
-  messageDesc(file_unihub_connector_v2_hub, 15);
+  messageDesc(file_unihub_connector_v2_hub, 13);
 
 /**
  * @generated from message unihub.connector.v2.FailRequest
@@ -363,7 +327,7 @@ export type FailRequest = Message<"unihub.connector.v2.FailRequest"> & {
  * Use `create(FailRequestSchema)` to create a new message.
  */
 export const FailRequestSchema: GenMessage<FailRequest> = /*@__PURE__*/
-  messageDesc(file_unihub_connector_v2_hub, 16);
+  messageDesc(file_unihub_connector_v2_hub, 14);
 
 /**
  * @generated from message unihub.connector.v2.FinishRequest
@@ -400,15 +364,14 @@ export type FinishRequest = Message<"unihub.connector.v2.FinishRequest"> & {
  * Use `create(FinishRequestSchema)` to create a new message.
  */
 export const FinishRequestSchema: GenMessage<FinishRequest> = /*@__PURE__*/
-  messageDesc(file_unihub_connector_v2_hub, 17);
+  messageDesc(file_unihub_connector_v2_hub, 15);
 
 /**
  * @generated from service unihub.connector.v2.Hub
  */
 export const Hub: GenService<{
   /**
-   * A pull connector tells the hub what it is; the hub takes the manifest in
-   * place of the one it would get by calling Describe
+   * The connector tells the hub what it is
    *
    * @generated from rpc unihub.connector.v2.Hub.Announce
    */
@@ -416,16 +379,6 @@ export const Hub: GenService<{
     methodKind: "unary";
     input: typeof ManifestSchema;
     output: typeof EmptySchema;
-  },
-  /**
-   * A long poll: the run the hub assigned, or none once `wait_seconds` pass
-   *
-   * @generated from rpc unihub.connector.v2.Hub.NextRun
-   */
-  nextRun: {
-    methodKind: "unary";
-    input: typeof NextRunRequestSchema;
-    output: typeof NextRunResponseSchema;
   },
   /**
    * The connector's connections, for one that decides whom to visit
@@ -485,8 +438,7 @@ export const Hub: GenService<{
     output: typeof HaveResponseSchema;
   },
   /**
-   * The bytes of a content: the header, the data, the sha256 at the end. Over
-   * http1, an HTTP PUT does the same (the kit's client)
+   * The bytes of a content: the header, the data, the sha256 at the end
    *
    * @generated from rpc unihub.connector.v2.Hub.PutBlob
    */

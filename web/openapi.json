@@ -1898,27 +1898,11 @@
                   "id": {
                     "type": "string",
                     "pattern": "^[a-z][a-z0-9_-]{0,63}$",
-                    "description": "the connector's name, the one it describes itself by"
-                  },
-                  "transport": {
-                    "type": "string",
-                    "enum": [
-                      "grpc",
-                      "http"
-                    ]
-                  },
-                  "url": {
-                    "default": null,
-                    "description": "where the hub calls it; none for a connector that only pulls",
-                    "nullable": true,
-                    "type": "string",
-                    "maxLength": 2048,
-                    "format": "uri"
+                    "description": "the connector's name, the one it announces itself by"
                   }
                 },
                 "required": [
-                  "id",
-                  "transport"
+                  "id"
                 ]
               }
             }
@@ -1926,7 +1910,7 @@
         },
         "responses": {
           "204": {
-            "description": "registered, trusted; it makes connections once it describes or announces itself"
+            "description": "registered, trusted; it makes connections once it announces itself"
           },
           "409": {
             "description": "a connector of that name is there (code CONNECTOR_EXISTS)"
@@ -3687,8 +3671,7 @@
             "type": "string",
             "enum": [
               "builtin",
-              "grpc",
-              "http"
+              "grpc"
             ]
           },
           "trust": {
@@ -3697,10 +3680,6 @@
               "trusted",
               "personal"
             ]
-          },
-          "url": {
-            "type": "string",
-            "nullable": true
           },
           "described": {
             "type": "boolean",
@@ -3718,7 +3697,6 @@
           "id",
           "transport",
           "trust",
-          "url",
           "described",
           "groupKinds"
         ]

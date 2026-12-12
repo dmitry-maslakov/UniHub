@@ -116,7 +116,6 @@ export class AdminConnectorsController {
       id: connector.id,
       transport: connector.transport,
       trust: connector.trust,
-      url: connector.url,
       described: connector.manifest !== null,
       groupKinds: kindsFor(connector, 'group').map(kindView),
     }));
@@ -126,16 +125,16 @@ export class AdminConnectorsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiNoContentResponse({
     description:
-      'registered, trusted; it makes connections once it describes or announces itself',
+      'registered, trusted; it makes connections once it announces itself',
   })
   @ApiConflictResponse({
     description: 'a connector of that name is there (code CONNECTOR_EXISTS)',
   })
   async register(
     @Body({ schema: registerConnectorRequest })
-    { id, transport, url }: ReturnType<typeof registerConnectorRequest.parse>,
+    { id }: ReturnType<typeof registerConnectorRequest.parse>,
   ) {
-    await this.connectors.register(id, transport, url);
+    await this.connectors.register(id);
   }
 
   @Get(':connector/keys')

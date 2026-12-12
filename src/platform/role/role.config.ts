@@ -15,7 +15,7 @@ export const roleSettings = z
     // REST, auth, MCP and gRPC ingest (main.ts)
     api: APP_ROLE === 'all' || APP_ROLE === 'api',
     // the queues' workers, the crons and what runs at start (the scheduler),
-    // the push connectors among it, and the outbox relay
+    // and the outbox relay
     worker: APP_ROLE === 'all' || APP_ROLE === 'worker',
     // the one worker of the `models` queue, which no other role reads, and
     // nothing else

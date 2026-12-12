@@ -9,44 +9,30 @@ import { Interval, Timeout } from '@nestjs/schedule';
 import { DelayedError, type Job, type Worker } from 'bullmq';
 import { roleConfig } from '../../../platform/role/role.config.js';
 import { Executor } from '../../application/executor.js';
-import {
-  BuiltinRunners,
-  ConnectionsPort,
-  type RunJob,
-} from '../../application/ports.js';
-import { PushRuns } from '../../application/push-runs.js';
+import { BuiltinRunners, type RunJob } from '../../application/ports.js';
 import { Runs } from '../../application/runs.js';
 import { RunScheduler } from '../../application/scheduler.js';
-import { wayOf, type RunWay } from '../../domain/runner.js';
 import { BullmqRunQueues } from './run-queues.js';
 
-// how often a worker looks for connectors registered since it started
-const REFRESH_MS = 60_000;
+// how often runs connectors opened and let lapse are looked for
+const REAP_MS = 60_000;
 
 // The background work of runs, in a process that runs it (APP_ROLE; the
 // scheduler's intervals and timeouts run nowhere else): a worker per
-// connector's queue. A built-in connector's runs its jobs in process; an
-// external one's, once it described itself, checks its queue for jobs
-// whose lock ran out (the stalled check), which wait to be taken again;
-// and a push connector's runs are handed out for as long as its manifest
-// says push. At start the schedules are set as the connections are, runs
-// whose jobs Redis lost or the queue failed queued again; runs connectors
-// opened and let lapse are failed every minute.
+// built-in connector's queue, which runs its jobs in process. At start the
+// schedules are set as the connections are, runs whose jobs Redis lost or
+// the queue failed queued again; runs connectors opened and let lapse are
+// failed every minute.
 @Injectable()
 export class RunWorkers implements OnModuleDestroy {
   private readonly logger = new Logger(RunWorkers.name);
   private readonly started = new Map<string, Worker<RunJob>>();
-  // the push connectors' runs being handed out, each stopped on its own
-  // once its connector says otherwise or is gone
-  private readonly dispatching = new Map<string, AbortController>();
   private readonly shutdown = new AbortController();
 
   constructor(
     private readonly queues: BullmqRunQueues,
-    private readonly connections: ConnectionsPort,
     private readonly builtin: BuiltinRunners,
     private readonly executor: Executor,
-    private readonly push: PushRuns,
     private readonly runs: Runs,
     private readonly scheduler: RunScheduler,
     @Inject(roleConfig.KEY)
@@ -55,45 +41,20 @@ export class RunWorkers implements OnModuleDestroy {
 
   @Timeout('runs-at-start', 0)
   async atStart() {
-    await this.refresh();
+    for (const id of this.builtin.names()) this.start(id);
     await this.scheduler.reconcile();
     await this.runs.recover();
   }
 
-  // The built-in connectors found here, and the external ones as they
-  // described themselves since: one with no manifest yet has no way to
-  // run, and one whose manifest changed runs its new way
-  @Interval('runs-workers', REFRESH_MS)
-  async refresh() {
-    for (const id of this.builtin.names())
-      if (!this.started.has(id)) this.start(id, 'in-process');
-    const pushing = new Set<string>();
-    for (const runner of await this.connections.runners()) {
-      if (runner.transport === 'builtin' || !runner.manifest) continue;
-      const way = wayOf(runner);
-      if (!this.started.has(runner.id)) this.start(runner.id, way);
-      if (way === 'push') pushing.add(runner.id);
-    }
-    for (const id of pushing) this.dispatch(id);
-    for (const [id, dispatch] of this.dispatching)
-      if (!pushing.has(id)) {
-        dispatch.abort();
-        this.dispatching.delete(id);
-      }
-  }
-
-  @Interval('runs-opened', REFRESH_MS)
+  @Interval('runs-opened', REAP_MS)
   reapOpened() {
     return this.runs.reapOpened();
   }
 
-  private start(connectorId: string, way: RunWay) {
-    const worker =
-      way === 'in-process'
-        ? this.queues.processor(connectorId, (job, token, signal) =>
-            this.process(connectorId, job, token, signal),
-          )
-        : this.queues.taker(connectorId);
+  private start(connectorId: string) {
+    const worker = this.queues.processor(connectorId, (job, token, signal) =>
+      this.process(connectorId, job, token, signal),
+    );
     this.started.set(connectorId, worker);
     worker
       .on('stalled', (runId) => void this.runs.lost(runId).catch(this.warn))
@@ -115,18 +76,6 @@ export class RunWorkers implements OnModuleDestroy {
             .broke(connectorId, job.data.runId, error.message)
             .catch(this.warn);
       });
-    if (way !== 'in-process') void worker.startStalledCheckTimer();
-  }
-
-  // a push connector's runs handed out, till it says otherwise
-  private dispatch(connectorId: string) {
-    if (this.dispatching.has(connectorId)) return;
-    const stop = new AbortController();
-    this.dispatching.set(connectorId, stop);
-    void this.push.dispatch(
-      connectorId,
-      AbortSignal.any([this.shutdown.signal, stop.signal]),
-    );
   }
 
   // A run let go of (at shutdown, or its lock lost) waits again, taken by

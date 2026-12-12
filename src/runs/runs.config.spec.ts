@@ -8,18 +8,16 @@ describe('runs settings', () => {
       maxAttempts: 3,
       concurrency: 4,
       timeoutMs: 60 * 60_000,
-      longPollMs: 50_000,
       userWaitMs: 30_000,
     });
   });
 
-  it('refuse what would break the queue or a proxy', () => {
+  it('refuse what would break the queue', () => {
     for (const bad of [
       { RUN_EVERY_MINUTES: '1' },
       { RUN_LEASE_SECONDS: '10' },
       { RUN_MAX_ATTEMPTS: '0' },
       { RUN_CONCURRENCY: '1.5' },
-      { RUN_LONG_POLL_SECONDS: '120' },
     ])
       expect(runsSettings.safeParse(bad).success, JSON.stringify(bad)).toBe(
         false,

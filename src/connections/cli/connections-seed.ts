@@ -21,8 +21,6 @@ const SETTLE_MS = 1000;
 //       emailDomains: [uns.ac.rs, ftn.uns.ac.rs]   # matched exactly
 //   connectors:                  # external ones, registered if not there
 //     - id: acs                  #   (POST /api/admin/connectors)
-//       transport: grpc          # grpc (default) or http
-//       url: null                # none for one that only pulls
 //   connections:                 # groups' connections
 //     - connector: website
 //       kind: section            # optional: the only kind a group may own
@@ -34,8 +32,8 @@ const SETTLE_MS = 1000;
 //       removed: true            # optional: take the connection away
 //
 // A connection is configured with its connector as an admin's would be
-// (Configure), so the connector checks its settings; one that only pulls
-// (no url) has them checked against its manifest's fields. It is the one
+// (Configure), so a built-in connector checks its settings; an external
+// one has them checked against its manifest's fields. It is the one
 // there is for the same account of the source, or with the same label, and
 // left alone when nothing of it changed. A connection of an external
 // connector that hasn't announced its manifest yet is skipped, and made by

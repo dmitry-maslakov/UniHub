@@ -9,14 +9,17 @@ import {
 } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import { connectNodeAdapter } from '@connectrpc/connect-node';
+import { Hub } from '@app/connector-kit';
 import { roleConfig } from '../../../platform/role/role.config.js';
-import { ConnectRoutes } from './connect-routes.js';
+import { authInterceptor, CallerAuth } from './auth.interceptor.js';
+import { errorsInterceptor } from './errors.js';
+import { HubService } from './hub.service.js';
 import { transportConfig } from './transport.config.js';
 
 // The server connectors reach the hub on, apart from the HTTP API
-// (connectors-v3.md, §8): gRPC, gRPC-web and Connect over h2c, on GRPC_URL.
-// Without TLS, so it is for a private network or behind a TLS proxy; only
-// where the API runs, and only when GRPC_URL names an address.
+// (connectors-v3.md, §8): the Hub service over gRPC (and Connect) on h2c,
+// on GRPC_URL. Without TLS, so it is for a private network or behind a TLS
+// proxy; only where the API runs, and only when GRPC_URL names an address.
 @Injectable()
 export class ConnectRouter
   implements OnApplicationBootstrap, OnApplicationShutdown
@@ -26,7 +29,8 @@ export class ConnectRouter
   private readonly sessions = new Set<Http2Session>();
 
   constructor(
-    private readonly routes: ConnectRoutes,
+    private readonly hub: HubService,
+    private readonly auth: CallerAuth,
     @Inject(transportConfig.KEY)
     private readonly config: ConfigType<typeof transportConfig>,
     @Inject(roleConfig.KEY)
@@ -40,12 +44,15 @@ export class ConnectRouter
   }
 
   async onApplicationBootstrap() {
-    const { grpc } = this.config;
+    const { grpc, maxMessageBytes } = this.config;
     if (!this.role.api || !grpc) return;
     const server = createServer(
       connectNodeAdapter({
-        ...this.routes.options,
-        routes: this.routes.routes,
+        // errors outermost, so the refusals of the auth after it are theirs
+        interceptors: [errorsInterceptor, authInterceptor(this.auth)],
+        readMaxBytes: maxMessageBytes,
+        writeMaxBytes: maxMessageBytes,
+        routes: (router) => router.service(Hub, this.hub.implementation),
       }),
     );
     server.on('session', (session) => {
@@ -61,7 +68,7 @@ export class ConnectRouter
   // A run in flight is cut, not waited for: Nest has no timeout for a
   // graceful stop, so a stalled upload would hold up the whole shutdown, and
   // an upload cut is safe (the sha256 comes at its end, the connector sends
-  // again). A long poll is one that ends.
+  // again).
   async onApplicationShutdown() {
     const server = this.server;
     if (!server) return;

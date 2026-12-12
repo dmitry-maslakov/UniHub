@@ -98,7 +98,7 @@ describe('roles', () => {
         'reconcile-index',
         'uploads-expired',
       ],
-      intervals: ['runs-opened', 'runs-workers'],
+      intervals: ['runs-opened'],
       timeouts: [
         'reconcile-at-start',
         'reconcile-index-at-start',

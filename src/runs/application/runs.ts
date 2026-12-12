@@ -39,12 +39,11 @@ export interface Taken {
 
 const json = (value: unknown) => JSON.stringify(value);
 
-// The runs of connections (connectors-v3.md, §8): the hub's, asked for on
-// a schedule or by someone and queued in their connector's queue, taken
-// from it by the connector (NextRun), handed to it (Sync) or run in
-// process; and the connector's own (OpenRun). Every run is a row of one
-// table, whichever way it went: one status and one history for all. A
-// connection has one run waiting or going at a time.
+// The runs of connections (connectors-v3.md, §8): a built-in connector's,
+// asked for on a schedule or by someone, queued in their connector's queue
+// and run in process; and an external connector's own (OpenRun). Every run
+// is a row of one table, whichever way it went: one status and one history
+// for all. A connection has one run waiting or going at a time.
 @Injectable()
 export class Runs {
   private readonly logger = new Logger(Runs.name);
@@ -88,16 +87,11 @@ export class Runs {
     return run;
   }
 
-  // A job the queue handed out, taken: its run goes, with the token a run
-  // outside the hub calls with (its hash), none for one in process. Null
-  // for a run that's gone or over, of a connection that reads nothing now
+  // A job the queue handed out, taken by the hub's executor. Null for a
+  // run that's gone or over, of a connection that reads nothing now
   // (cancelled), of another connector, or taken too often (failed): its
   // job is done with
-  async take(
-    connectorId: string,
-    job: RunJob,
-    tokenHash: string | null,
-  ): Promise<Taken | null> {
+  async take(connectorId: string, job: RunJob): Promise<Taken | null> {
     const run = await this.runs.find(job.runId);
     if (!run?.active) return null;
     const was = run.snapshot.status;
@@ -116,37 +110,12 @@ export class Runs {
       await this.saveEnded(connectorId, run, was);
       return null;
     }
-    if (!run.take(tokenHash, now, this.config.maxAttempts)) {
+    if (!run.take(now, this.config.maxAttempts)) {
       await this.saveEnded(connectorId, run, was);
       return null;
     }
     if (!(await this.runs.save(run, was))) return null;
     return { run, connection, runner, ctx: ctxOf(run, connection, runner) };
-  }
-
-  // NextRun: the next run the hub assigned the connector, waiting for one
-  // up to `waitMs` (RUN_LONG_POLL_SECONDS at most), or till `signal`
-  // aborts (the connector went). Null when none came
-  async next(
-    connectorId: string,
-    waitMs: number,
-    signal: AbortSignal,
-  ): Promise<RunGrant | null> {
-    const until = Date.now() + Math.min(waitMs, this.config.longPollMs);
-    while (!signal.aborted) {
-      const { token, hash } = newRunToken();
-      const job = await this.queue.take(
-        connectorId,
-        hash,
-        Math.max(0, until - Date.now()),
-        signal,
-      );
-      if (!job) return null;
-      const taken = await this.take(connectorId, job, hash);
-      if (taken) return grantOf(taken, token, this.deadline());
-      await this.queue.done(connectorId, job.jobId, hash);
-    }
-    return null;
   }
 
   // OpenRun: a run the connector decided on, in the same table, of a
@@ -187,28 +156,33 @@ export class Runs {
     await this.runs.save(run, was);
   }
 
-  // The hub can't go on with it: the connector didn't take it, it broke
-  // before its Finish, the queue gave up on it. A job held by its token is
-  // done with
+  // The hub can't go on with it: it broke before its end, or the queue
+  // gave up on it
   async broke(connectorId: string, runId: string, message: string) {
     const run = await this.runs.find(runId);
     if (!run?.active) return;
-    const { jobId, tokenHash, status } = run.snapshot;
+    const was = run.snapshot.status;
     run.fail(message.slice(0, 1000), new Date());
-    await this.saveEnded(connectorId, run, status);
-    if (jobId && tokenHash)
-      await this.queue.done(connectorId, jobId, tokenHash);
+    await this.saveEnded(connectorId, run, was);
   }
 
   // Runs of a queue whose jobs are out of their queues' work (Redis lost
   // them, the hub stopped between the row and the job, the queue failed
   // one while its row went on): waiting again, their jobs queued again. A
-  // run going with no job would hold its connection for good
+  // run going with no job would hold its connection for good. One queued
+  // for a connector the hub doesn't run (an external one's, from before
+  // the hub stopped queueing for them) has nothing to take it: failed
   async recover() {
     for (const run of await this.runs.ofJobs()) {
       const { connectionId, jobId, status } = run.snapshot;
       const connection = await this.connections.connection(connectionId);
       if (!connection || !jobId) continue;
+      const runner = await this.connections.runner(connection.connectorId);
+      if (runner && runner.transport !== 'builtin') {
+        run.fail('the hub runs no jobs of its connector', new Date());
+        await this.saveEnded(connection.connectorId, run, status);
+        continue;
+      }
       if (!(await this.queue.gone(connection.connectorId, jobId))) continue;
       if (status === 'running') {
         run.lost();

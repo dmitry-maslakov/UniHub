@@ -1,8 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import axios from 'axios';
-import { stableHash, type BlobData, type FailKind } from '@app/connector-kit';
+import { stableHash, type FailKind } from '@app/connector-kit';
 import type { Json } from '@app/kernel';
 import type {
+  BlobData,
   ConnectsSource,
   ContentState,
   RunConnection,

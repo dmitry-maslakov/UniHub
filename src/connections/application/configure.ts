@@ -288,10 +288,9 @@ export class Configure {
     step: string,
     answers: JsonObject,
   ): Promise<ConfigureResponse> {
-    // one that only pulls has no address to be asked at: its manifest's
-    // fields are what it takes
-    if (connector.transport !== 'builtin' && connector.url === null)
-      return byFields(kind, answers);
+    // an external connector is never called: its manifest's fields are
+    // what it takes
+    if (connector.transport !== 'builtin') return byFields(kind, answers);
     try {
       return await this.transport.configure(
         connector,

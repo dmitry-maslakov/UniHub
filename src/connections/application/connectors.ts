@@ -1,7 +1,7 @@
 import { Injectable, type OnApplicationBootstrap } from '@nestjs/common';
-import { EventBus } from '@nestjs/cqrs';
 import {
   ManifestError,
+  RunInitiator,
   validateManifest,
   type Manifest,
 } from '@app/connector-kit';
@@ -18,7 +18,6 @@ import {
   InvalidManifestError,
   NoSuchConnectorError,
 } from '../domain/errors.js';
-import { ConnectorAnnouncedEvent } from '../domain/events.js';
 import type { OwnerType } from '../domain/owner.js';
 import { BuiltinConnectors } from './ports.js';
 
@@ -38,7 +37,6 @@ export class Connectors implements OnApplicationBootstrap {
   constructor(
     private readonly connectors: ConnectorRepository,
     private readonly builtin: BuiltinConnectors,
-    private readonly events: EventBus,
   ) {}
 
   // The built-in ones kept as found, so connections can name them, as
@@ -107,22 +105,21 @@ export class Connectors implements OnApplicationBootstrap {
     return this.connectors.all();
   }
 
-  // An operator's connector, reached over gRPC or HTTP and trusted; it
-  // makes connections once it has described or announced itself
-  async register(id: string, transport: 'grpc' | 'http', url: string | null) {
+  // An operator's connector, which calls the hub over gRPC and is trusted;
+  // it makes connections once it has announced itself
+  async register(id: string) {
     if (await this.connectors.find(id)) throw new ConnectorExistsError(id);
     await this.connectors.add({
       id,
-      transport,
+      transport: 'grpc',
       trust: 'trusted',
-      url,
       ownerUserId: null,
       ...DEFAULT_TRAITS,
       manifest: null,
     });
   }
 
-  // What an external connector says it is (Describe, Announce): checked,
+  // What an external connector says it is (Announce): checked,
   // and of its own name only, then told. InvalidManifestError for one
   // that isn't
   async announce(id: string, manifest: Manifest) {
@@ -137,7 +134,11 @@ export class Connectors implements OnApplicationBootstrap {
     }
     if (checked.connector !== connector.id || connector.transport === 'builtin')
       throw new NoSuchConnectorError(checked.connector);
+    // the hub calls no external connector: one opens its own runs
+    if (checked.initiator !== RunInitiator.CONNECTOR)
+      throw new InvalidManifestError([
+        'initiator: an external connector opens its own runs',
+      ]);
     await this.connectors.saveManifest(id, checked, new Date());
-    this.events.publish(new ConnectorAnnouncedEvent(id));
   }
 }

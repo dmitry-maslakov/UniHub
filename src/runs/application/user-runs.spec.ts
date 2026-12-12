@@ -13,7 +13,6 @@ import {
   FakeConnections,
   FakeLeases,
   FakeMetrics,
-  FakeQueue,
   InMemoryRuns,
   runner,
 } from './runs.fakes.js';
@@ -21,7 +20,6 @@ import { UserRuns } from './user-runs.js';
 
 function setup(env: Record<string, string> = {}) {
   const repo = new InMemoryRuns();
-  const queue = new FakeQueue();
   const leases = new FakeLeases();
   const ports = new FakeConnections(
     [
@@ -42,7 +40,6 @@ function setup(env: Record<string, string> = {}) {
   const writer = fakeWriter();
   const sessions = new RunSessions(
     repo,
-    queue,
     leases,
     ports,
     writer as unknown as RunWriter,

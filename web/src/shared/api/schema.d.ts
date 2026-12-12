@@ -1092,10 +1092,9 @@ export interface components {
         AdminConnectorResponse: {
             id: string;
             /** @enum {string} */
-            transport: "builtin" | "grpc" | "http";
+            transport: "builtin" | "grpc";
             /** @enum {string} */
             trust: "trusted" | "personal";
-            url: string | null;
             /** @description it described or announced itself: it makes connections */
             described: boolean;
             /** @description the kinds an admin connects for a group */
@@ -2496,21 +2495,13 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description the connector's name, the one it describes itself by */
+                    /** @description the connector's name, the one it announces itself by */
                     id: string;
-                    /** @enum {string} */
-                    transport: "grpc" | "http";
-                    /**
-                     * Format: uri
-                     * @description where the hub calls it; none for a connector that only pulls
-                     * @default null
-                     */
-                    url?: string | null;
                 };
             };
         };
         responses: {
-            /** @description registered, trusted; it makes connections once it describes or announces itself */
+            /** @description registered, trusted; it makes connections once it announces itself */
             204: {
                 headers: {
                     [name: string]: unknown;

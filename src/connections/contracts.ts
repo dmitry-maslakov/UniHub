@@ -14,7 +14,6 @@ export {
   OwnConnectionQuery,
   CoursePlacementsOfQuery,
   CourseSettingsOfQuery,
-  PushRunCommand,
   RejectConnectionCommand,
   RemoveCoursePlacementCommand,
   ResetCourseModeCommand,
@@ -37,11 +36,7 @@ export {
   type CourseSetting,
 } from './domain/course-settings.js';
 export type { CoursePlacement } from './domain/course-placements.js';
-export {
-  ConnectionRemovedEvent,
-  ConnectorAnnouncedEvent,
-  RunRequestedEvent,
-} from './domain/events.js';
+export { ConnectionRemovedEvent, RunRequestedEvent } from './domain/events.js';
 export {
   ConnectorUnavailableError,
   NoSuchConnectionError,

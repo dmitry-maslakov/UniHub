@@ -31,7 +31,6 @@ const CALLER = createContextKey<Caller | undefined>(undefined, {
 // the calls a connector makes with its key; every other is a run's
 const KEY_CALLS: ReadonlySet<string> = new Set([
   Hub.method.announce.name,
-  Hub.method.nextRun.name,
   Hub.method.connections.name,
   Hub.method.openRun.name,
 ]);

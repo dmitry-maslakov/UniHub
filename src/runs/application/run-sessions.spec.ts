@@ -1,4 +1,4 @@
-import { stableHash } from '@app/connector-kit';
+import { RunInitiator, stableHash } from '@app/connector-kit';
 import type { RunWriter } from '../../catalog/contracts.js';
 import { RunLostError } from '../domain/errors.js';
 import { RunSessions } from './run-sessions.js';
@@ -15,14 +15,12 @@ import {
 } from './runs.fakes.js';
 import { Runs } from './runs.js';
 
-const never = new AbortController().signal;
-
 function setup() {
   const repo = new InMemoryRuns();
   const queue = new FakeQueue();
   const leases = new FakeLeases();
   const ports = new FakeConnections(
-    [runner('acs')],
+    [runner('acs', 'grpc', RunInitiator.CONNECTOR)],
     [
       connection('c1', 'acs', { space: 'acs', state: { cursor: 1 } }),
       connection('c2', 'acs'),
@@ -33,7 +31,6 @@ function setup() {
   const runs = new Runs(repo, queue, leases, ports, metrics, config());
   const sessions = new RunSessions(
     repo,
-    queue,
     leases,
     ports,
     writer as unknown as RunWriter,
@@ -42,11 +39,9 @@ function setup() {
   return { repo, queue, leases, ports, metrics, writer, runs, sessions };
 }
 
-// a run of c1 taken by NextRun: its grant
-async function taken(s: ReturnType<typeof setup>, id = 'c1') {
-  await s.runs.request(id, 'schedule');
-  return (await s.runs.next('acs', 0, never))!;
-}
+// a run of c1 the connector opened: its grant
+const taken = (s: ReturnType<typeof setup>, id = 'c1') =>
+  s.runs.open('acs', id);
 
 describe('RunSessions', () => {
   it("give a token's run, writing as its connection alone, in its space", async () => {
@@ -74,14 +69,13 @@ describe('RunSessions', () => {
 
     const grant = await taken(s);
     await s.sessions.open(grant.token);
-    // BullMQ's stalled check took the job back
-    s.queue.expire(grant.runId, { runId: grant.runId, connectionId: 'c1' });
+    s.leases.advance(s.leases.leaseMs);
     await expect(s.sessions.open(grant.token)).rejects.toThrow(
       'its lease ran out',
     );
   });
 
-  it('finish a run as its Finish says, its job done with, its token good no longer', async () => {
+  it('finish a run as its Finish says, its lease let go of, its token good no longer', async () => {
     const s = setup();
     const grant = await taken(s);
     const session = await s.sessions.open(grant.token);
@@ -94,7 +88,7 @@ describe('RunSessions', () => {
       status: 'partial',
       tokenHash: null,
     });
-    expect(s.queue.done_).toEqual([grant.runId]);
+    expect(await s.leases.held(grant.runId)).toBe(false);
     expect(s.metrics.ended_).toEqual([['acs', 'partial']]);
     await expect(s.sessions.open(grant.token)).rejects.toThrow(RunLostError);
   });
@@ -125,17 +119,6 @@ describe('RunSessions', () => {
       state: {},
       expectedState: stableHash({ cursor: 1 }),
     });
-    expect(s.repo.rows.get(grant.runId)!.status).toBe('succeeded');
-  });
-
-  it("hold an opened run's lease by its calls, and let it go at its Finish", async () => {
-    const s = setup();
-    const grant = await s.runs.open('acs', 'c2');
-    const session = await s.sessions.open(grant.token);
-    expect(session.lease).toEqual({ kind: 'opened', runId: grant.runId });
-
-    await s.sessions.finish(session, { state: null });
-    expect(await s.leases.held(grant.runId)).toBe(false);
     expect(s.repo.rows.get(grant.runId)!.status).toBe('succeeded');
   });
 });

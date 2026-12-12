@@ -8,7 +8,6 @@ import { roleConfig } from '../platform/role/role.config.js';
 import { Executor } from './application/executor.js';
 import {
   ConnectionRemovedHandler,
-  ConnectorAnnouncedHandler,
   RunRequestedHandler,
 } from './application/handlers.js';
 import { RunViews } from './application/history.js';
@@ -21,7 +20,6 @@ import {
   RunQueue,
   RunSchedules,
 } from './application/ports.js';
-import { PushRuns } from './application/push-runs.js';
 import { RunSessions } from './application/run-sessions.js';
 import { Runs } from './application/runs.js';
 import { RunScheduler } from './application/scheduler.js';
@@ -47,10 +45,7 @@ import {
 } from './infrastructure/prisma-run.repository.js';
 import { RedisOpenedLeases } from './infrastructure/redis-opened-leases.js';
 import { CallerAuth } from './infrastructure/transport/auth.interceptor.js';
-import { BlobsController } from './infrastructure/transport/blobs.controller.js';
-import { ConnectExpress } from './infrastructure/transport/connect-express.js';
 import { ConnectRouter } from './infrastructure/transport/connect-router.js';
-import { ConnectRoutes } from './infrastructure/transport/connect-routes.js';
 import { HubService } from './infrastructure/transport/hub.service.js';
 import { KeyThrottle } from './infrastructure/transport/key-throttle.js';
 import { transportConfig } from './infrastructure/transport/transport.config.js';
@@ -60,15 +55,11 @@ import { runsConfig } from './runs.config.js';
 // table of their history and status, whichever way they went, and their
 // queue on BullMQ, a queue per connector. The hub queues runs on each
 // connection's schedule and when asked (connections' RunRequestedEvent);
-// a built-in connector's run in process (Executor), over the run writer;
-// a push connector's are handed to it through its transport (Sync); a pull
-// connector takes its own (NextRun) or opens one (OpenRun). A job's lock
-// is its run's lease, which the run's calls renew (RunSessions): the
-// transports serve those calls with the session's RunCtx. A connector
-// calls the hub's Hub service over gRPC, gRPC-web and Connect on the h2c
-// server (GRPC_URL) and, by Connect over HTTP, in the API at
-// /api/connector/v2 (app.setup.ts), with the blobs by PUT. A user's own
-// write to a connection of theirs (an upload) is a run too (UserRuns).
+// a built-in connector's run in process (Executor), over the run writer.
+// An external connector opens its own (OpenRun), whose lease its calls
+// renew (RunSessions), and calls the hub's Hub service over gRPC on the h2c
+// server (GRPC_URL), served with the session's RunCtx. A user's own write
+// to a connection of theirs (an upload) is a run too (UserRuns).
 @Module({
   imports: [
     ConfigModule.forFeature(runsConfig),
@@ -81,7 +72,7 @@ import { runsConfig } from './runs.config.js';
     }),
     CatalogModule,
   ],
-  controllers: [RunsController, AdminRunsController, BlobsController],
+  controllers: [RunsController, AdminRunsController],
   providers: [
     { provide: RunRepository, useClass: PrismaRunRepository },
     { provide: RunHistory, useClass: PrismaRunHistory },
@@ -96,22 +87,18 @@ import { runsConfig } from './runs.config.js';
     RunSessions,
     UserRuns,
     Executor,
-    PushRuns,
     RunScheduler,
     RunViews,
     RunRequestedHandler,
     ConnectionRemovedHandler,
-    ConnectorAnnouncedHandler,
     RunScheduleTicks,
     RunWorkers,
     ThrottlerStorageService,
     KeyThrottle,
     CallerAuth,
     HubService,
-    ConnectRoutes,
     ConnectRouter,
-    ConnectExpress,
   ],
-  exports: [Runs, RunSessions, UserRuns, ConnectExpress, ConnectRouter],
+  exports: [Runs, RunSessions, UserRuns, ConnectRouter],
 })
 export class RunsModule {}

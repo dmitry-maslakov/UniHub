@@ -91,11 +91,10 @@ async function* dataOf(
   }
 }
 
-// What the hub answers a connector (hub.proto, connectors-v3.md, §8),
-// whichever way it comes (gRPC, Connect over h2 or over HTTP): the run's
-// writes go to RunWriter as its token's connection (the run's session,
-// whose lease each call renews), its Finish ends it (RunSessions), and the
-// calls that ask for work go to the run queue as their connector's (Runs).
+// What the hub answers a connector (hub.proto, connectors-v3.md, §8): the
+// run's writes go to RunWriter as its token's connection (the run's
+// session, whose lease each call renews), its Finish ends it (RunSessions),
+// and the calls that open runs go to Runs as their connector's.
 @Injectable()
 export class HubService {
   constructor(
@@ -111,16 +110,6 @@ export class HubService {
         new AnnounceManifestCommand(connectorOf(context), manifest),
       );
       return {};
-    },
-
-    nextRun: async ({ waitSeconds }, context) => {
-      // no longer than RUN_LONG_POLL_SECONDS, which Runs holds it to
-      const grant = await this.runs.next(
-        connectorOf(context),
-        Math.max(waitSeconds, 0) * 1000,
-        context.signal,
-      );
-      return { grant: grant ?? undefined };
     },
 
     connections: async (_, context) => ({

@@ -1,5 +1,5 @@
 // What the hub implements, and a connector calls (connectors-v3.md, section 8).
-// Announce, NextRun, Connections and OpenRun carry the connector's key
+// Announce, Connections and OpenRun carry the connector's key
 // (`authorization: Bearer <key>`); every other call carries the token of its
 // run. What a run writes touches only the links of its connection.
 
@@ -11,11 +11,8 @@ import "google/protobuf/empty.proto";
 import "unihub/connector/v2/types.proto";
 
 service Hub {
-  // A pull connector tells the hub what it is; the hub takes the manifest in
-  // place of the one it would get by calling Describe
+  // The connector tells the hub what it is
   rpc Announce(Manifest) returns (google.protobuf.Empty);
-  // A long poll: the run the hub assigned, or none once `wait_seconds` pass
-  rpc NextRun(NextRunRequest) returns (NextRunResponse);
   // The connector's connections, for one that decides whom to visit
   rpc Connections(google.protobuf.Empty) returns (ConnectionsResponse);
   // A run the connector decides on, in the same queue as the hub's
@@ -28,23 +25,13 @@ service Hub {
   // confirm are closed. Ignored once the run says partial
   rpc Complete(CompleteRequest) returns (google.protobuf.Empty);
   rpc Have(HaveRequest) returns (HaveResponse);
-  // The bytes of a content: the header, the data, the sha256 at the end. Over
-  // http1, an HTTP PUT does the same (the kit's client)
+  // The bytes of a content: the header, the data, the sha256 at the end
   rpc PutBlob(stream PutBlobRequest) returns (PutBlobResponse);
   rpc HaveSet(HaveSetRequest) returns (HaveSetResponse);
   // Ties the run's connection to a set in place of the one it had for the scope
   rpc UseSet(UseSetRequest) returns (google.protobuf.Empty);
   rpc Fail(FailRequest) returns (google.protobuf.Empty);
   rpc Finish(FinishRequest) returns (google.protobuf.Empty);
-}
-
-message NextRunRequest {
-  int32 wait_seconds = 1;
-}
-
-message NextRunResponse {
-  // unset when no run came in time
-  optional RunGrant grant = 1;
 }
 
 message ConnectionSummary {

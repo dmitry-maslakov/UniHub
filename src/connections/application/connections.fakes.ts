@@ -7,7 +7,6 @@ import {
   FormSchema,
   type ConfigureRequest,
   type Manifest,
-  type RunGrant,
 } from '@app/connector-kit';
 import {
   Connection,
@@ -62,7 +61,7 @@ import { Seed } from './seed.js';
 // what a fake connector answers Configure
 export type Answer = MessageInitShape<typeof ConfigureResponseSchema>;
 
-import { builtin, manifest } from '../domain/connectors.fixtures.js';
+import { builtin } from '../domain/connectors.fixtures.js';
 
 export {
   builtin,
@@ -337,16 +336,6 @@ export class FakeTransport extends ConnectorTransport {
     this.requests.push({ connector: connector.id, request });
     return create(ConfigureResponseSchema, await this.answer(request));
   }
-
-  async describe(connector: ConnectorEntry) {
-    return connector.manifest ?? manifest(connector.id);
-  }
-
-  readonly synced: { connector: string; grant: RunGrant }[] = [];
-
-  async sync(connector: ConnectorEntry, grant: RunGrant) {
-    this.synced.push({ connector: connector.id, grant });
-  }
 }
 
 export const form = (
@@ -488,7 +477,7 @@ export function setup(
   const events = new FakeEvents();
   const builtinFound = new FakeBuiltin();
   const directory = new FakeGroupDirectory();
-  const registry = new Connectors(connectorRows, builtinFound, events.bus);
+  const registry = new Connectors(connectorRows, builtinFound);
   const owned = new Connections(
     connections,
     connectorRows,

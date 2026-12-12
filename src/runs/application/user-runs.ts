@@ -56,7 +56,6 @@ export class UserRuns {
     const session: RunSession = {
       ctx: ctxOf(run, connection, runner),
       connectorId: runner.id,
-      lease: { kind: 'opened', runId: run.id },
     };
     // a user's write keeps the state the connector's runs left
     const state = (runState(connection.state) ?? {}) as Json;

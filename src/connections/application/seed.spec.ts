@@ -1,3 +1,4 @@
+import { RunInitiator } from '@app/connector-kit';
 import { manifest } from '../domain/connectors.fixtures.js';
 import { ConnectionRemovedEvent, RunRequestedEvent } from '../domain/events.js';
 import { builtin, done, form, setup } from './connections.fakes.js';
@@ -23,32 +24,35 @@ const sectionOf = (answersJson: string) => {
   });
 };
 
-// acs's manifest, as it announces it: a pull connector, at no address
-const acsManifest = manifest('acs', [
-  {
-    id: 'department',
-    title: 'Department courses',
-    multiple: true,
-    owners: ['OWNER_KIND_GROUP'],
-    fields: [
-      {
-        key: 'courses',
-        label: 'Courses',
-        type: 'FIELD_TYPE_TEXT',
-        required: true,
-      },
-      {
-        key: 'repository',
-        label: 'Repository',
-        type: 'FIELD_TYPE_SELECT',
-        options: [
-          { value: 'off', label: 'Off' },
-          { value: 'content', label: 'Files' },
-        ],
-      },
-    ],
-  },
-]);
+// acs's manifest, as it announces it: it opens its own runs
+const acsManifest = {
+  ...manifest('acs', [
+    {
+      id: 'department',
+      title: 'Department courses',
+      multiple: true,
+      owners: ['OWNER_KIND_GROUP'],
+      fields: [
+        {
+          key: 'courses',
+          label: 'Courses',
+          type: 'FIELD_TYPE_TEXT',
+          required: true,
+        },
+        {
+          key: 'repository',
+          label: 'Repository',
+          type: 'FIELD_TYPE_SELECT',
+          options: [
+            { value: 'off', label: 'Off' },
+            { value: 'content', label: 'Files' },
+          ],
+        },
+      ],
+    },
+  ]),
+  initiator: RunInitiator.CONNECTOR,
+};
 
 const doc = (input: object): SeedDocument => seedDocument.parse(input);
 
@@ -178,10 +182,11 @@ describe('Seed', () => {
     expect(t.connections.rows.size).toBe(0);
   });
 
-  it('skips a pull connector’s connection till it announces itself, then checks it against its fields', async () => {
+  it('skips an external connector’s connection till it announces itself, then checks it against its fields', async () => {
     const t = run();
     const acs = {
-      connectors: [{ id: 'acs' }],
+      // as the seeds from before grpc alone still say it
+      connectors: [{ id: 'acs', transport: 'grpc', url: null }],
       connections: [
         {
           connector: 'acs',
@@ -197,7 +202,6 @@ describe('Seed', () => {
     ]);
     expect(t.connectorRows.rows.get('acs')).toMatchObject({
       transport: 'grpc',
-      url: null,
     });
 
     await t.registry.announce('acs', acsManifest);
