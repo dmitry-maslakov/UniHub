@@ -44,7 +44,6 @@ function setup(sync: (run: RunContext) => Promise<void>, name = 'wiki') {
   const runs = new Runs(repo, queue, leases, ports, metrics, config());
   const sessions = new RunSessions(
     repo,
-    queue,
     leases,
     ports,
     writer as unknown as RunWriter,

@@ -141,9 +141,8 @@ export class IssuedKeyResponse {
 
 export class AdminConnectorResponse {
   @ApiProperty() id!: string;
-  @ApiProperty({ enum: ['builtin', 'grpc', 'http'] }) transport!: string;
+  @ApiProperty({ enum: ['builtin', 'grpc'] }) transport!: string;
   @ApiProperty({ enum: ['trusted', 'personal'] }) trust!: string;
-  @ApiProperty({ type: String, nullable: true }) url!: string | null;
   @ApiProperty({
     description: 'it described or announced itself: it makes connections',
   })

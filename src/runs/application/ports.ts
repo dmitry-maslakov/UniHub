@@ -1,5 +1,4 @@
 import type { JsonObject, JsonValue } from '@bufbuild/protobuf';
-import type { RunGrant } from '@app/connector-kit';
 import type { ConnectsSource } from '@app/plugin-sdk';
 import type { RunFailCode, RunStatus, RunTrigger } from '../domain/run.js';
 import type { Runner } from '../domain/runner.js';
@@ -14,16 +13,8 @@ export interface RunJob {
   connectionId: string;
 }
 
-// A job taken under a lease of its own (a pull or push connector's): the
-// lock token it's held by, which the run's calls renew
-export interface LeasedJob extends RunJob {
-  jobId: string;
-}
-
-// Each connector's runs wait in a queue of their own (BullMQ): a pull
-// connector takes from its own only (NextRun), the hub's executor from a
-// built-in one's, and the hub hands a push connector's out (Sync). A job's
-// lock is its run's lease.
+// Each built-in connector's runs wait in a queue of their own (BullMQ),
+// which the hub's executor takes from. A job's lock is its run's lease.
 export abstract class RunQueue {
   // a run's job, by the run's id, waiting `delayMs` first; one of the run
   // there already stays
@@ -32,33 +23,10 @@ export abstract class RunQueue {
     job: RunJob,
     delayMs: number,
   ): Promise<void>;
-  // The next job waiting for the connector, locked by `lockToken` for the
-  // lease; null when none comes within `waitMs` or `signal` aborts
-  abstract take(
-    connectorId: string,
-    lockToken: string,
-    waitMs: number,
-    signal: AbortSignal,
-  ): Promise<LeasedJob | null>;
-  // the lease held a while longer; false once it ran out (or the job is
-  // done with)
-  abstract extend(
-    connectorId: string,
-    jobId: string,
-    lockToken: string,
-  ): Promise<boolean>;
-  // done with: it leaves the queue's work
-  abstract done(
-    connectorId: string,
-    jobId: string,
-    lockToken: string,
-  ): Promise<void>;
   // Whether the job is out of its queue's work: none there (Redis lost
   // it), or one that ended (the queue failed it), cleared so the run's job
   // can be added again
   abstract gone(connectorId: string, jobId: string): Promise<boolean>;
-  // runs the connector's queue has going now
-  abstract running(connectorId: string): Promise<number>;
 }
 
 // The hub's schedule of each connection whose connector it starts
@@ -111,8 +79,6 @@ export abstract class ConnectionsPort {
   // null once it's gone
   abstract connection(connectionId: string): Promise<RunConnection | null>;
   abstract connectionsOf(connectorId: string): Promise<ConnectionSummary[]>;
-  // Sync at a push connector, through its transport
-  abstract push(connectorId: string, grant: RunGrant): Promise<void>;
   // the ids of the connections the user reads through: their own, their
   // groups'
   abstract readableBy(userId: string): Promise<string[]>;

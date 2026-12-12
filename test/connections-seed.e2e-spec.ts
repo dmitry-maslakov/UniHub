@@ -116,7 +116,7 @@ connections:
     expect(group.emailDomains).toEqual(['seeded.test']);
     expect(
       await db().connector.findUniqueOrThrow({ where: { id: 'seedpull' } }),
-    ).toMatchObject({ transport: 'grpc', url: null });
+    ).toMatchObject({ transport: 'grpc' });
     const made = await db().connection.findMany({
       where: { connectorId: 'seedwiki' },
     });

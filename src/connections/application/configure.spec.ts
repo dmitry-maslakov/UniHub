@@ -107,7 +107,8 @@ describe('Configure', () => {
   });
 
   it("shows the connector's refusal as plain text, keeping nothing", async () => {
-    const t = setup([personal('mine', 'ana')], {
+    // someone else's code: its words are text, never markup
+    const t = setup([{ ...personal('mine', 'ana'), transport: 'builtin' }], {
       answer: () => ({
         userError: 'Wrong token, see <a href="https://evil.example">here</a>',
       }),

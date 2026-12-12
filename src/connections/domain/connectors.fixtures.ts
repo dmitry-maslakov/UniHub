@@ -38,7 +38,6 @@ export const builtin = (id: string, kinds?: object[]): ConnectorEntry => ({
   id,
   transport: 'builtin',
   trust: 'trusted',
-  url: null,
   ownerUserId: null,
   perUser: false,
   confirms: true,
@@ -47,9 +46,8 @@ export const builtin = (id: string, kinds?: object[]): ConnectorEntry => ({
 
 export const personal = (id: string, ownerUserId: string): ConnectorEntry => ({
   id,
-  transport: 'http',
+  transport: 'grpc',
   trust: 'personal',
-  url: 'https://connector.example.org',
   ownerUserId,
   perUser: false,
   confirms: true,

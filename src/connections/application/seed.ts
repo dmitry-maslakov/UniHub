@@ -28,19 +28,7 @@ export const seedDocument = z.strictObject({
     )
     .default([]),
   // external connectors, as POST /api/admin/connectors registers them
-  connectors: z
-    .array(
-      z.strictObject({
-        id: name,
-        transport: z.enum(['grpc', 'http']).default('grpc'),
-        // none for one that only pulls
-        url: z
-          .url({ protocol: /^https?$/ })
-          .nullable()
-          .default(null),
-      }),
-    )
-    .default([]),
+  connectors: z.array(z.strictObject({ id: name })).default([]),
   connections: z
     .array(
       z.strictObject({
@@ -134,23 +122,11 @@ export class Seed {
           throw e;
         });
         if (!kept) {
-          await this.connectors.register(
-            connector.id,
-            connector.transport,
-            connector.url,
-          );
+          await this.connectors.register(connector.id);
           return { outcome: 'created' };
         }
         if (kept.transport === 'builtin')
           throw new Error('a built-in connector of that name is there');
-        if (
-          kept.transport !== connector.transport ||
-          kept.url !== connector.url
-        )
-          return {
-            outcome: 'unchanged',
-            detail: `registered as ${kept.transport} ${kept.url ?? '(no address)'}; the seed changes no registered connector`,
-          };
         return { outcome: 'unchanged' };
       });
 

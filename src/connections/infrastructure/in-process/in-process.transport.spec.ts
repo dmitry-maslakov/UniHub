@@ -7,7 +7,6 @@ import {
   ConfigureResponseSchema,
   FieldType,
   OwnerKind,
-  RunGrantSchema,
   type ConfigureRequest,
 } from '@app/connector-kit';
 import {
@@ -180,16 +179,5 @@ describe('built-in connectors', () => {
         create(ConfigureRequestSchema, { kind: 'page', step: 'stall' }),
       ),
     ).rejects.toThrow();
-  });
-
-  it('push no run: a built-in one runs in process, the others go by the Connect client', async () => {
-    const transport = (await boot()).get(InProcessTransport);
-    const grant = create(RunGrantSchema, { runId: 'r' });
-    await expect(transport.sync(builtin('wiki'), grant)).rejects.toThrow(
-      ConnectorUnavailableError,
-    );
-    await expect(
-      transport.sync({ ...builtin('wiki'), transport: 'http' }, grant),
-    ).rejects.toThrow(ConnectorUnavailableError);
   });
 });

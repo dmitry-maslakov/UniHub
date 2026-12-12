@@ -1,7 +1,6 @@
 import { EventsHandler, type IEventHandler } from '@nestjs/cqrs';
 import {
   ConnectionRemovedEvent,
-  ConnectorAnnouncedEvent,
   RunRequestedEvent,
 } from '../../connections/contracts.js';
 import { Runs } from './runs.js';
@@ -30,17 +29,5 @@ export class ConnectionRemovedHandler implements IEventHandler<ConnectionRemoved
 
   handle({ connectionId }: ConnectionRemovedEvent) {
     return this.scheduler.forget(connectionId);
-  }
-}
-
-// A connector described itself: its connections' schedules follow its
-// manifest, which may have come after they were configured, or say now
-// that another starts its runs
-@EventsHandler(ConnectorAnnouncedEvent)
-export class ConnectorAnnouncedHandler implements IEventHandler<ConnectorAnnouncedEvent> {
-  constructor(private readonly scheduler: RunScheduler) {}
-
-  handle({ connectorId }: ConnectorAnnouncedEvent) {
-    return this.scheduler.followConnector(connectorId);
   }
 }

@@ -15,7 +15,7 @@ export async function connectionOf(
   {
     manifest = fakeManifest,
     transport = 'builtin',
-  }: { manifest?: ManifestJson; transport?: 'builtin' | 'grpc' | 'http' } = {},
+  }: { manifest?: ManifestJson; transport?: 'builtin' | 'grpc' } = {},
 ) {
   const prisma = app.get(PrismaService);
   const json = toJson(

@@ -20,10 +20,9 @@ describe('Run', () => {
     });
     expect(run.active).toBe(true);
 
-    expect(run.take('hash', later, 3)).toBe(true);
+    expect(run.take(later, 3)).toBe(true);
     expect(run.snapshot).toMatchObject({
       status: 'running',
-      tokenHash: 'hash',
       attempt: 1,
       startedAt: later,
     });
@@ -41,20 +40,20 @@ describe('Run', () => {
 
   it('waits again when its lease ran out, its token good no longer', () => {
     const run = Run.queue('c', 'manual', now);
-    run.take('hash', now, 3);
+    run.take(now, 3);
     run.lost();
     expect(run.snapshot).toMatchObject({ status: 'queued', tokenHash: null });
-    expect(run.take('other', later, 3)).toBe(true);
+    expect(run.take(later, 3)).toBe(true);
     expect(run.snapshot.attempt).toBe(2);
   });
 
   it('fails once it was taken as often as it may be', () => {
     const run = Run.queue('c', 'manual', now);
     for (let i = 0; i < 2; i++) {
-      expect(run.take('hash', now, 2)).toBe(true);
+      expect(run.take(now, 2)).toBe(true);
       run.lost();
     }
-    expect(run.take('hash', later, 2)).toBe(false);
+    expect(run.take(later, 2)).toBe(false);
     expect(run.snapshot).toMatchObject({
       status: 'failed',
       finishedAt: later,
@@ -65,7 +64,7 @@ describe('Run', () => {
   it('ends as its Finish says: succeeded, partial, or failed for a failure of the whole connection', () => {
     const run = () => {
       const r = Run.queue('c', 'manual', now);
-      r.take('hash', now, 3);
+      r.take(now, 3);
       return r;
     };
     const ended = (r: Run, partial: boolean) => {
@@ -92,7 +91,7 @@ describe('Run', () => {
     });
     run.cancel(later);
     expect(run.snapshot.status).toBe('failed');
-    expect(run.take('hash', later, 3)).toBe(false);
+    expect(run.take(later, 3)).toBe(false);
 
     const waiting = Run.queue('c', 'manual', now);
     waiting.cancel(later);

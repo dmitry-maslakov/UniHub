@@ -10,9 +10,9 @@ import {
 } from './errors.js';
 import type { Owner, OwnerType } from './owner.js';
 
-// builtin: in the hub's process; grpc: an operator's service; http:
-// someone else's, or a user's own
-export type ConnectorTransportKind = 'builtin' | 'grpc' | 'http';
+// builtin: in the hub's process; grpc: an operator's service, which calls
+// the hub
+export type ConnectorTransportKind = 'builtin' | 'grpc';
 
 // set by the operator (connectors-v3.md, §5): builtin and the operator's
 // connectors are trusted, someone else's code is personal
@@ -26,7 +26,6 @@ export interface ConnectorEntry {
   id: string;
   transport: ConnectorTransportKind;
   trust: ConnectorTrust;
-  url: string | null;
   // a personal connector's owner; null for a trusted or a perUser one
   ownerUserId: string | null;
   // personal, with no owner: a connection of it per user, each their own

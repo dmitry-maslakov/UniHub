@@ -1,13 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { CommandBus, QueryBus } from '@nestjs/cqrs';
-import type { RunGrant } from '@app/connector-kit';
+import { QueryBus } from '@nestjs/cqrs';
 import {
   AccessibleConnectionsQuery,
   ConnectionsOfConnectorQuery,
   ConnectorQuery,
   ConnectorsQuery,
   NoSuchConnectionError,
-  PushRunCommand,
   RunConnectionQuery,
 } from '../../connections/contracts.js';
 import { ConnectionsPort } from '../application/ports.js';
@@ -15,10 +13,7 @@ import { ConnectionsPort } from '../application/ports.js';
 // What runs asks of connections, over the buses
 @Injectable()
 export class CqrsConnections extends ConnectionsPort {
-  constructor(
-    private readonly queries: QueryBus,
-    private readonly commands: CommandBus,
-  ) {
+  constructor(private readonly queries: QueryBus) {
     super();
   }
 
@@ -41,10 +36,6 @@ export class CqrsConnections extends ConnectionsPort {
 
   connectionsOf(connectorId: string) {
     return this.queries.execute(new ConnectionsOfConnectorQuery(connectorId));
-  }
-
-  push(connectorId: string, grant: RunGrant) {
-    return this.commands.execute(new PushRunCommand(connectorId, grant));
   }
 
   async readableBy(userId: string) {

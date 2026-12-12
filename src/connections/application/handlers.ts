@@ -12,7 +12,6 @@ import {
   type ConnectorEntry,
 } from '../domain/connector.js';
 import { ConnectionRepository, type Connection } from '../domain/connection.js';
-import { ConnectorTransport } from './ports.js';
 import { ConnectorKeys } from './keys.js';
 import { Connections } from './connections.js';
 import { Connectors } from './connectors.js';
@@ -31,7 +30,6 @@ import {
   OwnConnectionQuery,
   CoursePlacementsOfQuery,
   CourseSettingsOfQuery,
-  PushRunCommand,
   RejectConnectionCommand,
   RemoveCoursePlacementCommand,
   ResetCourseModeCommand,
@@ -144,18 +142,6 @@ export class ConnectionsOfConnectorHandler implements IQueryHandler<ConnectionsO
         status: s.status,
       }),
     );
-  }
-}
-
-@CommandHandler(PushRunCommand)
-export class PushRunHandler implements ICommandHandler<PushRunCommand> {
-  constructor(
-    private readonly connectors: Connectors,
-    private readonly transport: ConnectorTransport,
-  ) {}
-
-  async execute({ connectorId, grant }: PushRunCommand) {
-    await this.transport.sync(await this.connectors.get(connectorId), grant);
   }
 }
 

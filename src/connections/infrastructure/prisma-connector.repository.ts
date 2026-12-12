@@ -34,9 +34,9 @@ const manifestJson = (manifest: Manifest) =>
 
 const toEntry = (row: Row): ConnectorEntry => ({
   id: row.id,
-  transport: row.transport,
+  // no app writes http any longer, and no row has it
+  transport: row.transport === 'builtin' ? 'builtin' : 'grpc',
   trust: row.trust,
-  url: row.url,
   ownerUserId: row.ownerUserId,
   perUser: row.perUser,
   confirms: row.confirms,
@@ -97,7 +97,6 @@ export class PrismaConnectorRepository extends ConnectorRepository {
           id: connector.id,
           transport: connector.transport,
           trust: connector.trust,
-          url: connector.url,
           ownerUserId: connector.ownerUserId,
           perUser: connector.perUser,
           confirms: connector.confirms,

@@ -31,7 +31,6 @@ import {
   FakeConnections,
   FakeLeases,
   FakeMetrics,
-  FakeQueue,
   InMemoryRuns,
   runner,
 } from './runs.fakes.js';
@@ -73,7 +72,6 @@ async function setup() {
   const ports = new FakeConnections([runner('wiki', 'builtin')]);
   const sessions = new RunSessions(
     new InMemoryRuns(),
-    new FakeQueue(),
     new FakeLeases(),
     ports,
     writer,
@@ -119,11 +117,7 @@ function inProcessRun(
       state: conn.state,
     }),
   );
-  const session: RunSession = {
-    ctx,
-    connectorId: 'wiki',
-    lease: { kind: 'process' },
-  };
+  const session: RunSession = { ctx, connectorId: 'wiki' };
   return new RunContext(
     conn,
     new InProcessRunPort(writer, sessions, session),

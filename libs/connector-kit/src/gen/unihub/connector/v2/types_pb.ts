@@ -1,4 +1,5 @@
-// Shapes shared by the Connector and the Hub (connectors-v3.md). The schema
+// Shapes of the Hub service and of a built-in connector's Configure
+// (connectors-v3.md). The schema
 // changes only by adding fields; json fields are json text.
 // A call the hub refuses carries the standard google.rpc.Status in the
 // grpc-status-details-bin trailer, with a google.rpc.ErrorInfo whose domain
@@ -19,7 +20,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file unihub/connector/v2/types.proto.
  */
 export const file_unihub_connector_v2_types: GenFile = /*@__PURE__*/
-  fileDesc("Ch91bmlodWIvY29ubmVjdG9yL3YyL3R5cGVzLnByb3RvEhN1bmlodWIuY29ubmVjdG9yLnYyIisKC0ZpZWxkT3B0aW9uEg0KBXZhbHVlGAEgASgJEg0KBWxhYmVsGAIgASgJItABCgVGaWVsZBILCgNrZXkYASABKAkSDQoFbGFiZWwYAiABKAkSGAoLZGVzY3JpcHRpb24YAyABKAlIAIgBARIsCgR0eXBlGAQgASgOMh4udW5paHViLmNvbm5lY3Rvci52Mi5GaWVsZFR5cGUSDgoGc2VjcmV0GAUgASgIEhAKCHJlcXVpcmVkGAYgASgIEjEKB29wdGlvbnMYByADKAsyIC51bmlodWIuY29ubmVjdG9yLnYyLkZpZWxkT3B0aW9uQg4KDF9kZXNjcmlwdGlvbiLUAQoOQ29ubmVjdGlvbktpbmQSCgoCaWQYASABKAkSDQoFdGl0bGUYAiABKAkSGAoLZGVzY3JpcHRpb24YAyABKAlIAIgBARIqCgZmaWVsZHMYBCADKAsyGi51bmlodWIuY29ubmVjdG9yLnYyLkZpZWxkEhAKCG11bHRpcGxlGAUgASgIEi4KBm93bmVycxgGIAMoDjIeLnVuaWh1Yi5jb25uZWN0b3IudjIuT3duZXJLaW5kEg8KB3N0ZXBwZWQYByABKAhCDgoMX2Rlc2NyaXB0aW9uIoMCCghNYW5pZmVzdBIRCgljb25uZWN0b3IYASABKAkSDQoFdGl0bGUYAiABKAkSGAoLZGVzY3JpcHRpb24YAyABKAlIAIgBARIyCgVraW5kcxgEIAMoCzIjLnVuaWh1Yi5jb25uZWN0b3IudjIuQ29ubmVjdGlvbktpbmQSNAoJaW5pdGlhdG9yGAUgASgOMiEudW5paHViLmNvbm5lY3Rvci52Mi5SdW5Jbml0aWF0b3ISLwoIZGVsaXZlcnkYBiABKA4yHS51bmlodWIuY29ubmVjdG9yLnYyLkRlbGl2ZXJ5EhAKCHRvcF90eXBlGAcgASgJQg4KDF9kZXNjcmlwdGlvbiJrCgRGb3JtEgwKBHN0ZXAYASABKAkSDQoFdGl0bGUYAiABKAkSEQoEdGV4dBgDIAEoCUgAiAEBEioKBmZpZWxkcxgEIAMoCzIaLnVuaWh1Yi5jb25uZWN0b3IudjIuRmllbGRCBwoFX3RleHQiswEKDUNvbmZpZ3VyZURvbmUSFQoNc2V0dGluZ3NfanNvbhgBIAEoCRIUCgxzZWNyZXRzX2pzb24YAiABKAkSDQoFbGFiZWwYAyABKAkSFQoIaWRlbnRpdHkYBCABKAlIAIgBARIzCgpleHBpcmVzX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEgBiAEBQgsKCV9pZGVudGl0eUINCgtfZXhwaXJlc19hdCJqCg1SdW5Db25uZWN0aW9uEgoKAmlkGAEgASgJEgwKBGtpbmQYAiABKAkSFQoNc2V0dGluZ3NfanNvbhgDIAEoCRIUCgxzZWNyZXRzX2pzb24YBCABKAkSEgoKc3RhdGVfanNvbhgFIAEoCSKPAQoIUnVuR3JhbnQSDgoGcnVuX2lkGAEgASgJEg0KBXRva2VuGAIgASgJEjYKCmNvbm5lY3Rpb24YAyABKAsyIi51bmlodWIuY29ubmVjdG9yLnYyLlJ1bkNvbm5lY3Rpb24SLAoIZGVhZGxpbmUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIs8DCgRJdGVtEgsKA2tleRgBIAEoCRITCgZwYXJlbnQYAiABKAlIAIgBARIMCgR0eXBlGAMgASgJEhIKBXRpdGxlGAQgASgJSAGIAQESEAoDdXJsGAUgASgJSAKIAQESEQoEbWltZRgGIAEoCUgDiAEBEhEKBHNpemUYByABKANIBIgBARI1CgxwdWJsaXNoZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wSAWIAQESMwoKdXBkYXRlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBIBogBARIWCgltZXRhX2pzb24YCiABKAlIB4gBARIXCgphdHRyc19qc29uGAsgASgJSAiIAQESEQoEdGV4dBgMIAEoCUgJiAEBEhcKCmNvbnRlbnRfaWQYDSABKAlICogBAUIJCgdfcGFyZW50QggKBl90aXRsZUIGCgRfdXJsQgcKBV9taW1lQgcKBV9zaXplQg8KDV9wdWJsaXNoZWRfYXRCDQoLX3VwZGF0ZWRfYXRCDAoKX21ldGFfanNvbkINCgtfYXR0cnNfanNvbkIHCgVfdGV4dEINCgtfY29udGVudF9pZCJVCg1Db250ZW50QW5zd2VyEhIKCmNvbnRlbnRfaWQYASABKAkSMAoFc3RhdGUYAiABKA4yIS51bmlodWIuY29ubmVjdG9yLnYyLkNvbnRlbnRTdGF0ZSKDAQoLU291cmNlRmFjdHMSOQoQdG9rZW5fZXhwaXJlc19hdBgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBIAIgBARIWCgl1bmNoYW5nZWQYAiABKAhIAYgBAUITChFfdG9rZW5fZXhwaXJlc19hdEIMCgpfdW5jaGFuZ2VkKlIKCU93bmVyS2luZBIaChZPV05FUl9LSU5EX1VOU1BFQ0lGSUVEEAASEwoPT1dORVJfS0lORF9VU0VSEAESFAoQT1dORVJfS0lORF9HUk9VUBACKmEKDFJ1bkluaXRpYXRvchIdChlSVU5fSU5JVElBVE9SX1VOU1BFQ0lGSUVEEAASFQoRUlVOX0lOSVRJQVRPUl9IVUIQARIbChdSVU5fSU5JVElBVE9SX0NPTk5FQ1RPUhACKkoKCERlbGl2ZXJ5EhgKFERFTElWRVJZX1VOU1BFQ0lGSUVEEAASEQoNREVMSVZFUllfUFVTSBABEhEKDURFTElWRVJZX1BVTEwQAiqWAQoJRmllbGRUeXBlEhoKFkZJRUxEX1RZUEVfVU5TUEVDSUZJRUQQABITCg9GSUVMRF9UWVBFX1RFWFQQARISCg5GSUVMRF9UWVBFX1VSTBACEhUKEUZJRUxEX1RZUEVfTlVNQkVSEAMSFgoSRklFTERfVFlQRV9CT09MRUFOEAQSFQoRRklFTERfVFlQRV9TRUxFQ1QQBSp/CgxDb250ZW50U3RhdGUSHQoZQ09OVEVOVF9TVEFURV9VTlNQRUNJRklFRBAAEhYKEkNPTlRFTlRfU1RBVEVfSEFWRRABEhkKFUNPTlRFTlRfU1RBVEVfTUlTU0lORxACEh0KGUNPTlRFTlRfU1RBVEVfRE9XTkxPQURJTkcQAyqbAQoIRmFpbENvZGUSGQoVRkFJTF9DT0RFX1VOU1BFQ0lGSUVEEAASEgoORkFJTF9DT0RFX0FVVEgQARIXChNGQUlMX0NPREVfTk9UX0ZPVU5EEAISFwoTRkFJTF9DT0RFX0ZPUkJJRERFThADEhoKFkZBSUxfQ09ERV9SQVRFX0xJTUlURUQQBBISCg5GQUlMX0NPREVfRE9XThAFKuQBCgtFcnJvclJlYXNvbhIcChhFUlJPUl9SRUFTT05fVU5TUEVDSUZJRUQQABIfChtFUlJPUl9SRUFTT05fVU5LTk9XTl9QQVJFTlQQARIdChlFUlJPUl9SRUFTT05fSU5WQUxJRF9JVEVNEAISIgoeRVJST1JfUkVBU09OX0NPTlRFTlRfVE9PX0xBUkdFEAMSFgoSRVJST1JfUkVBU09OX1FVT1RBEAQSIAocRVJST1JfUkVBU09OX1NUQVRFX1RPT19MQVJHRRAFEhkKFUVSUk9SX1JFQVNPTl9SVU5fTE9TVBAGYgZwcm90bzM", [file_google_protobuf_timestamp]);
+  fileDesc("Ch91bmlodWIvY29ubmVjdG9yL3YyL3R5cGVzLnByb3RvEhN1bmlodWIuY29ubmVjdG9yLnYyIisKC0ZpZWxkT3B0aW9uEg0KBXZhbHVlGAEgASgJEg0KBWxhYmVsGAIgASgJItABCgVGaWVsZBILCgNrZXkYASABKAkSDQoFbGFiZWwYAiABKAkSGAoLZGVzY3JpcHRpb24YAyABKAlIAIgBARIsCgR0eXBlGAQgASgOMh4udW5paHViLmNvbm5lY3Rvci52Mi5GaWVsZFR5cGUSDgoGc2VjcmV0GAUgASgIEhAKCHJlcXVpcmVkGAYgASgIEjEKB29wdGlvbnMYByADKAsyIC51bmlodWIuY29ubmVjdG9yLnYyLkZpZWxkT3B0aW9uQg4KDF9kZXNjcmlwdGlvbiLUAQoOQ29ubmVjdGlvbktpbmQSCgoCaWQYASABKAkSDQoFdGl0bGUYAiABKAkSGAoLZGVzY3JpcHRpb24YAyABKAlIAIgBARIqCgZmaWVsZHMYBCADKAsyGi51bmlodWIuY29ubmVjdG9yLnYyLkZpZWxkEhAKCG11bHRpcGxlGAUgASgIEi4KBm93bmVycxgGIAMoDjIeLnVuaWh1Yi5jb25uZWN0b3IudjIuT3duZXJLaW5kEg8KB3N0ZXBwZWQYByABKAhCDgoMX2Rlc2NyaXB0aW9uIoMCCghNYW5pZmVzdBIRCgljb25uZWN0b3IYASABKAkSDQoFdGl0bGUYAiABKAkSGAoLZGVzY3JpcHRpb24YAyABKAlIAIgBARIyCgVraW5kcxgEIAMoCzIjLnVuaWh1Yi5jb25uZWN0b3IudjIuQ29ubmVjdGlvbktpbmQSNAoJaW5pdGlhdG9yGAUgASgOMiEudW5paHViLmNvbm5lY3Rvci52Mi5SdW5Jbml0aWF0b3ISLwoIZGVsaXZlcnkYBiABKA4yHS51bmlodWIuY29ubmVjdG9yLnYyLkRlbGl2ZXJ5EhAKCHRvcF90eXBlGAcgASgJQg4KDF9kZXNjcmlwdGlvbiJrCgRGb3JtEgwKBHN0ZXAYASABKAkSDQoFdGl0bGUYAiABKAkSEQoEdGV4dBgDIAEoCUgAiAEBEioKBmZpZWxkcxgEIAMoCzIaLnVuaWh1Yi5jb25uZWN0b3IudjIuRmllbGRCBwoFX3RleHQiswEKDUNvbmZpZ3VyZURvbmUSFQoNc2V0dGluZ3NfanNvbhgBIAEoCRIUCgxzZWNyZXRzX2pzb24YAiABKAkSDQoFbGFiZWwYAyABKAkSFQoIaWRlbnRpdHkYBCABKAlIAIgBARIzCgpleHBpcmVzX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEgBiAEBQgsKCV9pZGVudGl0eUINCgtfZXhwaXJlc19hdCJ4ChBDb25maWd1cmVSZXF1ZXN0EgwKBGtpbmQYASABKAkSDAoEc3RlcBgCIAEoCRIUCgxhbnN3ZXJzX2pzb24YAyABKAkSMgoKb3duZXJfa2luZBgEIAEoDjIeLnVuaWh1Yi5jb25uZWN0b3IudjIuT3duZXJLaW5kIqIBChFDb25maWd1cmVSZXNwb25zZRIpCgRmb3JtGAEgASgLMhkudW5paHViLmNvbm5lY3Rvci52Mi5Gb3JtSAASMgoEZG9uZRgCIAEoCzIiLnVuaWh1Yi5jb25uZWN0b3IudjIuQ29uZmlndXJlRG9uZUgAEhcKCnVzZXJfZXJyb3IYAyABKAlIAYgBAUIGCgRuZXh0Qg0KC191c2VyX2Vycm9yImoKDVJ1bkNvbm5lY3Rpb24SCgoCaWQYASABKAkSDAoEa2luZBgCIAEoCRIVCg1zZXR0aW5nc19qc29uGAMgASgJEhQKDHNlY3JldHNfanNvbhgEIAEoCRISCgpzdGF0ZV9qc29uGAUgASgJIo8BCghSdW5HcmFudBIOCgZydW5faWQYASABKAkSDQoFdG9rZW4YAiABKAkSNgoKY29ubmVjdGlvbhgDIAEoCzIiLnVuaWh1Yi5jb25uZWN0b3IudjIuUnVuQ29ubmVjdGlvbhIsCghkZWFkbGluZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAizwMKBEl0ZW0SCwoDa2V5GAEgASgJEhMKBnBhcmVudBgCIAEoCUgAiAEBEgwKBHR5cGUYAyABKAkSEgoFdGl0bGUYBCABKAlIAYgBARIQCgN1cmwYBSABKAlIAogBARIRCgRtaW1lGAYgASgJSAOIAQESEQoEc2l6ZRgHIAEoA0gEiAEBEjUKDHB1Ymxpc2hlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBIBYgBARIzCgp1cGRhdGVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEgGiAEBEhYKCW1ldGFfanNvbhgKIAEoCUgHiAEBEhcKCmF0dHJzX2pzb24YCyABKAlICIgBARIRCgR0ZXh0GAwgASgJSAmIAQESFwoKY29udGVudF9pZBgNIAEoCUgKiAEBQgkKB19wYXJlbnRCCAoGX3RpdGxlQgYKBF91cmxCBwoFX21pbWVCBwoFX3NpemVCDwoNX3B1Ymxpc2hlZF9hdEINCgtfdXBkYXRlZF9hdEIMCgpfbWV0YV9qc29uQg0KC19hdHRyc19qc29uQgcKBV90ZXh0Qg0KC19jb250ZW50X2lkIlUKDUNvbnRlbnRBbnN3ZXISEgoKY29udGVudF9pZBgBIAEoCRIwCgVzdGF0ZRgCIAEoDjIhLnVuaWh1Yi5jb25uZWN0b3IudjIuQ29udGVudFN0YXRlIoMBCgtTb3VyY2VGYWN0cxI5ChB0b2tlbl9leHBpcmVzX2F0GAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEgAiAEBEhYKCXVuY2hhbmdlZBgCIAEoCEgBiAEBQhMKEV90b2tlbl9leHBpcmVzX2F0QgwKCl91bmNoYW5nZWQqUgoJT3duZXJLaW5kEhoKFk9XTkVSX0tJTkRfVU5TUEVDSUZJRUQQABITCg9PV05FUl9LSU5EX1VTRVIQARIUChBPV05FUl9LSU5EX0dST1VQEAIqYQoMUnVuSW5pdGlhdG9yEh0KGVJVTl9JTklUSUFUT1JfVU5TUEVDSUZJRUQQABIVChFSVU5fSU5JVElBVE9SX0hVQhABEhsKF1JVTl9JTklUSUFUT1JfQ09OTkVDVE9SEAIqSgoIRGVsaXZlcnkSGAoUREVMSVZFUllfVU5TUEVDSUZJRUQQABIRCg1ERUxJVkVSWV9QVVNIEAESEQoNREVMSVZFUllfUFVMTBACKpYBCglGaWVsZFR5cGUSGgoWRklFTERfVFlQRV9VTlNQRUNJRklFRBAAEhMKD0ZJRUxEX1RZUEVfVEVYVBABEhIKDkZJRUxEX1RZUEVfVVJMEAISFQoRRklFTERfVFlQRV9OVU1CRVIQAxIWChJGSUVMRF9UWVBFX0JPT0xFQU4QBBIVChFGSUVMRF9UWVBFX1NFTEVDVBAFKn8KDENvbnRlbnRTdGF0ZRIdChlDT05URU5UX1NUQVRFX1VOU1BFQ0lGSUVEEAASFgoSQ09OVEVOVF9TVEFURV9IQVZFEAESGQoVQ09OVEVOVF9TVEFURV9NSVNTSU5HEAISHQoZQ09OVEVOVF9TVEFURV9ET1dOTE9BRElORxADKpsBCghGYWlsQ29kZRIZChVGQUlMX0NPREVfVU5TUEVDSUZJRUQQABISCg5GQUlMX0NPREVfQVVUSBABEhcKE0ZBSUxfQ09ERV9OT1RfRk9VTkQQAhIXChNGQUlMX0NPREVfRk9SQklEREVOEAMSGgoWRkFJTF9DT0RFX1JBVEVfTElNSVRFRBAEEhIKDkZBSUxfQ09ERV9ET1dOEAUq5AEKC0Vycm9yUmVhc29uEhwKGEVSUk9SX1JFQVNPTl9VTlNQRUNJRklFRBAAEh8KG0VSUk9SX1JFQVNPTl9VTktOT1dOX1BBUkVOVBABEh0KGUVSUk9SX1JFQVNPTl9JTlZBTElEX0lURU0QAhIiCh5FUlJPUl9SRUFTT05fQ09OVEVOVF9UT09fTEFSR0UQAxIWChJFUlJPUl9SRUFTT05fUVVPVEEQBBIgChxFUlJPUl9SRUFTT05fU1RBVEVfVE9PX0xBUkdFEAUSGQoVRVJST1JfUkVBU09OX1JVTl9MT1NUEAZiBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message unihub.connector.v2.FieldOption
@@ -279,6 +280,82 @@ export const ConfigureDoneSchema: GenMessage<ConfigureDone> = /*@__PURE__*/
   messageDesc(file_unihub_connector_v2_types, 5);
 
 /**
+ * A step of a built-in connector's Configure: the answers so far
+ *
+ * @generated from message unihub.connector.v2.ConfigureRequest
+ */
+export type ConfigureRequest = Message<"unihub.connector.v2.ConfigureRequest"> & {
+  /**
+   * @generated from field: string kind = 1;
+   */
+  kind: string;
+
+  /**
+   * empty for the first
+   *
+   * @generated from field: string step = 2;
+   */
+  step: string;
+
+  /**
+   * json text of the answers to the fields, the earlier steps' too
+   *
+   * @generated from field: string answers_json = 3;
+   */
+  answersJson: string;
+
+  /**
+   * @generated from field: unihub.connector.v2.OwnerKind owner_kind = 4;
+   */
+  ownerKind: OwnerKind;
+};
+
+/**
+ * Describes the message unihub.connector.v2.ConfigureRequest.
+ * Use `create(ConfigureRequestSchema)` to create a new message.
+ */
+export const ConfigureRequestSchema: GenMessage<ConfigureRequest> = /*@__PURE__*/
+  messageDesc(file_unihub_connector_v2_types, 6);
+
+/**
+ * The next step of a connection's form, or its settings when done
+ *
+ * @generated from message unihub.connector.v2.ConfigureResponse
+ */
+export type ConfigureResponse = Message<"unihub.connector.v2.ConfigureResponse"> & {
+  /**
+   * @generated from oneof unihub.connector.v2.ConfigureResponse.next
+   */
+  next: {
+    /**
+     * @generated from field: unihub.connector.v2.Form form = 1;
+     */
+    value: Form;
+    case: "form";
+  } | {
+    /**
+     * @generated from field: unihub.connector.v2.ConfigureDone done = 2;
+     */
+    value: ConfigureDone;
+    case: "done";
+  } | { case: undefined; value?: undefined };
+
+  /**
+   * a refusal for the person to read, as plain text
+   *
+   * @generated from field: optional string user_error = 3;
+   */
+  userError?: string | undefined;
+};
+
+/**
+ * Describes the message unihub.connector.v2.ConfigureResponse.
+ * Use `create(ConfigureResponseSchema)` to create a new message.
+ */
+export const ConfigureResponseSchema: GenMessage<ConfigureResponse> = /*@__PURE__*/
+  messageDesc(file_unihub_connector_v2_types, 7);
+
+/**
  * A connection as a run sees it
  *
  * @generated from message unihub.connector.v2.RunConnection
@@ -317,7 +394,7 @@ export type RunConnection = Message<"unihub.connector.v2.RunConnection"> & {
  * Use `create(RunConnectionSchema)` to create a new message.
  */
 export const RunConnectionSchema: GenMessage<RunConnection> = /*@__PURE__*/
-  messageDesc(file_unihub_connector_v2_types, 6);
+  messageDesc(file_unihub_connector_v2_types, 8);
 
 /**
  * The right to one run. `token` writes to this run's connection only
@@ -351,7 +428,7 @@ export type RunGrant = Message<"unihub.connector.v2.RunGrant"> & {
  * Use `create(RunGrantSchema)` to create a new message.
  */
 export const RunGrantSchema: GenMessage<RunGrant> = /*@__PURE__*/
-  messageDesc(file_unihub_connector_v2_types, 7);
+  messageDesc(file_unihub_connector_v2_types, 9);
 
 /**
  * A thing in a connection's view. The key is unique across all of the
@@ -438,7 +515,7 @@ export type Item = Message<"unihub.connector.v2.Item"> & {
  * Use `create(ItemSchema)` to create a new message.
  */
 export const ItemSchema: GenMessage<Item> = /*@__PURE__*/
-  messageDesc(file_unihub_connector_v2_types, 8);
+  messageDesc(file_unihub_connector_v2_types, 10);
 
 /**
  * @generated from message unihub.connector.v2.ContentAnswer
@@ -460,7 +537,7 @@ export type ContentAnswer = Message<"unihub.connector.v2.ContentAnswer"> & {
  * Use `create(ContentAnswerSchema)` to create a new message.
  */
 export const ContentAnswerSchema: GenMessage<ContentAnswer> = /*@__PURE__*/
-  messageDesc(file_unihub_connector_v2_types, 9);
+  messageDesc(file_unihub_connector_v2_types, 11);
 
 /**
  * What the source said about itself in a run
@@ -488,7 +565,7 @@ export type SourceFacts = Message<"unihub.connector.v2.SourceFacts"> & {
  * Use `create(SourceFactsSchema)` to create a new message.
  */
 export const SourceFactsSchema: GenMessage<SourceFacts> = /*@__PURE__*/
-  messageDesc(file_unihub_connector_v2_types, 10);
+  messageDesc(file_unihub_connector_v2_types, 12);
 
 /**
  * Who owns a connection: the person who made it, or a group, for a connection
@@ -563,14 +640,14 @@ export enum Delivery {
   UNSPECIFIED = 0,
 
   /**
-   * the hub calls Connector.Sync
+   * the hub runs it: a built-in connector, in its own process
    *
    * @generated from enum value: DELIVERY_PUSH = 1;
    */
   PUSH = 1,
 
   /**
-   * the connector takes work from the hub (NextRun, OpenRun)
+   * the connector opens its own runs (OpenRun)
    *
    * @generated from enum value: DELIVERY_PULL = 2;
    */

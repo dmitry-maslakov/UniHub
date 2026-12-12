@@ -1,10 +1,10 @@
+import { RunInitiator } from '@app/connector-kit';
 import {
   ConnectorExistsError,
   InvalidManifestError,
   NoSuchConnectorError,
   NoSuchKeyError,
 } from '../domain/errors.js';
-import { ConnectorAnnouncedEvent } from '../domain/events.js';
 import { hashOfKey } from '../domain/keys.js';
 import {
   builtin,
@@ -50,7 +50,7 @@ describe('Connectors', () => {
 
   it("won't take a built-in name an external connector has", async () => {
     const t = setup([]);
-    await t.registry.register('canvas', 'grpc', null);
+    await t.registry.register('canvas');
     t.builtinFound.manifests = [manifest('canvas')];
     await expect(t.registry.onApplicationBootstrap()).rejects.toThrow(
       ConnectorExistsError,
@@ -86,23 +86,26 @@ describe('Connectors', () => {
 
   it('takes what an external connector says it is, of its own name alone', async () => {
     const t = setup([builtin('canvas')]);
-    await t.registry.register('acs', 'grpc', null);
-    await expect(t.registry.register('acs', 'http', null)).rejects.toThrow(
+    await t.registry.register('acs');
+    await expect(t.registry.register('acs')).rejects.toThrow(
       ConnectorExistsError,
     );
     expect((await t.registry.get('acs')).manifest).toBeNull();
-    await t.registry.announce('acs', manifest('acs'));
+    // the hub calls no external connector: one opens its own runs
+    await expect(t.registry.announce('acs', manifest('acs'))).rejects.toThrow(
+      InvalidManifestError,
+    );
+    const own = { ...manifest('acs'), initiator: RunInitiator.CONNECTOR };
+    await t.registry.announce('acs', own);
     expect((await t.registry.get('acs')).manifest?.connector).toBe('acs');
-    expect(t.events.published).toEqual([new ConnectorAnnouncedEvent('acs')]);
 
     await expect(
-      t.registry.announce('acs', manifest('canvas')),
+      t.registry.announce('acs', { ...own, connector: 'canvas' }),
     ).rejects.toThrow(NoSuchConnectorError);
     await expect(
       t.registry.announce('canvas', manifest('canvas')),
     ).rejects.toThrow(NoSuchConnectorError);
-    const bad = manifest('acs');
-    bad.kinds = [];
+    const bad = { ...own, kinds: [] };
     await expect(t.registry.announce('acs', bad)).rejects.toThrow(
       InvalidManifestError,
     );
@@ -112,7 +115,7 @@ describe('Connectors', () => {
 describe('ConnectorKeys', () => {
   it('shows a key once and keeps its hash, for an external connector alone', async () => {
     const t = setup([builtin('canvas')]);
-    await t.registry.register('acs', 'grpc', null);
+    await t.registry.register('acs');
     const { id, key } = await t.keys.issue('acs');
     expect(key).toMatch(/^ck_[\w-]{43}$/);
     expect(t.keyRows.rows).toMatchObject([{ id, hash: hashOfKey(key) }]);
@@ -123,7 +126,7 @@ describe('ConnectorKeys', () => {
 
   it('tells whose a key is till it is revoked', async () => {
     const t = setup([]);
-    await t.registry.register('acs', 'grpc', null);
+    await t.registry.register('acs');
     const { id, key } = await t.keys.issue('acs');
     expect(await t.keys.connectorOf(key)).toBe('acs');
     expect(await t.keys.connectorOf('ck_other')).toBeNull();

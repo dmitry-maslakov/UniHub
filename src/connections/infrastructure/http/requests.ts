@@ -47,16 +47,9 @@ export const configureForGroupRequest = configureRequest.extend({
   group: StoredText.min(1).max(128).describe('the group it is for'),
 });
 
-// an operator's connector, reached over gRPC or HTTP
+// an operator's connector, which calls the hub over gRPC
 export const registerConnectorRequest = z.object({
-  id: name.describe("the connector's name, the one it describes itself by"),
-  transport: z.enum(['grpc', 'http']),
-  url: z
-    .url({ protocol: /^https?$/ })
-    .max(2048)
-    .nullable()
-    .default(null)
-    .describe('where the hub calls it; none for a connector that only pulls'),
+  id: name.describe("the connector's name, the one it announces itself by"),
 });
 
 export const connectorParam = { schema: name };

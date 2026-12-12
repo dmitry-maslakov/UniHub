@@ -1,4 +1,3 @@
-import type { RunGrant } from '@app/connector-kit';
 import { Delivery, RunInitiator, type Manifest } from '@app/connector-kit';
 import type { RunCtx } from '../../catalog/contracts.js';
 import { RunActiveError } from '../domain/errors.js';
@@ -17,7 +16,6 @@ import {
   RunQueue,
   RunSchedules,
   type ConnectionSummary,
-  type LeasedJob,
   type RunConnection,
   type RunJob,
 } from './ports.js';
@@ -142,69 +140,39 @@ interface QueuedJob extends RunJob {
   delayMs: number;
 }
 
-// each connector's jobs, waiting or held by a lock token
+// each connector's jobs, waiting or with a worker
 export class FakeQueue extends RunQueue {
   readonly waiting = new Map<string, QueuedJob[]>();
-  readonly held = new Map<string, { connectorId: string; token: string }>();
-  readonly done_: string[] = [];
+  readonly active = new Set<string>();
 
   async add(connectorId: string, job: RunJob, delayMs: number) {
     const jobs = this.waiting.get(connectorId) ?? [];
-    if (!jobs.some((j) => j.jobId === job.runId) && !this.held.has(job.runId))
+    if (!jobs.some((j) => j.jobId === job.runId) && !this.active.has(job.runId))
       jobs.push({ ...job, jobId: job.runId, delayMs });
     this.waiting.set(connectorId, jobs);
   }
 
-  async take(
-    connectorId: string,
-    lockToken: string,
-  ): Promise<LeasedJob | null> {
+  // a worker takes the next job of the connector's queue
+  next(connectorId: string): RunJob | undefined {
     const job = this.waiting.get(connectorId)?.shift();
-    if (!job) return null;
-    this.held.set(job.jobId, { connectorId, token: lockToken });
-    return {
-      runId: job.runId,
-      connectionId: job.connectionId,
-      jobId: job.jobId,
-    };
-  }
-
-  async extend(_connectorId: string, jobId: string, lockToken: string) {
-    return this.held.get(jobId)?.token === lockToken;
-  }
-
-  async done(_connectorId: string, jobId: string, lockToken: string) {
-    if (this.held.get(jobId)?.token !== lockToken) return;
-    this.held.delete(jobId);
-    this.done_.push(jobId);
+    if (job) this.active.add(job.jobId);
+    return job;
   }
 
   async gone(connectorId: string, jobId: string) {
     return (
-      !this.held.has(jobId) &&
+      !this.active.has(jobId) &&
       !this.waiting.get(connectorId)?.some((j) => j.jobId === jobId)
     );
   }
 
   // Redis lost the job, or the queue failed it
   lose(jobId: string) {
-    this.held.delete(jobId);
+    this.active.delete(jobId);
     for (const jobs of this.waiting.values()) {
       const at = jobs.findIndex((j) => j.jobId === jobId);
       if (at >= 0) jobs.splice(at, 1);
     }
-  }
-
-  async running(connectorId: string) {
-    return [...this.held.values()].filter((h) => h.connectorId === connectorId)
-      .length;
-  }
-
-  // the lock ran out: BullMQ's stalled check puts the job back
-  expire(jobId: string, job: RunJob) {
-    const { connectorId } = this.held.get(jobId)!;
-    this.held.delete(jobId);
-    this.waiting.get(connectorId)!.push({ ...job, jobId, delayMs: 0 });
   }
 }
 
@@ -247,9 +215,7 @@ export class FakeLeases extends OpenedLeases {
 export class FakeConnections extends ConnectionsPort {
   readonly connections = new Map<string, RunConnection>();
   readonly runnersById = new Map<string, Runner>();
-  readonly pushed: { connectorId: string; grant: RunGrant }[] = [];
   readers: Record<string, string[]> = {};
-  refuse?: Error;
 
   constructor(runners: Runner[] = [], connections: RunConnection[] = []) {
     super();
@@ -278,11 +244,6 @@ export class FakeConnections extends ConnectionsPort {
         settings,
         status,
       }));
-  }
-
-  async push(connectorId: string, grant: RunGrant) {
-    if (this.refuse) throw this.refuse;
-    this.pushed.push({ connectorId, grant });
   }
 
   async readableBy(userId: string) {

@@ -1,4 +1,5 @@
-// Shapes shared by the Connector and the Hub (connectors-v3.md). The schema
+// Shapes of the Hub service and of a built-in connector's Configure
+// (connectors-v3.md). The schema
 // changes only by adding fields; json fields are json text.
 // A call the hub refuses carries the standard google.rpc.Status in the
 // grpc-status-details-bin trailer, with a google.rpc.ErrorInfo whose domain
@@ -31,9 +32,9 @@ enum RunInitiator {
 // How a run reaches the connector
 enum Delivery {
   DELIVERY_UNSPECIFIED = 0;
-  // the hub calls Connector.Sync
+  // the hub runs it: a built-in connector, in its own process
   DELIVERY_PUSH = 1;
-  // the connector takes work from the hub (NextRun, OpenRun)
+  // the connector opens its own runs (OpenRun)
   DELIVERY_PULL = 2;
 }
 
@@ -108,6 +109,26 @@ message ConfigureDone {
   // who the source says the owner is there: one key for the connection
   optional string identity = 4;
   optional google.protobuf.Timestamp expires_at = 5;
+}
+
+// A step of a built-in connector's Configure: the answers so far
+message ConfigureRequest {
+  string kind = 1;
+  // empty for the first
+  string step = 2;
+  // json text of the answers to the fields, the earlier steps' too
+  string answers_json = 3;
+  OwnerKind owner_kind = 4;
+}
+
+// The next step of a connection's form, or its settings when done
+message ConfigureResponse {
+  oneof next {
+    Form form = 1;
+    ConfigureDone done = 2;
+  }
+  // a refusal for the person to read, as plain text
+  optional string user_error = 3;
 }
 
 // A connection as a run sees it

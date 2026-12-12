@@ -2,7 +2,6 @@ import type {
   ConfigureRequest,
   ConfigureResponse,
   Manifest,
-  RunGrant,
 } from '@app/connector-kit';
 import type { ConnectorEntry, ConnectorTraits } from '../domain/connector.js';
 
@@ -17,21 +16,14 @@ export abstract class BuiltinConnectors {
   abstract found(): Promise<FoundBuiltin[]>;
 }
 
-// How the hub calls a connector, whichever way it's reached (built in, an
-// operator's service, someone's over HTTP): the rules are the same.
-// ConnectorUnavailableError when it can't be asked.
+// How the hub calls a built-in connector, in its own process: an external
+// one is never called, it calls the hub. ConnectorUnavailableError when it
+// can't be asked.
 export abstract class ConnectorTransport {
   abstract configure(
     connector: ConnectorEntry,
     request: ConfigureRequest,
   ): Promise<ConfigureResponse>;
-  // what the connector says it is
-  abstract describe(connector: ConnectorEntry): Promise<Manifest>;
-  // Starts a run the hub assigned at a push connector (Sync): resolves once
-  // the connector took it; the run then calls the hub with the grant's
-  // token. A built-in connector's runs go in the hub's process, so none is
-  // called this way
-  abstract sync(connector: ConnectorEntry, grant: RunGrant): Promise<void>;
 }
 
 // Identity's groups (connectors-v3.md, §2), as connections need them: which

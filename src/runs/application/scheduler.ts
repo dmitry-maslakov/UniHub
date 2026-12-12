@@ -32,17 +32,6 @@ export class RunScheduler {
     else await this.schedules.remove(connectionId);
   }
 
-  // The schedules of the connector's connections, as its manifest has it
-  // now: it may have just described itself, or changed who starts its runs
-  async followConnector(connectorId: string) {
-    const runner = await this.connections.runner(connectorId);
-    const starts = runner !== null && hubStarts(runner);
-    for (const { id } of await this.connections.connectionsOf(connectorId))
-      if (starts)
-        await this.schedules.set(id, scheduleOf(id, this.config.everyMs));
-      else await this.schedules.remove(id);
-  }
-
   forget(connectionId: string) {
     return this.schedules.remove(connectionId);
   }

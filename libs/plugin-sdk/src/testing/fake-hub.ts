@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { stableHash, type BlobData, type HubReason } from '@app/connector-kit';
+import { stableHash, type HubReason } from '@app/connector-kit';
 import type { Json } from '@app/kernel';
 import type {
+  BlobData,
   ConnectsSource,
   ContentState,
   FailInput,

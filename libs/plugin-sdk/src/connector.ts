@@ -1,4 +1,7 @@
-import type { BlobData, FailKind, manifestSchema } from '@app/connector-kit';
+import type { FailKind, manifestSchema } from '@app/connector-kit';
+
+// a content's bytes: whole, or as they come
+export type BlobData = Uint8Array | AsyncIterable<Uint8Array>;
 import type { Json } from '@app/kernel';
 import type { z } from 'zod';
 import type { RunContext } from './run.js';
@@ -112,9 +115,8 @@ export interface FailInput {
   message?: string;
 }
 
-// The hub's calls of one run (section 8), whatever the transport: the
-// in-process one of a built-in connector, connector-kit's client
-// (hubClientPort), FakeHub. A refusal is a HubRefusedError.
+// The hub's calls of one run (section 8): the in-process one of a built-in
+// connector, or FakeHub. A refusal is a HubRefusedError.
 export interface RunPort {
   upsert(items: RunItem[]): Promise<void>;
   remove(keys: string[]): Promise<void>;

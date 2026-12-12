@@ -10,7 +10,6 @@ export {
 export {
   contentIdOf,
   stableHash,
-  type BlobData,
   type ContentStamp,
   type FailKind,
   type Manifest,
@@ -20,14 +19,11 @@ export * from './connector.js';
 export * from './decorators.js';
 export * from './errors.js';
 export {
-  guardedDispatcher,
-  isPublicAddress,
   MAX_ANSWER_BYTES,
   portalRequests,
   refusedByGuard,
   retryAfterOf,
 } from './http.js';
-export * from './kit-port.js';
 export * from './messages.js';
 export * from './parsing.js';
 export * from './processors.js';

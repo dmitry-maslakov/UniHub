@@ -8,8 +8,8 @@ import { randomUUID } from 'node:crypto';
 export type RunTrigger =
   'schedule' | 'manual' | 'connector' | 'configure' | 'user';
 
-// queued: waiting for a connector to take it; running: one took it; then
-// how it ended
+// queued: waiting for the hub's executor to take it; running: taken, or
+// opened by its connector or user; then how it ended
 export type RunStatus =
   'queued' | 'running' | 'succeeded' | 'partial' | 'failed' | 'cancelled';
 
@@ -96,11 +96,10 @@ export class Run {
     return ACTIVE.includes(this.state.status);
   }
 
-  // Taken by a connector (or the hub's executor), with the token its calls
-  // carry, null for one run in process. False, and failed, once it has
-  // been taken `maxAttempts` times already: each lease that ran out was a
-  // try. A run that ended can't be taken
-  take(tokenHash: string | null, now: Date, maxAttempts: number) {
+  // Taken by the hub's executor. False, and failed, once it has been taken
+  // `maxAttempts` times already: each lease that ran out was a try. A run
+  // that ended can't be taken
+  take(now: Date, maxAttempts: number) {
     if (!this.active) return false;
     if (this.state.attempt >= maxAttempts) {
       this.fail(
@@ -112,7 +111,6 @@ export class Run {
     this.state = {
       ...this.state,
       status: 'running',
-      tokenHash,
       attempt: this.state.attempt + 1,
       startedAt: now,
     };
