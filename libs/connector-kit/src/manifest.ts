@@ -69,7 +69,12 @@ const kind = z.strictObject({
   fields: z.array(fieldSchema).superRefine(unique('field')).optional(),
   multiple: z.boolean().optional(),
   owners: z.array(z.enum(['OWNER_KIND_USER', 'OWNER_KIND_GROUP'])).optional(),
-  stepped: z.boolean().optional(),
+  // reserved: the hub configures in one step, so a stepped connector would
+  // lose its later answers
+  stepped: z
+    .boolean()
+    .optional()
+    .refine((s) => !s, 'stepped Configure is not supported: one step only'),
 });
 
 export const manifestSchema = z

@@ -39,8 +39,9 @@ describe('Connections', () => {
     expect(await ids('eve')).toEqual([everyone.id]);
   });
 
-  it("are removed and synced by their owner alone, a group's by no user", async () => {
+  it("are removed, synced and configured again by their owner alone, a group's by no user", async () => {
     const { t, own, wiki } = await world();
+    const asked = t.transport.requests.length;
     for (const [actor, id] of [
       ['bob', own.id],
       ['ana', wiki.id],
@@ -51,7 +52,11 @@ describe('Connections', () => {
       await expect(t.owned.requestRun(actor, id)).rejects.toThrow(
         NoSuchConnectionError,
       );
+      await expect(t.configure.again(actor, id, {})).rejects.toThrow(
+        NoSuchConnectionError,
+      );
     }
+    expect(t.transport.requests).toHaveLength(asked);
     await t.owned.requestRun('ana', own.id);
     await t.owned.remove('ana', own.id);
     expect(t.connections.rows.has(own.id)).toBe(false);

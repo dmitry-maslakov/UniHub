@@ -51,9 +51,12 @@ describe('groups', { timeout: 30_000 }, () => {
 
   it('lists them to admins alone, refusing what the domain refuses', async () => {
     const { id } = await create('crud', ['@CRUD.test']);
-    await as(await signUp('eve@groups.test'))
-      .get('/api/admin/groups')
-      .expect(403);
+    const eve = as(await signUp('eve@groups.test'));
+    const eveId = await userId('eve@groups.test');
+    await eve.get('/api/admin/groups').expect(403);
+    await eve.put(`/api/admin/groups/${id}/members/${eveId}`).expect(403);
+    await eve.delete(`/api/admin/groups/${id}/members/${eveId}`).expect(403);
+    expect(await groupsOf(eveId)).toEqual([ALL_GROUP]);
     const listed = await admin.get('/api/admin/groups').expect(200);
     expect(listed.body).toContainEqual({
       id,

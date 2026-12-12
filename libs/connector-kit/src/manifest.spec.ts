@@ -89,6 +89,12 @@ describe('parseManifest', () => {
     ).toBe('');
   });
 
+  it('refuses a stepped kind', () => {
+    const m = valid();
+    (m.kinds[0] as Record<string, unknown>).stepped = true;
+    expect(issues(m)).toMatch(/one step only/);
+  });
+
   it('refuses an id that is not lowercase', () => {
     expect(issues({ ...valid(), connector: 'Canvas' })).toMatch(/connector/);
   });

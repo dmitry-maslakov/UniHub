@@ -69,14 +69,14 @@ message ConnectionKind {
   string id = 1;
   string title = 2;
   optional string description = 3;
-  // the first step's fields; a connector that configures by steps answers
-  // the rest from Configure
+  // the fields a person fills in to connect
   repeated Field fields = 4;
   // one connection of the kind per owner, or many
   bool multiple = 5;
   // who may own one; none named means a person
   repeated OwnerKind owners = 6;
-  // Configure is called step by step, `fields` are only the first
+  // reserved: the hub configures in one step and refuses a manifest that
+  // sets it. TODO: drop in the next proto version
   bool stepped = 7;
 }
 
@@ -92,7 +92,8 @@ message Manifest {
   string top_type = 7;
 }
 
-// A step of a form a person fills in
+// Reserved: the hub configures in one step and takes no form back.
+// TODO: drop in the next proto version
 message Form {
   string step = 1;
   string title = 2;
@@ -111,19 +112,22 @@ message ConfigureDone {
   optional google.protobuf.Timestamp expires_at = 5;
 }
 
-// A step of a built-in connector's Configure: the answers so far
+// A built-in connector's Configure: the answers to the kind's fields
 message ConfigureRequest {
   string kind = 1;
-  // empty for the first
+  // reserved, always empty: Configure is one step. TODO: drop in the next
+  // proto version
   string step = 2;
-  // json text of the answers to the fields, the earlier steps' too
+  // json text of the answers to the fields
   string answers_json = 3;
   OwnerKind owner_kind = 4;
 }
 
-// The next step of a connection's form, or its settings when done
+// A connection's settings, or a refusal
 message ConfigureResponse {
   oneof next {
+    // reserved: the hub takes it as the connector unavailable. TODO: drop
+    // in the next proto version
     Form form = 1;
     ConfigureDone done = 2;
   }
