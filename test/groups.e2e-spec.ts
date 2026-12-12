@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
+import { topSlug } from '../src/catalog/contracts.js';
 import {
   ALL_GROUP,
   CreateGroupCommand,
@@ -9,63 +10,99 @@ import {
 import type { Mail } from '../src/identity/domain/mailer.js';
 import { bootApp } from './app.js';
 import { accounts, ORIGIN } from './accounts.js';
+import { noneForEveryone, sources } from './sources.js';
 
-// Groups on postgres: made and changed as the seed does (its commands),
-// listed and given manual members by admins, and a change of who is in one
-// counted on the very next call. The rule itself is groups.spec's.
+// Groups on postgres, made and changed as the seed does (its commands),
+// listed and given manual members by admins, and a group's connection
+// reaching its members through access's reads: by the email rule and by
+// hand, the group made after they signed up, a change counted on the very
+// next call, and nobody else. The rule itself is groups.spec's.
+
+const SPACE = 'groups-test';
+const FTN = topSlug(SPACE, 'ftn-course');
 
 describe('groups', { timeout: 30_000 }, () => {
   let app: INestApplication;
   const mails: Mail[] = [];
-  const { http, post, signUp, makeAdmin, userId } = accounts(() => app, mails);
+  const { http, post, signUp, userId, makeAdmin } = accounts(() => app, mails);
   const as = (cookie: string) => ({
     get: (path: string) => http().get(path).set('cookie', cookie),
-    put: (path: string) =>
-      http().put(path).set('origin', ORIGIN).set('cookie', cookie),
+    put: (path: string, body?: object) =>
+      http().put(path).set('origin', ORIGIN).set('cookie', cookie).send(body),
     delete: (path: string) =>
       http().delete(path).set('origin', ORIGIN).set('cookie', cookie),
   });
-  const groupsOf = (id: string) =>
-    app.get(QueryBus).execute(new GroupsOfUserQuery(id));
   const create = (slug: string, emailDomains: string[] = []) =>
     app
       .get(CommandBus)
       .execute(new CreateGroupCommand({ slug, name: slug, emailDomains }));
   const update = (id: string, emailDomains: string[]) =>
     app.get(CommandBus).execute(new UpdateGroupCommand(id, { emailDomains }));
+  const groupsOf = async (email: string) =>
+    app.get(QueryBus).execute(new GroupsOfUserQuery(await userId(email)));
+  const courses = async (cookie: string) =>
+    (await as(cookie).get('/api/courses').expect(200)).body.map(
+      (c: { slug: string }) => c.slug,
+    );
 
   let admin: ReturnType<typeof as>;
-  let anaId: string;
   let adminCookie: string;
+  let student: string;
+  let outsider: string;
+  let groupId: string;
 
   beforeAll(async () => {
     app = await bootApp({ mails });
+    await noneForEveryone(app);
+    // everyone there before the group is: verified on its domain, on a
+    // subdomain of it, not verified, and elsewhere
+    student = await signUp('a@uns.ac.rs');
+    await signUp('b@sub.uns.ac.rs');
+    await post('/sign-up/email', {
+      email: 'c@uns.ac.rs',
+      password: 'correct horse 1',
+      name: 'C',
+    }).expect(200);
+    outsider = await signUp('d@gmail.com');
     adminCookie = await signUp('admin@groups.test');
     admin = as(adminCookie);
     await makeAdmin('admin@groups.test');
-    await signUp('ana@student.groups.test');
-    anaId = await userId('ana@student.groups.test');
+
+    groupId = (await create('ftn', ['uns.ac.rs'])).id;
+    const src = sources(app, SPACE);
+    const connectionId = await src.connection({ type: 'group', id: groupId });
+    await src.run(connectionId, [
+      { key: 'ftn-course', type: 'course', title: 'FTN course' },
+      {
+        key: 'ftn-post',
+        parent: 'ftn-course',
+        type: 'announcement',
+        title: 'for FTN',
+        text: 'only FTN reads this',
+      },
+    ]);
   });
 
   afterAll(() => app.close());
 
   it('lists them to admins alone, refusing what the domain refuses', async () => {
-    const { id } = await create('crud', ['@CRUD.test']);
-    const eve = as(await signUp('eve@groups.test'));
-    const eveId = await userId('eve@groups.test');
+    const eve = as(outsider);
+    const eveId = await userId('d@gmail.com');
     await eve.get('/api/admin/groups').expect(403);
-    await eve.put(`/api/admin/groups/${id}/members/${eveId}`).expect(403);
-    await eve.delete(`/api/admin/groups/${id}/members/${eveId}`).expect(403);
-    expect(await groupsOf(eveId)).toEqual([ALL_GROUP]);
-    const listed = await admin.get('/api/admin/groups').expect(200);
-    expect(listed.body).toContainEqual({
-      id,
-      slug: 'crud',
-      name: 'crud',
-      emailDomains: ['crud.test'],
+    await eve.put(`/api/admin/groups/${groupId}/members/${eveId}`).expect(403);
+    await eve
+      .delete(`/api/admin/groups/${groupId}/members/${eveId}`)
+      .expect(403);
+    expect(
+      (await admin.get('/api/admin/groups').expect(200)).body,
+    ).toContainEqual({
+      id: groupId,
+      slug: 'ftn',
+      name: 'ftn',
+      emailDomains: ['uns.ac.rs'],
     });
 
-    await expect(create('crud')).rejects.toMatchObject({
+    await expect(create('ftn')).rejects.toMatchObject({
       reason: 'GROUP_SLUG_TAKEN',
     });
     await expect(create(ALL_GROUP)).rejects.toMatchObject({
@@ -79,52 +116,77 @@ describe('groups', { timeout: 30_000 }, () => {
     });
   });
 
-  it('counts a member put in or taken out from the very next call', async () => {
-    const { id } = await create('manual');
-    expect(await groupsOf(anaId)).toEqual([ALL_GROUP]);
-
-    await admin.put(`/api/admin/groups/${id}/members/${anaId}`).expect(204);
-    await admin.put(`/api/admin/groups/${id}/members/${anaId}`).expect(204);
-    expect(await groupsOf(anaId)).toEqual([ALL_GROUP, id]);
-
-    await admin.delete(`/api/admin/groups/${id}/members/${anaId}`).expect(204);
-    expect(await groupsOf(anaId)).toEqual([ALL_GROUP]);
-
-    await admin.put(`/api/admin/groups/${id}/members/nobody`).expect(404);
-    await admin.put(`/api/admin/groups/nope/members/${anaId}`).expect(404);
+  it('reaches whom the email rule takes, though the group came after them, and someone who signs up after it', async () => {
+    expect(await courses(student)).toContain(FTN);
+    const [item] = (
+      await as(student).get(`/api/courses/${FTN}/items`).expect(200)
+    ).body;
+    await as(student).get(`/api/items/${item.id}`).expect(200);
+    await as(outsider).get(`/api/items/${item.id}`).expect(404);
+    expect(await courses(await signUp('late@uns.ac.rs'))).toContain(FTN);
+    // a subdomain, and an email not verified, aren't the domain
+    expect(await groupsOf('b@sub.uns.ac.rs')).toEqual([ALL_GROUP]);
+    expect(await groupsOf('c@uns.ac.rs')).toEqual([ALL_GROUP]);
   });
 
-  it('takes by the rule a verified email on the domain exactly, a change of it at once', async () => {
-    // verified, on the domain; verified, on a subdomain of it; not verified
-    await signUp('bo@rule.test');
-    await signUp('cy@sub.rule.test');
-    await post('/sign-up/email', {
-      email: 'di@rule.test',
-      password: 'correct horse 1',
-      name: 'Di',
-    }).expect(200);
-    const { id } = await create('rule', ['rule.test']);
+  it('reaches no one else, until an admin puts them in, and not after they are taken out', async () => {
+    expect(await courses(outsider)).not.toContain(FTN);
+    const member = `/api/admin/groups/${groupId}/members/${await userId('d@gmail.com')}`;
 
-    const boId = await userId('bo@rule.test');
-    const cyId = await userId('cy@sub.rule.test');
-    expect(await groupsOf(boId)).toEqual([ALL_GROUP, id]);
-    expect(await groupsOf(await userId('di@rule.test'))).toEqual([ALL_GROUP]);
-    expect(await groupsOf(cyId)).toEqual([ALL_GROUP]);
+    await admin.put(member).expect(204);
+    await admin.put(member).expect(204);
+    expect(await courses(outsider)).toContain(FTN);
 
-    await update(id, ['sub.rule.test']);
-    expect(await groupsOf(boId)).toEqual([ALL_GROUP]);
-    expect(await groupsOf(cyId)).toEqual([ALL_GROUP, id]);
+    await admin.delete(member).expect(204);
+    expect(await courses(outsider)).not.toContain(FTN);
+    await admin.put(`/api/admin/groups/${groupId}/members/nobody`).expect(404);
+    await admin
+      .put(`/api/admin/groups/nope/members/${await userId('d@gmail.com')}`)
+      .expect(404);
+  });
+
+  it("keeps a group's course in the background till its member sets it", async () => {
+    const member = as(await signUp('modes@uns.ac.rs'));
+    const course = async () =>
+      (await member.get(`/api/courses/${FTN}`).expect(200)).body as {
+        mode: string;
+        defaultMode: string;
+        modeSet: boolean;
+      };
+
+    expect(await course()).toMatchObject({
+      mode: 'background',
+      defaultMode: 'background',
+      modeSet: false,
+    });
+    await member
+      .put(`/api/courses/${FTN}/mode`, { mode: 'search' })
+      .expect(204);
+    expect(await course()).toMatchObject({ mode: 'search', modeSet: true });
+    await member.put(`/api/courses/${FTN}/mode`, { mode: 'off' }).expect(400);
+    await member
+      .put(`/api/courses/${topSlug(SPACE, 'nope')}/mode`, { mode: 'main' })
+      .expect(404);
+    await member.delete(`/api/courses/${FTN}/mode`).expect(204);
+    expect(await course()).toMatchObject({
+      mode: 'background',
+      modeSet: false,
+    });
   });
 
   it('counts a ban or its lifting, through Better Auth, from the very next call', async () => {
-    const id = await userId('bo@rule.test');
-    const { id: group } = await create('banned');
-    await admin.put(`/api/admin/groups/${group}/members/${id}`).expect(204);
-    expect(await groupsOf(id)).toEqual([ALL_GROUP, group]);
+    const id = await userId('a@uns.ac.rs');
 
     await post('/admin/ban-user', { userId: id }, adminCookie).expect(200);
-    expect(await groupsOf(id)).toEqual([]);
+    expect(await groupsOf('a@uns.ac.rs')).toEqual([]);
     await post('/admin/unban-user', { userId: id }, adminCookie).expect(200);
-    expect(await groupsOf(id)).toEqual([ALL_GROUP, group]);
+    expect(await groupsOf('a@uns.ac.rs')).toEqual([ALL_GROUP, groupId]);
+  });
+
+  it("follows a change of the group's domains at once", async () => {
+    await update(groupId, ['sub.uns.ac.rs']);
+
+    expect(await groupsOf('a@uns.ac.rs')).toEqual([ALL_GROUP]);
+    expect(await groupsOf('b@sub.uns.ac.rs')).toEqual([ALL_GROUP, groupId]);
   });
 });

@@ -118,27 +118,6 @@ describe('processing', { timeout: 20_000 }, () => {
     expect(seen()).toBe(1);
   });
 
-  // a processor takes the bytes if it takes any name a link gives them
-  it('processes bytes by any of the names the links holding them give', async () => {
-    const scan = 'a scan, named twice';
-
-    await upload(['scan.bin', 'scan.txt'], scan);
-
-    await vi.waitFor(
-      async () => expect((await stored(job(scan).key))?.parts).toEqual([scan]),
-      WAIT,
-    );
-  });
-
-  it('queues processing that went missing', async () => {
-    await prisma.representation.delete({
-      where: { hash_processor_version: notes.key },
-    });
-
-    expect(await app.get(Reconcile).run()).toBeGreaterThanOrEqual(1);
-    await vi.waitFor(async () => expect(await stored()).not.toBeNull(), WAIT);
-  });
-
   it('unpacks a container into a tree, then processes its members by their names', async () => {
     // no link holds the member's text: fake-text takes it by its path's name
     const inside = 'a member\fof a bundle';

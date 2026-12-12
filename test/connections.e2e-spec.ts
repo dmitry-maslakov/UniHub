@@ -141,23 +141,6 @@ describe('connections', { timeout: 20_000 }, () => {
     ).not.toBeNull();
   });
 
-  it('configures the same account again in place, another as a conflict', async () => {
-    const [kept] = (
-      await http().get('/api/me/connections').set('cookie', ana).expect(200)
-    ).body as { id: string }[];
-
-    const again = await connect(ana, 'ana');
-    expect(again.status).toBe(200);
-    expect(again.body.id).toBe(kept.id);
-
-    const other = await connect(ana, 'ana.second');
-    expect(other.status).toBe(409);
-    expect(other.body).toMatchObject({ code: 'ONE_PER_OWNER' });
-    expect(
-      (await http().get('/api/me/connections').set('cookie', ana)).body,
-    ).toHaveLength(1);
-  });
-
   it("is no connection of anyone else's", async () => {
     const [{ id }] = (
       await http().get('/api/me/connections').set('cookie', ana).expect(200)

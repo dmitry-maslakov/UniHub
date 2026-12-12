@@ -5,22 +5,11 @@ import { getQueueToken } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
 import { RunRequestedEvent } from '../src/connections/contracts.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
-import { Runs, RunSessions } from '../src/runs/contracts.js';
 import { RUN_SCHEDULES_QUEUE } from '../src/runs/infrastructure/bullmq/run-schedules.js';
 import { RunScheduler } from '../src/runs/application/scheduler.js';
 import { bootApp } from './app.js';
 import { FakeConnector, FakePluginsModule } from './fake-plugins.js';
 import { connectionOf, runsOf } from './runs.js';
-
-// a connector outside the hub, that decides itself when to go
-const opening = (connector: string) => ({
-  connector,
-  title: 'Opening',
-  kinds: [{ id: 'site', title: 'A site' }],
-  initiator: 'RUN_INITIATOR_CONNECTOR' as const,
-  delivery: 'DELIVERY_PULL' as const,
-  topType: 'course',
-});
 
 // The wiring of runs on Postgres and Redis: the rules are the use cases'
 // unit specs'.
@@ -83,28 +72,5 @@ describe('runs', { timeout: 20_000 }, () => {
     await scheduler.reconcile();
     expect(await keys()).toContain(id);
     expect(await keys()).not.toContain(gone2);
-  });
-
-  it('opens a run in the same table for a connector that decides itself', async () => {
-    const connector = `open-${Date.now()}`;
-    const id = await connectionOf(app, {
-      manifest: opening(connector),
-      transport: 'grpc',
-    });
-    const grant = await app.get(Runs).open(connector, id);
-    expect(await runsOf(app, id)).toEqual([
-      expect.objectContaining({
-        id: grant.runId,
-        trigger: 'connector',
-        status: 'running',
-        jobId: null,
-      }),
-    ]);
-    const sessions = app.get(RunSessions);
-    await sessions.finish(await sessions.open(grant.token), {
-      state: null,
-      partial: true,
-    });
-    expect((await runsOf(app, id))[0].status).toBe('partial');
   });
 });

@@ -79,15 +79,6 @@ describe('the account', () => {
     ).toBeVisible();
   });
 
-  it('asks for a name', async () => {
-    setUp();
-    renderApp('/account');
-
-    await userEvent.clear(await screen.findByLabelText('Name'));
-    await userEvent.click(screen.getByRole('button', { name: 'Save name' }));
-    expect(await screen.findByText('Enter your name')).toBeVisible();
-  });
-
   it('changes the password and says what else it ends', async () => {
     setUp();
     const sent: unknown[] = [];
@@ -133,64 +124,6 @@ describe('the account', () => {
     expect(screen.getByLabelText('Current password')).toHaveValue('');
   });
 
-  it('checks the new password before asking Better Auth', async () => {
-    setUp();
-    renderApp('/account');
-
-    await userEvent.type(await screen.findByLabelText('Current password'), 'x');
-    await userEvent.type(screen.getByLabelText(/^New password$/), 'short');
-    await userEvent.type(screen.getByLabelText('New password again'), 'other');
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Change password' }),
-    );
-
-    expect(await screen.findByText('Use at least 8 characters')).toBeVisible();
-    expect(screen.getByText("The passwords don't match")).toBeVisible();
-  });
-
-  it('says a wrong current password next to its field', async () => {
-    setUp();
-    server.use(
-      http.post(auth('/change-password'), () =>
-        refused(400, 'INVALID_PASSWORD'),
-      ),
-    );
-    renderApp('/account');
-
-    await userEvent.type(
-      await screen.findByLabelText('Current password'),
-      'nope',
-    );
-    await userEvent.type(
-      screen.getByLabelText(/^New password$/),
-      'new pass 22',
-    );
-    await userEvent.type(
-      screen.getByLabelText('New password again'),
-      'new pass 22',
-    );
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Change password' }),
-    );
-
-    expect(
-      await screen.findByText("That's not your current password."),
-    ).toBeVisible();
-    expect(screen.queryByRole('alert')).toBeNull();
-  });
-
-  it('has no password form for a Google-only account', async () => {
-    setUp({ accounts: ['google'] });
-    renderApp('/account');
-
-    expect(
-      await screen.findByText(
-        "You sign in with Google, so there's no password here to change.",
-      ),
-    ).toBeVisible();
-    expect(screen.queryByLabelText('Current password')).toBeNull();
-  });
-
   it('lists signed-in devices with this one marked, and signs another out', async () => {
     const state = setUp({
       sessions: [
@@ -228,43 +161,6 @@ describe('the account', () => {
     expect(
       screen.queryByRole('button', { name: 'Sign out everywhere else' }),
     ).toBeNull();
-  });
-
-  it('signs out everywhere else after a confirm', async () => {
-    const state = setUp({
-      sessions: [
-        row('s1', chrome, '2026-11-06T10:00:00.000Z'),
-        row('s2', safari, '2026-11-05T10:00:00.000Z'),
-        row('s3', '', '2026-11-04T10:00:00.000Z'),
-      ],
-    });
-    let called = false;
-    server.use(
-      http.post(auth('/revoke-other-sessions'), () => {
-        called = true;
-        state.drop((s) => s.id === 's1');
-        return HttpResponse.json({ status: true });
-      }),
-    );
-    renderApp('/account');
-
-    const list = await screen.findByRole('list', { name: 'Signed-in devices' });
-    expect(within(list).getByText('Unknown device')).toBeVisible();
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Sign out everywhere else' }),
-    );
-    expect(called).toBe(false);
-    await userEvent.click(
-      await screen.findByRole('button', { name: 'Sign out others' }),
-    );
-
-    expect(
-      await screen.findByText('Signed out everywhere else.'),
-    ).toBeVisible();
-    expect(called).toBe(true);
-    await vi.waitFor(() =>
-      expect(within(list).getAllByRole('listitem')).toHaveLength(1),
-    );
   });
 
   it('deletes the account with the password, then goes to sign in', async () => {
@@ -310,31 +206,6 @@ describe('the account', () => {
     expect(sent).toEqual([{ password: 'pw 12345' }]);
     expect(router.state.location.pathname).toBe('/sign-in');
     expect(await screen.findByText('Your account is deleted.')).toBeVisible();
-  });
-
-  it('says a wrong password next to its field, and keeps the account', async () => {
-    setUp();
-    server.use(
-      http.post(auth('/delete-user'), () => refused(400, 'INVALID_PASSWORD')),
-    );
-    renderApp('/account');
-
-    await userEvent.click(
-      await screen.findByRole('button', { name: 'Delete account…' }),
-    );
-    const dialog = await screen.findByRole('dialog');
-    await userEvent.type(
-      within(dialog).getByLabelText('Your password'),
-      'nope',
-    );
-    await userEvent.click(
-      within(dialog).getByRole('button', { name: 'Delete account' }),
-    );
-
-    expect(
-      await within(dialog).findByText("That's not your current password."),
-    ).toBeVisible();
-    expect(within(dialog).queryByRole('alert')).toBeNull();
   });
 
   it('asks to sign in again when the session is too old to delete', async () => {

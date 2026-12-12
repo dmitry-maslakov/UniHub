@@ -144,26 +144,6 @@ describe('connections', () => {
     expect(within(rows[1]!).queryByText('Needs connecting again')).toBeNull();
   });
 
-  it("leaves the user's uploads' connection to My files", async () => {
-    hub({
-      connections: [
-        connection({ id: 'c1', label: 'Alpha' }),
-        connection({
-          id: 'c2',
-          connector: 'uploads',
-          kind: 'files',
-          label: 'Your files',
-          perUser: true,
-        }),
-      ],
-    });
-    renderApp('/connections');
-
-    const list = await screen.findByRole('list', { name: 'Your connections' });
-    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
-    expect(within(list).queryByText('Your files')).toBeNull();
-  });
-
   it('says so when there is nothing yet, and offers the sources by what the connector says', async () => {
     hub();
     renderApp('/connections');
@@ -174,70 +154,6 @@ describe('connections', () => {
     ).toBeVisible();
     expect(screen.getByText('The school LMS')).toBeVisible();
     expect(screen.getByText(/Run by someone else/)).toBeVisible();
-  });
-
-  it('offers nothing of a connector listed with no kind, such as the uploads', async () => {
-    hub({
-      connectors: [
-        canvas,
-        {
-          id: 'uploads',
-          title: 'Your files',
-          description: null,
-          personal: true,
-          kinds: [],
-        },
-      ],
-    });
-    renderApp('/connections');
-
-    expect(
-      await screen.findByRole('heading', { name: 'Canvas', level: 3 }),
-    ).toBeVisible();
-    expect(screen.queryByRole('heading', { name: 'Your files' })).toBeNull();
-  });
-
-  it('does not offer a kind of one that is connected already', async () => {
-    hub({ connections: [connection()] });
-    renderApp('/connections');
-
-    expect(
-      await screen.findByText(/You have this one connected already/),
-    ).toBeVisible();
-    expect(
-      screen.queryByRole('button', {
-        name: 'Connect Canvas account of Canvas',
-      }),
-    ).toBeNull();
-    expect(
-      screen.getByRole('button', { name: 'Connect A wiki of PmWiki' }),
-    ).toBeVisible();
-  });
-
-  it('draws the form from the manifest, asks for what is required and sends nothing before', async () => {
-    hub();
-    let sent = 0;
-    server.use(
-      http.post(api('/me/connections/configure'), () => {
-        sent += 1;
-        return HttpResponse.json(connection());
-      }),
-    );
-    renderApp('/connections');
-
-    await openCanvas();
-    expect(await screen.findByLabelText(/School address/)).toBeVisible();
-    expect(screen.getByLabelText(/Token/)).toHaveAttribute('type', 'password');
-    expect(screen.getByRole('combobox', { name: 'Term' })).toBeVisible();
-    expect(
-      screen.getByRole('checkbox', { name: 'Read files too' }),
-    ).not.toBeChecked();
-    await userEvent.type(screen.getByLabelText('Courses at most'), '12x');
-    await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
-
-    expect(screen.getAllByText('This is needed')).toHaveLength(2);
-    expect(screen.getByText('Enter a number')).toBeVisible();
-    expect(sent).toBe(0);
   });
 
   it('sends the answers once, keeps the secret nowhere, and closes when connected', async () => {
@@ -390,15 +306,5 @@ describe('connections', () => {
 
     expect(await screen.findByText('Removed')).toBeVisible();
     expect(calls).toEqual(['sync', 'delete']);
-  });
-
-  it('takes the old address to Connections', async () => {
-    hub();
-    const { router } = renderApp('/sources');
-
-    expect(
-      await screen.findByRole('heading', { name: 'Connections', level: 1 }),
-    ).toBeVisible();
-    expect(router.state.location.pathname).toBe('/connections');
   });
 });

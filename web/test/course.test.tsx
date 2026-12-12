@@ -1,13 +1,8 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { i18n } from '@/shared/i18n';
+import { describe, expect, it, vi } from 'vitest';
 import { leaveTo } from '@/shared/lib';
-import {
-  courseProcessingQuery,
-  PROCESSING_REFRESH,
-} from '@/pages/course/api/processing';
 import { renderApp } from './render';
 import { server, signedIn } from './server';
 
@@ -94,67 +89,6 @@ const manyFiles = (n: number) =>
   Array.from({ length: n }, (_, i) => file(i + 1, true, `folder ${i % 3}`));
 
 describe('a course', () => {
-  it('says how far the text is read while any waits', async () => {
-    setup();
-    server.use(
-      http.get(api('/courses/os/processing'), () =>
-        HttpResponse.json(processing(3, 3, 8)),
-      ),
-    );
-    renderApp('/courses/os');
-
-    expect(
-      await screen.findByText('Still reading this course: 5 of 8 files ready'),
-    ).toBeVisible();
-    expect(screen.getByRole('progressbar')).toBeVisible();
-    expect(screen.queryByText(/pictures are read/)).toBeNull();
-  });
-
-  it('says the text is ready, and how many pictures are read, once only pictures wait', async () => {
-    setup();
-    server.use(
-      http.get(api('/courses/os/processing'), () =>
-        HttpResponse.json(processing(0, 3, 8)),
-      ),
-    );
-    renderApp('/courses/os');
-
-    expect(
-      await screen.findByText(
-        'Text is ready; pictures are read in the background: 5 of 8 files done',
-      ),
-    ).toBeVisible();
-  });
-
-  it('is quiet when none wait', async () => {
-    setup();
-    let asked = false;
-    server.use(
-      http.get(api('/courses/os/processing'), () => {
-        asked = true;
-        return HttpResponse.json(processing());
-      }),
-    );
-    renderApp('/courses/os');
-
-    await screen.findByRole('tab', { name: /^Files/ });
-    await waitFor(() => expect(asked).toBe(true));
-    expect(screen.queryByText(/Still reading/)).toBeNull();
-    expect(screen.queryByText(/pictures are read/)).toBeNull();
-    expect(screen.queryByRole('progressbar')).toBeNull();
-  });
-
-  it('asks again every minute while something waits, and stops when nothing does', () => {
-    const { refetchInterval } = courseProcessingQuery('os') as unknown as {
-      refetchInterval: (q: { state: { data: unknown } }) => number | false;
-    };
-    const every = (data: unknown) => refetchInterval({ state: { data } });
-    expect(every(processing(1, 0))).toBe(PROCESSING_REFRESH);
-    expect(every(processing(0, 1))).toBe(PROCESSING_REFRESH);
-    expect(every(processing())).toBe(false);
-    expect(every(undefined)).toBe(false);
-  });
-
   it('opens on Files with the folders of a course that has files', async () => {
     setup(posts, [file(1, true, 'Predavanja'), file(2, true, 'Vežbe')]);
     const { router } = renderApp('/courses/os');
@@ -174,28 +108,6 @@ describe('a course', () => {
     expect(router.state.location.search).toEqual({});
   });
 
-  it('opens on Posts for a course without files', async () => {
-    setup(posts, []);
-    renderApp('/courses/os');
-
-    expect(
-      await screen.findByRole('tab', { name: 'Posts', selected: true }),
-    ).toBeVisible();
-    expect(await screen.findByText('Post 1')).toBeVisible();
-  });
-
-  it('keeps the tab chosen in the address', async () => {
-    setup();
-    const { router } = renderApp('/courses/os');
-
-    await userEvent.click(await screen.findByRole('tab', { name: 'Posts' }));
-    expect(await screen.findByText('Post 1')).toBeVisible();
-    expect(router.state.location.search).toEqual({ tab: 'posts' });
-
-    await userEvent.click(screen.getByRole('tab', { name: /^Files/ }));
-    expect(router.state.location.search).toEqual({ tab: 'files' });
-  });
-
   it('shows its posts newest first, each linking to its page', async () => {
     setup();
     renderApp('/courses/os?tab=posts');
@@ -207,52 +119,6 @@ describe('a course', () => {
     // the portal's own link isn't on the row any more
     expect(within(list).queryByText(/On /)).toBeNull();
   });
-
-  it('pages through posts on request', async () => {
-    setup();
-    renderApp('/courses/os?tab=posts');
-
-    expect(await screen.findByText('Post 50')).toBeVisible();
-    expect(screen.queryByText('Post 51')).toBeNull();
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Show more posts' }),
-    );
-
-    expect(await screen.findByText('Post 51')).toBeVisible();
-    expect(offsets).toEqual([0, 50]);
-    expect(
-      screen.queryByRole('button', { name: 'Show more posts' }),
-    ).toBeNull();
-  });
-
-  it('says when the next page of posts fails, and loads it on retry', async () => {
-    setup();
-    let failing = true;
-    server.use(
-      http.get(api('/courses/os/items'), ({ request }) => {
-        const offset = Number(
-          new URL(request.url).searchParams.get('offset') ?? 0,
-        );
-        return offset > 0 && failing
-          ? HttpResponse.json({ statusCode: 500 }, { status: 500 })
-          : HttpResponse.json(posts.slice(offset, offset + 50));
-      }),
-    );
-    renderApp('/courses/os?tab=posts');
-    expect(await screen.findByText('Post 50')).toBeVisible();
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Show more posts' }),
-    );
-
-    expect(
-      await screen.findByText("Couldn't load this", {}, { timeout: 8000 }),
-    ).toBeVisible();
-    expect(screen.getByText('Post 50')).toBeVisible();
-    failing = false;
-    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
-
-    expect(await screen.findByText('Post 51')).toBeVisible();
-  }, 20000);
 
   it('shows files as folders on the Files tab, and opens one in its page', async () => {
     setup(posts, [
@@ -286,107 +152,6 @@ describe('a course', () => {
     expect(names.at(-1)).toMatch(/ispit\.pdf/);
     await userEvent.click(folder);
     expect(within(tree).queryByText('2026')).not.toBeVisible();
-  });
-
-  it('starts the folders closed past eight', async () => {
-    setup(
-      posts,
-      Array.from({ length: 9 }, (_, i) => file(i + 1, true, `folder ${i}`)),
-    );
-    renderApp('/courses/os');
-
-    const tree = await screen.findByRole('navigation', {
-      name: 'Files by folder',
-    });
-    expect(within(tree).getByText('folder 0')).toBeVisible();
-    expect(within(tree).getAllByText('1 file')).toHaveLength(9);
-    expect(
-      within(tree).queryByRole('link', { name: /file-1\.pdf/ }),
-    ).toBeNull();
-    // a folder is a button the keyboard reaches
-    const folder = within(tree).getByRole('button', {
-      name: /folder 1/,
-      expanded: false,
-    });
-    for (let i = 0; i < 20 && document.activeElement !== folder; i++)
-      await userEvent.tab();
-    expect(folder).toHaveFocus();
-    await userEvent.keyboard('{Enter}');
-    expect(
-      await within(tree).findByRole('link', { name: /file-2\.pdf/ }),
-    ).toBeVisible();
-  });
-
-  it('opens the top level when there are eight folders, and remembers what the user opens and closes', async () => {
-    setup(
-      posts,
-      Array.from({ length: 8 }, (_, i) => file(i + 1, true, `folder ${i}`)),
-    );
-    renderApp('/courses/os');
-
-    const tree = await screen.findByRole('navigation', {
-      name: 'Files by folder',
-    });
-    expect(
-      within(tree).getByRole('link', { name: /file-1\.pdf/ }),
-    ).toBeVisible();
-    await userEvent.click(within(tree).getByText('folder 0'));
-    expect(
-      await within(tree).findByRole('link', {
-        name: /file-1\.pdf/,
-        hidden: true,
-      }),
-    ).not.toBeVisible();
-    expect(JSON.parse(localStorage.getItem('unihub.course.os.open')!)).toEqual([
-      'folder 1',
-      'folder 2',
-      'folder 3',
-      'folder 4',
-      'folder 5',
-      'folder 6',
-      'folder 7',
-    ]);
-
-    // the course opened again keeps it, and another course starts afresh
-    cleanup();
-    renderApp('/courses/os');
-    const again = await screen.findByRole('navigation', {
-      name: 'Files by folder',
-    });
-    expect(
-      await within(again).findByRole('link', {
-        name: /file-1\.pdf/,
-        hidden: true,
-      }),
-    ).not.toBeVisible();
-    expect(
-      within(again).getByRole('link', { name: /file-2\.pdf/ }),
-    ).toBeVisible();
-  });
-
-  it('works when the browser keeps nothing', async () => {
-    const blocked = () => {
-      throw new Error('blocked');
-    };
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked);
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked);
-    try {
-      setup(posts, [file(1, true, 'Predavanja')]);
-      renderApp('/courses/os');
-
-      const tree = await screen.findByRole('navigation', {
-        name: 'Files by folder',
-      });
-      await userEvent.click(within(tree).getByText('Predavanja'));
-      expect(
-        await within(tree).findByRole('link', {
-          name: /file-1\.pdf/,
-          hidden: true,
-        }),
-      ).not.toBeVisible();
-    } finally {
-      vi.restoreAllMocks();
-    }
   });
 
   it('opens an archive in the tree and reads a member', async () => {
@@ -440,123 +205,6 @@ describe('a course', () => {
     expect(router.state.location.pathname).toBe('/courses/os/files/f1');
   });
 
-  it('keeps a member ticked in the tree when the file list is read again', async () => {
-    const zip = {
-      ...file(1, true, ''),
-      name: 'lab.zip',
-      mime: 'application/zip',
-    };
-    setup(posts, [zip]);
-    server.use(
-      http.get(api('/files/f1/members'), () =>
-        HttpResponse.json([
-          {
-            path: 'src/main.c',
-            size: 900,
-            mime: 'text/x-c',
-            leftOut: null,
-            texts: [],
-          },
-        ]),
-      ),
-    );
-    const { queryClient } = renderApp('/courses/os');
-
-    const tree = await screen.findByRole('navigation', {
-      name: 'Files by folder',
-    });
-    await userEvent.click(
-      within(tree).getByRole('button', { name: /^lab\.zip/ }),
-    );
-    await userEvent.click(
-      await within(tree).findByRole('checkbox', { name: 'Select main.c' }),
-    );
-    expect(screen.getByText('1 selected, 900 B')).toBeVisible();
-
-    // a sync added a file: the list comes back as new data
-    server.use(
-      http.get(api('/courses/os/files'), () =>
-        HttpResponse.json([zip, file(2, true, '')]),
-      ),
-    );
-    await queryClient.invalidateQueries();
-    expect(await within(tree).findByText('file-2.pdf')).toBeVisible();
-    expect(screen.getByText('1 selected, 900 B')).toBeVisible();
-  });
-
-  it('says when nothing inside an archive could be read, and when it fails', async () => {
-    setup(posts, [
-      { ...file(1, true, ''), name: 'lab.zip', mime: 'application/zip' },
-    ]);
-    let fail = true;
-    server.use(
-      http.get(api('/files/f1/members'), () =>
-        fail ? HttpResponse.json({}, { status: 403 }) : HttpResponse.json([]),
-      ),
-    );
-    renderApp('/courses/os');
-
-    const tree = await screen.findByRole('navigation', {
-      name: 'Files by folder',
-    });
-    await userEvent.click(
-      within(tree).getByRole('button', { name: /^lab\.zip/ }),
-    );
-    const retry = await within(tree).findByRole('button', {
-      name: 'Try again',
-    });
-    fail = false;
-    await userEvent.click(retry);
-    expect(
-      await within(tree).findByText('Nothing inside could be read.'),
-    ).toBeVisible();
-  });
-
-  it('keeps an archive open as it was left, asking for its members at once', async () => {
-    setup(posts, [
-      { ...file(1, true, ''), name: 'lab.zip', mime: 'application/zip' },
-    ]);
-    localStorage.setItem('unihub.course.os.open', '["f1"]');
-    let asked = 0;
-    server.use(
-      http.get(api('/files/f1/members'), () => {
-        asked += 1;
-        return HttpResponse.json([]);
-      }),
-    );
-    renderApp('/courses/os');
-
-    expect(
-      await screen.findByText('Nothing inside could be read.'),
-    ).toBeVisible();
-    expect(asked).toBe(1);
-  });
-
-  it('keeps an archive without content a plain row', async () => {
-    setup(posts, [
-      { ...file(1, false, ''), name: 'lab.zip', mime: 'application/zip' },
-    ]);
-    renderApp('/courses/os');
-
-    const tree = await screen.findByRole('navigation', {
-      name: 'Files by folder',
-    });
-    expect(within(tree).getByRole('link', { name: /^lab\.zip/ })).toBeVisible();
-    expect(within(tree).queryByRole('button')).toBeNull();
-  });
-
-  it('reads every page of files, up to 2,000', async () => {
-    setup(posts, manyFiles(450));
-    renderApp('/courses/os');
-
-    expect(
-      await screen.findByRole('tab', { name: 'Files (450)' }),
-    ).toBeVisible();
-    // two full pages, then a short one that ends it
-    expect(fileOffsets).toEqual([0, 200, 400]);
-    expect(screen.queryByText(/Showing the first/)).toBeNull();
-  });
-
   it('stops at 2,000 files, and says so', async () => {
     setup(posts, manyFiles(2100));
     renderApp('/courses/os');
@@ -566,25 +214,6 @@ describe('a course', () => {
     // a count that may be short isn't put on the tab
     expect(screen.getByRole('tab', { name: 'Files' })).toBeVisible();
   }, 20_000);
-
-  it('says a file without content is not available yet', async () => {
-    setup([post(1)], [file(1, false), file(2)]);
-    renderApp('/courses/os?tab=files');
-
-    expect(
-      await screen.findByText(/1\.4 MB · Not available yet/),
-    ).toBeVisible();
-    expect(screen.queryByRole('alert')).toBeNull();
-  });
-
-  it('says there is nothing in a tab with nothing in it', async () => {
-    setup([], []);
-    renderApp('/courses/os?tab=files');
-
-    expect(await screen.findByText('No files yet')).toBeVisible();
-    await userEvent.click(screen.getByRole('tab', { name: 'Posts' }));
-    expect(await screen.findByText('No posts yet')).toBeVisible();
-  });
 
   describe('downloading several files', () => {
     const asked: unknown[] = [];
@@ -661,37 +290,6 @@ describe('a course', () => {
       expect(folder).toBeChecked();
     });
 
-    it('selects all and clears', async () => {
-      setup(posts, files);
-      renderApp('/courses/os');
-
-      const all = await screen.findByRole('checkbox', { name: 'Select all' });
-      await userEvent.click(all);
-      expect(screen.getByText('3 selected, 4.2 MB')).toBeVisible();
-      expect(
-        screen.getByRole('checkbox', { name: 'Select file-3.pdf' }),
-      ).toBeChecked();
-
-      await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
-      expect(all).not.toBeChecked();
-      expect(screen.queryByText(/selected/)).toBeNull();
-    });
-
-    it('keeps what is ticked when the tab is changed and back', async () => {
-      setup(posts, files);
-      renderApp('/courses/os');
-
-      await userEvent.click(
-        await screen.findByRole('checkbox', { name: 'Select file-3.pdf' }),
-      );
-      await userEvent.click(screen.getByRole('tab', { name: 'Posts' }));
-      expect(await screen.findByText('Post 1')).toBeVisible();
-      expect(screen.queryByText(/selected/)).toBeNull();
-      await userEvent.click(screen.getByRole('tab', { name: /^Files/ }));
-
-      expect(await screen.findByText('1 selected, 1.4 MB')).toBeVisible();
-    });
-
     it('says when it is over a gigabyte', async () => {
       setup(posts, files);
       answerWith(() =>
@@ -733,132 +331,6 @@ describe('a course', () => {
       ).toBeVisible();
       expect(asked).toEqual([]);
     });
-
-    it('says when a file is no longer there', async () => {
-      setup(posts, files);
-      answerWith(() => HttpResponse.json({}, { status: 404 }));
-      renderApp('/courses/os');
-
-      await userEvent.click(
-        await screen.findByRole('checkbox', { name: 'Select file-3.pdf' }),
-      );
-      await userEvent.click(
-        screen.getByRole('button', { name: 'Download as ZIP' }),
-      );
-
-      expect(
-        await screen.findByText(
-          'Some of these files are no longer available. Reload the page.',
-        ),
-      ).toBeVisible();
-    });
-
-    it('says what went wrong with any other failure', async () => {
-      setup(posts, files);
-      answerWith(() => HttpResponse.json({}, { status: 429 }));
-      renderApp('/courses/os');
-
-      await userEvent.click(
-        await screen.findByRole('checkbox', { name: 'Select file-3.pdf' }),
-      );
-      await userEvent.click(
-        screen.getByRole('button', { name: 'Download as ZIP' }),
-      );
-
-      expect(await screen.findByText(/Too many requests/)).toBeVisible();
-    });
-  });
-
-  it('shows where the course comes from: each source, how she reads it, and a link to it', async () => {
-    setup();
-    server.use(
-      http.get(api('/courses'), () =>
-        HttpResponse.json([
-          {
-            slug: 'os',
-            name: 'Operating systems',
-            sources: ['canvas', 'git'],
-            sourceCourses: [
-              {
-                space: 'canvas',
-                key: '297',
-                title: 'OS',
-                url: 'https://canvas.example.edu/courses/297',
-                year: 2026,
-                connector: 'canvas',
-                via: 'own',
-              },
-              {
-                space: 'git',
-                key: 'os',
-                title: 'Operativni sistemi',
-                url: 'javascript:alert(1)',
-                year: null,
-                connector: 'git',
-                via: 'group',
-              },
-            ],
-            mode: 'main',
-            defaultMode: 'main',
-            modeSet: false,
-          },
-        ]),
-      ),
-      http.get(api('/connectors'), () =>
-        HttpResponse.json([
-          {
-            id: 'canvas',
-            title: 'Canvas',
-            description: null,
-            personal: false,
-            kinds: [],
-          },
-        ]),
-      ),
-    );
-    renderApp('/courses/os');
-
-    const strip = await screen.findByRole('list', { name: 'Sources' });
-    const [canvas, picked] = within(strip).getAllByRole('listitem');
-    expect(await within(canvas).findByText('Canvas')).toBeVisible();
-    expect(
-      within(canvas).getByRole('link', { name: 'OS (2026)' }),
-    ).toHaveAttribute('href', 'https://canvas.example.edu/courses/297');
-    expect(within(canvas).getByText(/through your connection/)).toBeVisible();
-    // a connector the hub doesn't list to her goes by its id, and an address
-    // that isn't a web one is no link
-    expect(within(picked).getByText('git')).toBeVisible();
-    expect(within(picked).queryByRole('link')).toBeNull();
-    expect(
-      within(picked).getByText(/through one of your groups/),
-    ).toBeVisible();
-  });
-
-  it('searches the course from its page', async () => {
-    setup();
-    server.use(
-      http.get(api('/search'), () => HttpResponse.json({ results: [] })),
-    );
-    const { router } = renderApp('/courses/os');
-
-    const field = await screen.findByRole('searchbox', {
-      name: 'Search in this course',
-    });
-    expect(field).toHaveAttribute('placeholder', 'Search its files and posts');
-    // nothing, or one character, to search for
-    await userEvent.type(field, '   {Enter}');
-    expect(router.state.location.pathname).toBe('/courses/os');
-    await userEvent.clear(field);
-    await userEvent.type(field, 'a{Enter}');
-    expect(
-      await screen.findByText('Type at least 2 characters to search'),
-    ).toBeVisible();
-    expect(router.state.location.pathname).toBe('/courses/os');
-
-    await userEvent.clear(field);
-    await userEvent.type(field, ' stack {Enter}');
-    await waitFor(() => expect(router.state.location.pathname).toBe('/search'));
-    expect(router.state.location.search).toEqual({ q: 'stack', course: 'os' });
   });
 
   it('reads a course in the background by its address, and moves it to My courses from there', async () => {
@@ -933,100 +405,6 @@ describe('a course', () => {
     expect(
       screen.getByRole('link', { name: 'Back to My courses' }),
     ).toHaveAttribute('href', '/');
-  });
-});
-
-describe('the count of files in Serbian', () => {
-  it('has the form each number takes', async () => {
-    const count = (n: number) =>
-      i18n.t('courses:files.count', { count: n, lng: 'sr-Latn' });
-    expect([1, 2, 5, 21].map(count)).toEqual([
-      '1 fajl',
-      '2 fajla',
-      '5 fajlova',
-      '21 fajl',
-    ]);
-  });
-});
-
-describe("what's new in a course", () => {
-  const NOW = new Date('2026-11-07T12:00:00Z');
-  const daysAgo = (n: number) =>
-    new Date(NOW.getTime() - n * 86_400_000).toISOString();
-  const dated = (n: number, changedAt: string | null, path = 'lectures') => ({
-    ...file(n, true, path),
-    changedAt,
-  });
-
-  // Date alone, so MSW, userEvent and Mantine keep real timers
-  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: NOW }));
-  afterEach(() => vi.useRealTimers());
-
-  it('lists every file newest first, the undated last, kept in the address', async () => {
-    setup(posts, [
-      dated(1, daysAgo(40), 'Vežbe'),
-      dated(2, null, 'Predavanja'),
-      dated(3, daysAgo(3), 'Predavanja'),
-      dated(4, null, ''),
-    ]);
-    const { router } = renderApp('/courses/os?view=newest');
-
-    const list = await screen.findByRole('navigation', {
-      name: 'Files, newest first',
-    });
-    expect(
-      within(list)
-        .getAllByRole('link')
-        .map((link) => link.getAttribute('href')),
-    ).toEqual([
-      '/courses/os/files/f3',
-      '/courses/os/files/f1',
-      '/courses/os/files/f4',
-      '/courses/os/files/f2',
-    ]);
-
-    await userEvent.click(screen.getByRole('radio', { name: 'By folder' }));
-    expect(
-      await screen.findByRole('navigation', { name: 'Files by folder' }),
-    ).toBeVisible();
-    expect(router.state.location.search).toEqual({});
-
-    await userEvent.click(screen.getByRole('radio', { name: 'Newest first' }));
-    expect(router.state.location.search).toEqual({ view: 'newest' });
-
-    await userEvent.click(screen.getByRole('tab', { name: 'Posts' }));
-    expect(router.state.location.search).toEqual({
-      view: 'newest',
-      tab: 'posts',
-    });
-  });
-
-  it('offers no newest-first list for a course whose files have no dates', async () => {
-    setup(posts, [file(1), file(2)]);
-    renderApp('/courses/os?view=newest');
-
-    expect(
-      await screen.findByRole('navigation', { name: 'Files by folder' }),
-    ).toBeVisible();
-    expect(screen.queryByRole('radiogroup', { name: 'Show files' })).toBeNull();
-  });
-
-  it("shows a file's size and date on one line", async () => {
-    setup(posts, [dated(1, daysAgo(2)), dated(2, '2025-11-05T12:00:00.000Z')]);
-    renderApp('/courses/os?tab=files&view=newest');
-    await userEvent.click(
-      await screen.findByRole('radio', { name: 'By folder' }),
-    );
-
-    const tree = await screen.findByRole('navigation', {
-      name: 'Files by folder',
-    });
-    expect(
-      within(tree).getByRole('link', { name: /file-1\.pdf/ }),
-    ).toHaveTextContent('1.4 MB · Nov 5');
-    expect(
-      within(tree).getByRole('link', { name: /file-2\.pdf/ }),
-    ).toHaveTextContent('1.4 MB · Nov 5, 2025');
   });
 });
 

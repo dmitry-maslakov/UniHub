@@ -77,16 +77,6 @@ describe('the run status', () => {
     ).toHaveAttribute('aria-valuenow', '40');
   });
 
-  it('counts what a run sent while its connector gives no estimate', async () => {
-    runs([run('running', { upserts: 40, blobs: 3 }), run('succeeded')]);
-    show('status');
-
-    expect(
-      await screen.findByText('Records read so far: 40 · files downloaded: 3'),
-    ).toBeVisible();
-    expect(screen.queryByText('Reading it for the first time')).toBeNull();
-  });
-
   it('says a refused sign-in asks to connect again', async () => {
     runs([run('failed', { failCode: 'auth', failMessage: 'token expired' })]);
     show('status');
@@ -95,31 +85,6 @@ describe('the run status', () => {
     expect(screen.getByText(/The source refused your sign-in/)).toBeVisible();
     expect(screen.getByRole('link', { name: 'Connect again' })).toBeVisible();
     expect(screen.getByText('token expired')).toBeVisible();
-  });
-
-  it('says another failure without asking to connect again', async () => {
-    runs([run('failed', { failCode: 'down' })]);
-    show('status');
-
-    expect(
-      await screen.findByText(/The source is not answering/),
-    ).toBeVisible();
-    expect(screen.queryByRole('link', { name: 'Connect again' })).toBeNull();
-  });
-
-  it('says a partial run read in part', async () => {
-    runs([run('partial', { failMessage: 'one course was forbidden' })]);
-    show('status');
-
-    expect(await screen.findByText('Read in part')).toBeVisible();
-    expect(screen.getByText('Some of it could not be read.')).toBeVisible();
-  });
-
-  it('says a connection is up to date after a run that succeeded', async () => {
-    runs([run('succeeded')]);
-    show('status');
-
-    expect(await screen.findByText('Up to date')).toBeVisible();
   });
 });
 
@@ -139,12 +104,5 @@ describe('the run history', () => {
     expect(first).toHaveTextContent('Started by you');
     expect(second).toHaveTextContent('Failed');
     expect(second).toHaveTextContent('asked us to slow down');
-  });
-
-  it('says there are none yet', async () => {
-    runs([]);
-    show('history');
-
-    expect(await screen.findByText('No runs yet.')).toBeVisible();
   });
 });

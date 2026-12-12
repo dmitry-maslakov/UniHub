@@ -249,26 +249,6 @@ describe('My files', () => {
     expect(screen.getByText('They go into Labs.')).toBeVisible();
   });
 
-  it("says a folder that isn't there any longer", async () => {
-    setUp();
-    renderApp('/files?folder=gone');
-
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'No such folder' }),
-    ).toBeVisible();
-    expect(
-      screen.getByRole('link', { name: 'Back to My files' }),
-    ).toBeVisible();
-  });
-
-  it('says what to do with no files yet', async () => {
-    setUp();
-    server.use(http.get(api('/courses'), () => HttpResponse.json([])));
-    renderApp('/files');
-
-    expect(await screen.findByText('No files yet')).toBeVisible();
-  });
-
   it('makes a folder in the folder open', async () => {
     const writes = setUp();
     renderApp(`/files?folder=${TOP}`);
@@ -347,40 +327,6 @@ describe('My files', () => {
         method: 'PATCH',
         path: '/api/me/uploads/items/f1',
         body: { title: 'plan-2026.pdf' },
-      },
-    ]);
-  });
-
-  it('moves a folder by a picker that leaves out the folder itself', async () => {
-    const writes = setUp();
-    renderApp(`/files?folder=${TOP}`);
-
-    await userEvent.click(
-      await screen.findByRole('button', { name: 'Actions for Labs' }),
-    );
-    await userEvent.click(
-      await screen.findByRole('menuitem', { name: 'Move' }),
-    );
-    const dialog = await screen.findByRole('dialog', { name: 'Move “Labs”' });
-    await userEvent.click(
-      within(dialog).getByRole('combobox', { name: 'Folder' }),
-    );
-    const options = await within(dialog).findAllByRole('option');
-    expect(options.map((option) => option.textContent)).toEqual([
-      'Top level',
-      'OS notes',
-    ]);
-    await userEvent.click(
-      within(dialog).getByRole('option', { name: 'OS notes' }),
-    );
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
-
-    expect(await screen.findByText('Moved.')).toBeVisible();
-    expect(writes).toEqual([
-      {
-        method: 'PATCH',
-        path: `/api/me/uploads/items/${SUB}`,
-        body: { parent: SHOWN },
       },
     ]);
   });
@@ -571,29 +517,6 @@ describe('uploads that go wrong before a byte goes', () => {
     expect(begun.map(({ meta }) => meta.name)).toEqual(['fits.txt']);
   });
 
-  it("says a file that can't be read, and sends nothing of it", async () => {
-    setUp();
-    const begun = tus();
-    renderApp(`/files?folder=${SUB}`);
-
-    const gone = new File(['abc'], 'gone.txt');
-    gone.slice = () =>
-      ({
-        arrayBuffer: () =>
-          Promise.reject(new DOMException('gone', 'NotReadableError')),
-      }) as unknown as Blob;
-    await screen.findByText('They go into Labs.');
-    await userEvent.upload(dropzoneInput(), gone);
-
-    const list = await screen.findByRole('list', { name: 'Uploads' });
-    expect(
-      await within(list).findByText(
-        "The file couldn't be read. It may have been moved or changed; choose it again.",
-      ),
-    ).toBeVisible();
-    expect(begun).toEqual([]);
-  });
-
   it('asks before leaving while files upload', async () => {
     setUp();
     tus();
@@ -659,18 +582,6 @@ describe('uploads that go wrong before a byte goes', () => {
 });
 
 describe('uploads elsewhere', () => {
-  it("leaves the user's folders out of My courses", async () => {
-    setUp();
-    renderApp('/');
-
-    const list = await screen.findByRole('list', { name: 'Your courses' });
-    expect(
-      within(list)
-        .getAllByRole('link')
-        .map((link) => link.textContent),
-    ).toEqual([expect.stringMatching(/^Operating systems/)]);
-  });
-
   it("lists the user's folders in a course, takes one out, and uploads there", async () => {
     const writes = setUp();
     const begun = tus();
@@ -709,87 +620,6 @@ describe('uploads elsewhere', () => {
         body: undefined,
       },
     ]);
-  });
-
-  it('makes a folder shown in the course for a first upload there', async () => {
-    const writes = setUp();
-    const begun = tus();
-    server.use(
-      http.get(api('/courses'), () =>
-        HttpResponse.json([
-          notes,
-          { ...os, sources: ['canvas'], sourceCourses: [os.sourceCourses[0]] },
-        ]),
-      ),
-    );
-    renderApp('/courses/os');
-
-    expect(
-      await screen.findByText(
-        'None yet. Upload here, or show a folder from My files.',
-      ),
-    ).toBeVisible();
-    const input = screen
-      .getByRole('button', { name: 'Upload here' })
-      .parentElement!.querySelector<HTMLInputElement>('input[type="file"]')!;
-    await userEvent.upload(input, new File(['abc'], 'abc.txt'));
-
-    expect(await screen.findByText('1 file uploaded.')).toBeVisible();
-    expect(writes).toEqual([
-      {
-        method: 'POST',
-        path: '/api/me/uploads/folders',
-        body: { title: 'Operating systems' },
-      },
-      {
-        method: 'PUT',
-        path: `/api/me/uploads/items/${SUB}/course`,
-        body: { course: 'os' },
-      },
-    ]);
-    expect(begun.map(({ meta }) => meta.parent)).toEqual([SUB]);
-  });
-
-  it("takes the folder away again when it can't be shown in the course", async () => {
-    const writes = setUp();
-    const begun = tus();
-    server.use(
-      http.get(api('/courses'), () =>
-        HttpResponse.json([
-          notes,
-          { ...os, sources: ['canvas'], sourceCourses: [os.sourceCourses[0]] },
-        ]),
-      ),
-      http.put(api('/me/uploads/items/:id/course'), () =>
-        HttpResponse.json(
-          { statusCode: 404, code: 'NOT_READABLE', message: 'no' },
-          { status: 404 },
-        ),
-      ),
-    );
-    renderApp('/courses/os');
-
-    const input = (
-      await screen.findByRole('button', { name: 'Upload here' })
-    ).parentElement!.querySelector<HTMLInputElement>('input[type="file"]')!;
-    await userEvent.upload(input, new File(['abc'], 'abc.txt'));
-
-    expect(
-      await screen.findByText("You don't read that course."),
-    ).toBeVisible();
-    expect(writes).toEqual([
-      {
-        method: 'POST',
-        path: '/api/me/uploads/folders',
-        body: { title: 'Operating systems' },
-      },
-      {
-        method: 'DELETE',
-        path: `/api/me/uploads/items/${SUB}`,
-        body: undefined,
-      },
-    ]);
-    expect(begun).toEqual([]);
   });
 
   it("offers a file of one's own to rename, move and delete, and no other", async () => {

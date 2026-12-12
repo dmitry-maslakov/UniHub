@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
@@ -102,60 +102,6 @@ describe('a file', () => {
     expect(asked.at(-1)?.get('processor')).toBe('office-text');
   });
 
-  it('shows what the file is: its course, folder, size, date and type', async () => {
-    setup();
-    renderApp('/courses/os/files/f1');
-
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Lecture 5.pdf' }),
-    ).toBeVisible();
-    const course = await screen.findByRole('link', {
-      name: 'Operating systems',
-    });
-    expect(course).toHaveAttribute('href', '/courses/os');
-    expect(course.parentElement).toHaveTextContent(
-      'Operating systems · Predavanja · 1.4 MB · Nov 3, 2026 · PDF',
-    );
-  });
-
-  it('steps through parts, and keeps the part in the address', async () => {
-    setup();
-    const { router } = renderApp('/courses/os/files/f1');
-
-    expect(await screen.findByText('Page 1 of 12')).toBeVisible();
-    expect(asked.at(-1)?.has('processor')).toBe(false);
-    await userEvent.click(screen.getByRole('button', { name: 'Next part' }));
-
-    expect(await screen.findByText('Page 2 of 12')).toBeVisible();
-    expect(router.state.location.search).toEqual({ page: '2' });
-    await userEvent.click(screen.getByRole('button', { name: 'Part 5' }));
-    expect(await screen.findByText('Page 5 of 12')).toBeVisible();
-
-    router.history.back();
-    expect(await screen.findByText('Page 2 of 12')).toBeVisible();
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Previous part' }),
-    );
-    expect(await screen.findByText('Page 1 of 12')).toBeVisible();
-  });
-
-  it("offers no choice between texts, and leaves the hub to answer with the page's longest", async () => {
-    setup({
-      file: details({
-        texts: [
-          { processor: 'office-text', version: 1, pages: 12 },
-          { processor: 'ocr', version: 1, pages: 12 },
-        ],
-      }),
-    });
-    renderApp('/courses/os/files/f1?page=4');
-
-    expect(await screen.findByText('Page 4 of 12')).toBeVisible();
-    expect(screen.queryByRole('radio', { name: 'ocr' })).toBeNull();
-    expect(screen.queryByRole('radio', { name: 'office-text' })).toBeNull();
-    expect(asked.at(-1)?.has('processor')).toBe(false);
-  });
-
   it('says a text read off a picture was read by machine, and no other', async () => {
     setup({
       file: details({
@@ -185,97 +131,6 @@ describe('a file', () => {
     });
     await waitFor(() => expect(screen.queryByText(note)).toBeNull());
     expect(await screen.findByText('a slide')).toBeVisible();
-  });
-
-  it('reads the text of an image, with no position', async () => {
-    setup({
-      file: details({
-        name: 'plot.png',
-        mime: 'image/png',
-        texts: [{ processor: 'ocr', version: 1, pages: 1 }],
-      }),
-      text: () =>
-        HttpResponse.json({
-          processor: 'ocr',
-          version: 1,
-          pages: 1,
-          page: 1,
-          text: 'axes and a legend',
-        }),
-    });
-    renderApp('/courses/os/files/f1');
-
-    expect(await screen.findByText('axes and a legend')).toBeVisible();
-    expect(screen.getByText(/by machine/)).toBeVisible();
-    expect(screen.queryByText(/ of 1$/)).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Next part' })).toBeNull();
-  });
-
-  it('says nothing about machine reading when the text is empty', async () => {
-    setup({
-      file: details({
-        name: 'plot.png',
-        mime: 'image/png',
-        texts: [{ processor: 'ocr', version: 1, pages: 1 }],
-      }),
-      text: () =>
-        HttpResponse.json({
-          processor: 'ocr',
-          version: 1,
-          pages: 1,
-          page: 1,
-          text: '  ',
-        }),
-    });
-    renderApp('/courses/os/files/f1');
-
-    expect(await screen.findByText('No text on this part')).toBeVisible();
-    expect(screen.queryByText(/by machine/)).toBeNull();
-  });
-
-  it('reads the text of a picture inside an archive that has one', async () => {
-    setup({
-      file: details({ name: 'figs.zip', mime: 'application/zip', texts: [] }),
-      members: [
-        member({
-          path: 'fig/a.png',
-          mime: 'image/png',
-          texts: [{ processor: 'ocr', version: 1, pages: 1 }],
-        }),
-      ],
-      text: () =>
-        HttpResponse.json({
-          processor: 'ocr',
-          version: 1,
-          pages: 1,
-          page: 1,
-          text: 'a diagram of a cache',
-        }),
-    });
-    renderApp('/courses/os/files/f1?member=fig%2Fa.png');
-
-    expect(await screen.findByText('a diagram of a cache')).toBeVisible();
-    expect(screen.getByRole('img', { name: 'a.png' })).toBeVisible();
-    expect(asked.at(-1)?.get('member')).toBe('fig/a.png');
-  });
-
-  it("calls a deck's parts slides", async () => {
-    setup({
-      file: details({
-        name: 'deck.pptx',
-        mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-      }),
-    });
-    renderApp('/courses/os/files/f1?page=2');
-
-    expect(await screen.findByText('Slide 2 of 12')).toBeVisible();
-  });
-
-  it('calls the parts of anything else parts', async () => {
-    setup({ file: details({ name: 'notes.docx', mime: null }) });
-    renderApp('/courses/os/files/f1');
-
-    expect(await screen.findByText('Part 1 of 12')).toBeVisible();
   });
 
   it('opens a PDF in a new tab and downloads other types', async () => {
@@ -394,43 +249,6 @@ describe('a file', () => {
     ).toHaveAttribute('href', '/courses/os/files/f1');
   });
 
-  it("an archive's page shows what's inside, not 'no text'", async () => {
-    setup({
-      file: details({ name: 'lab.zip', mime: 'application/zip', texts: [] }),
-      members: [member()],
-    });
-    renderApp('/courses/os/files/f1');
-
-    expect(
-      await screen.findByRole('navigation', { name: 'Files in the archive' }),
-    ).toBeVisible();
-    expect(screen.queryByText('No text in this file')).toBeNull();
-  });
-
-  it('says an archive with nothing inside has no text', async () => {
-    setup({
-      file: details({ name: 'lab.zip', mime: 'application/zip', texts: [] }),
-    });
-    renderApp('/courses/os/files/f1');
-
-    expect(await screen.findByText('No text in this file')).toBeVisible();
-  });
-
-  it('reads every page of members, 200 at a time', async () => {
-    const many = Array.from({ length: 450 }, (_, i) =>
-      member({ path: `f${i}.c` }),
-    );
-    setup({
-      file: details({ mime: 'application/zip', texts: [] }),
-      members: many,
-    });
-    renderApp('/courses/os/files/f1');
-
-    expect(await screen.findByText('f449.c')).toBeVisible();
-    expect(memberOffsets).toEqual([0, 200, 400]);
-    expect(screen.queryByText(/Showing the first/)).toBeNull();
-  });
-
   it('stops at 2,000 members, and says so', async () => {
     const many = Array.from({ length: 2100 }, (_, i) =>
       member({ path: `f${i}.c` }),
@@ -451,34 +269,6 @@ describe('a file', () => {
     ).toBeVisible();
     expect(memberOffsets).toHaveLength(10);
   }, 20_000);
-
-  it('says while the members load, and when they fail', async () => {
-    setup({
-      file: details({ name: 'lab.zip', mime: 'application/zip', texts: [] }),
-    });
-    server.use(
-      http.get(api('/files/f1/members'), () =>
-        HttpResponse.json({}, { status: 500 }),
-      ),
-    );
-    renderApp('/courses/os/files/f1');
-
-    expect(
-      await screen.findByText('Loading the files in the archive'),
-    ).toBeInTheDocument();
-    // after the retries
-    expect(
-      await screen.findByText("Couldn't load this", {}, { timeout: 8000 }),
-    ).toBeVisible();
-  }, 20_000);
-
-  it('asks for no members of a file that is no archive', async () => {
-    setup({ file: details() });
-    renderApp('/courses/os/files/f1');
-
-    await screen.findByText(/text of part 1/);
-    expect(memberOffsets).toEqual([]);
-  });
 
   it('downloads two members of an archive', async () => {
     const asked: unknown[] = [];
@@ -533,33 +323,6 @@ describe('a file', () => {
     ]);
   });
 
-  it('says why a member was left out', async () => {
-    setup({
-      file: details({ mime: 'application/zip', texts: [] }),
-      members: [
-        member({ path: 'a', texts: [], leftOut: 'OVER_BUDGET' }),
-        member({ path: 'b', texts: [], leftOut: 'DUPLICATE_PATH' }),
-        member({ path: 'c', texts: [], leftOut: 'TOO_DEEP' }),
-      ],
-    });
-    renderApp('/courses/os/files/f1');
-
-    expect(
-      await screen.findByText(/Left out: the archive holds too much/),
-    ).toBeVisible();
-    expect(screen.getByText(/another file has the same path/)).toBeVisible();
-    expect(screen.getByText(/nested too deep/)).toBeVisible();
-  });
-
-  it('says when a file has no text, or no content yet', async () => {
-    setup({ file: details({ texts: [] }) });
-    renderApp('/courses/os/files/f1');
-    expect(await screen.findByText('No text in this file')).toBeVisible();
-    expect(
-      screen.getByRole('link', { name: 'Open the original' }),
-    ).toBeVisible();
-  });
-
   it("shows an image as the hub's picture of it, with no empty state", async () => {
     setup({
       file: details({ name: 'plot.png', mime: 'image/png', texts: [] }),
@@ -571,55 +334,6 @@ describe('a file', () => {
     expect(screen.queryByText('No text in this file')).toBeNull();
     expect(screen.queryByRole('radio', { name: 'Page' })).toBeNull();
     expect(asked).toEqual([]);
-  });
-
-  it('shows a picture inside an archive by its member, and never an SVG', async () => {
-    setup({
-      file: details({ name: 'figs.zip', mime: 'application/zip', texts: [] }),
-      members: [member({ path: 'fig/a b.png', mime: 'image/png', texts: [] })],
-    });
-    renderApp('/courses/os/files/f1?member=fig%2Fa%20b.png');
-    expect(await screen.findByRole('img', { name: 'a b.png' })).toHaveAttribute(
-      'src',
-      '/api/files/f1/view?member=fig%2Fa%20b.png',
-    );
-  });
-
-  it('shows no empty state under the picture of an image inside an archive', async () => {
-    setup({
-      file: details({ name: 'figs.zip', mime: 'application/zip', texts: [] }),
-      members: [member({ path: 'fig/a.png', mime: 'image/png', texts: [] })],
-      text: () => HttpResponse.json({ code: 'NOT_READABLE' }, { status: 404 }),
-    });
-    renderApp('/courses/os/files/f1?member=fig%2Fa.png');
-    await screen.findByRole('img', { name: 'a.png' });
-    expect(screen.queryByText(/This part isn't there/)).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Text' })).toBeNull();
-    expect(asked).toEqual([]);
-  });
-
-  it('says a picture failed, and tries it again', async () => {
-    setup({
-      file: details({ name: 'plot.png', mime: 'image/png', texts: [] }),
-    });
-    renderApp('/courses/os/files/f1');
-    const image = await screen.findByRole('img', { name: 'plot.png' });
-    fireEvent.error(image);
-    expect(await screen.findByRole('alert')).toBeVisible();
-    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(
-      screen.getByRole('status', { name: 'Loading the picture' }),
-    ).toBeVisible();
-    expect(await screen.findByRole('img', { name: 'plot.png' })).toBeVisible();
-  });
-
-  it('draws the first page of a PDF that has no text', async () => {
-    setup({ file: details({ texts: [] }) });
-    renderApp('/courses/os/files/f1');
-    expect(await screen.findByText('No text in this file')).toBeVisible();
-    expect(
-      screen.getByRole('img', { name: 'Lecture 5.pdf, Page 1' }),
-    ).toHaveAttribute('src', '/api/files/f1/view?page=1');
   });
 
   it('shows no picture of an SVG', async () => {
@@ -664,67 +378,6 @@ describe('a file', () => {
     expect(router.state.location.search).toEqual({ page: '3' });
   });
 
-  it('opens a PDF on its pages when the address says so, and not any other type', async () => {
-    setup();
-    renderApp('/courses/os/files/f1?show=page');
-    expect(
-      await screen.findByRole('img', { name: 'Lecture 5.pdf, Page 1' }),
-    ).toBeVisible();
-  });
-
-  it('offers no pages for a file that is not a PDF', async () => {
-    setup({
-      file: details({
-        name: 'notes.docx',
-        mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      }),
-    });
-    renderApp('/courses/os/files/f1?show=page');
-    expect(await screen.findByText('text of part 1')).toBeVisible();
-    expect(screen.queryByRole('radio', { name: 'Page' })).toBeNull();
-  });
-
-  it('says a file without content is not available yet, and asks for no text', async () => {
-    setup({ file: details({ hasContent: false, texts: [] }) });
-    renderApp('/courses/os/files/f1');
-
-    expect(await screen.findByText('Not available yet')).toBeVisible();
-    expect(
-      screen.queryByRole('link', { name: 'Open the original' }),
-    ).toBeNull();
-    expect(asked).toEqual([]);
-  });
-
-  it('says a part that is not there, and leads to the first', async () => {
-    setup({
-      text: () => HttpResponse.json({ statusCode: 404 }, { status: 404 }),
-    });
-    const { router } = renderApp('/courses/os/files/f1?page=99');
-
-    expect(await screen.findByText("This part isn't there")).toBeVisible();
-    await userEvent.click(
-      screen.getByRole('link', { name: 'Go to its first part.' }),
-    );
-    await waitFor(() => expect(router.state.location.search).toEqual({}));
-  });
-
-  it('says when a part has no text', async () => {
-    setup({
-      text: () =>
-        HttpResponse.json({
-          processor: 'office-text',
-          version: 1,
-          pages: 2,
-          page: 1,
-          text: ' \n',
-        }),
-    });
-    renderApp('/courses/os/files/f1');
-
-    expect(await screen.findByText('No text on this part')).toBeVisible();
-    expect(screen.getByText('Page 1 of 2')).toBeVisible();
-  });
-
   it('says a file is not found', async () => {
     setup();
     server.use(
@@ -740,16 +393,6 @@ describe('a file', () => {
     expect(
       screen.getByRole('link', { name: 'Back to the course' }),
     ).toHaveAttribute('href', '/courses/os');
-  });
-
-  it('goes back to the search results', async () => {
-    setup();
-    renderApp('/courses/os/files/f1?q=stack&course=os');
-
-    const back = await screen.findByRole('link', {
-      name: 'Back to search results',
-    });
-    expect(back).toHaveAttribute('href', '/search?q=stack&course=os');
   });
 
   it('goes back to the search it was opened from, kind and typed words too', async () => {

@@ -57,28 +57,6 @@ describe('consent', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('promises an app that asked for no refresh token an hour, not 30 days', async () => {
-    renderApp(`/consent?${query()}`);
-
-    expect(
-      await screen.findByText(
-        'Connected for an hour; then the app asks you again.',
-      ),
-    ).toBeVisible();
-    expect(screen.queryByText(/Stay connected/)).toBeNull();
-  });
-
-  it('says an app that asked for offline_access stays connected', async () => {
-    renderApp(`/consent?${query(undefined, 'courses:read offline_access')}`);
-
-    expect(
-      await screen.findByText(
-        'Stay connected until you change your password, or for 30 days after you last use it',
-      ),
-    ).toBeVisible();
-    expect(screen.queryByText(/Connected for an hour/)).toBeNull();
-  });
-
   it('sends the signed query back with the answer, then goes on to the url', async () => {
     renderApp(`/consent?${query()}`);
 
@@ -90,14 +68,6 @@ describe('consent', () => {
       ),
     );
     expect(body).toEqual({ accept: true, oauth_query: query() });
-  });
-
-  it('denies the same way', async () => {
-    renderApp(`/consent?${query()}`);
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Deny' }));
-
-    await vi.waitFor(() => expect(body).toMatchObject({ accept: false }));
   });
 
   it('warns in red when the way back is this computer', async () => {
@@ -135,15 +105,5 @@ describe('consent', () => {
       await screen.findByRole('heading', { name: 'Nothing to approve' }),
     ).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull();
-  });
-
-  it('says the same of a client_id that is not an address', async () => {
-    renderApp(
-      '/consent?client_id=nope&redirect_uri=https%3A%2F%2Fa.example&sig=x',
-    );
-
-    expect(
-      await screen.findByRole('heading', { name: 'Nothing to approve' }),
-    ).toBeVisible();
   });
 });

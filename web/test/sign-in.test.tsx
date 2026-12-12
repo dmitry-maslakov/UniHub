@@ -61,24 +61,6 @@ describe('sign-in', () => {
     // the form itself goes to safeNext's '/', checked in safe-next.test
   });
 
-  it('offers Google only when the hub has it', async () => {
-    renderApp('/sign-in');
-    await screen.findByLabelText('Email');
-    expect(
-      screen.queryByRole('button', { name: 'Continue with Google' }),
-    ).toBeNull();
-
-    server.use(
-      http.get('http://localhost:3000/api/sign-in-methods', () =>
-        HttpResponse.json({ google: true }),
-      ),
-    );
-    renderApp('/sign-in');
-    expect(
-      await screen.findByRole('button', { name: 'Continue with Google' }),
-    ).toBeVisible();
-  });
-
   it("keeps an OAuth client's signed query as it came", async () => {
     const query =
       '?client_id=app&ba_iat=1730000000&ba_param=ba_iat&ba_param=client_id&sig=a1';

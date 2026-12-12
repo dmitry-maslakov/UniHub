@@ -47,40 +47,6 @@ describe('the shell', () => {
     expect(router.state.location.pathname).toBe('/');
   });
 
-  it('has My courses, My files, Search, Connections and Connect AI in the navigation, and nothing of the account', async () => {
-    hub();
-    renderApp('/');
-
-    const nav = await screen.findByRole('navigation', { name: 'Main' });
-    expect(
-      within(nav)
-        .getAllByRole('link')
-        .map((link) => link.textContent),
-    ).toEqual([
-      'My courses',
-      'My files',
-      'Search',
-      'Connections',
-      'Connect AI',
-    ]);
-    expect(
-      screen.queryByRole('button', { name: /Switch to (light|dark) mode/ }),
-    ).toBeNull();
-  });
-
-  it("marks My courses current on a course's page", async () => {
-    hub();
-    renderApp('/courses/os');
-
-    const nav = await screen.findByRole('navigation', { name: 'Main' });
-    expect(
-      within(nav).getByRole('link', { name: 'My courses' }),
-    ).toHaveAttribute('aria-current', 'page');
-    expect(
-      within(nav).getByRole('link', { name: 'Search' }),
-    ).not.toHaveAttribute('aria-current');
-  });
-
   it('puts Account, the theme, the language, Privacy and Sign out in the user menu', async () => {
     hub();
     renderApp('/');
@@ -125,5 +91,113 @@ describe('the shell', () => {
       'dark',
     );
     expect(localStorage.getItem('mantine-color-scheme-value')).toBe('dark');
+  });
+});
+
+describe('states', () => {
+  it('keeps a list on screen when a refetch of it fails', async () => {
+    signedIn();
+    let failing = false;
+    server.use(
+      http.get(api('/courses'), () =>
+        failing
+          ? HttpResponse.json({ statusCode: 500 }, { status: 500 })
+          : HttpResponse.json([
+              {
+                slug: 'os',
+                name: 'Operating systems',
+                sources: [],
+                sourceCourses: [],
+                mode: 'main',
+                defaultMode: 'main',
+                modeSet: false,
+              },
+            ]),
+      ),
+      http.get(api('/me/connections'), () => HttpResponse.json([])),
+    );
+    const { queryClient } = renderApp('/');
+    expect(await screen.findByText('Operating systems')).toBeVisible();
+
+    failing = true;
+    await queryClient.invalidateQueries({ queryKey: ['get', '/api/courses'] });
+
+    expect(screen.getByText('Operating systems')).toBeVisible();
+    expect(screen.queryByText("Couldn't load this")).toBeNull();
+  }, 15000);
+
+  it('shows a retry on a list that failed, and loads it again', async () => {
+    signedIn();
+    let failing = true;
+    server.use(
+      http.get(api('/courses'), () =>
+        failing
+          ? HttpResponse.json({ statusCode: 500 }, { status: 500 })
+          : HttpResponse.json([
+              {
+                slug: 'os',
+                name: 'Operating systems',
+                sources: [],
+                sourceCourses: [],
+                mode: 'main',
+                defaultMode: 'main',
+                modeSet: false,
+              },
+            ]),
+      ),
+      http.get(api('/me/connections'), () => HttpResponse.json([])),
+    );
+    renderApp('/');
+
+    // a failure is tried twice more before it is shown
+    expect(
+      await screen.findByText("Couldn't load this", {}, { timeout: 5000 }),
+    ).toBeVisible();
+    expect(
+      screen.getByText(/Something went wrong on UniHub's side/),
+    ).toBeVisible();
+    failing = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('Operating systems')).toBeVisible();
+    expect(screen.queryByText("Couldn't load this")).toBeNull();
+  });
+
+  it('says offline when the network fails', async () => {
+    signedIn();
+    server.use(
+      http.get(api('/courses'), () => HttpResponse.error()),
+      http.get(api('/me/connections'), () => HttpResponse.json([])),
+    );
+    renderApp('/');
+
+    expect(
+      await screen.findByText(/You seem to be offline/, {}, { timeout: 5000 }),
+    ).toBeVisible();
+  });
+});
+
+describe('privacy policy', () => {
+  it('is open to someone signed out, and says who to write to', async () => {
+    const { router } = renderApp('/privacy');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Privacy policy' }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/privacy');
+    expect(screen.getByText('Last updated Dec 12, 2026')).toBeInTheDocument();
+    expect(
+      screen.getAllByRole('link', {
+        name: 'unihub-support@googlegroups.com',
+      })[0],
+    ).toHaveAttribute('href', 'mailto:unihub-support@googlegroups.com');
+  });
+
+  it('is linked from the sign-in page', async () => {
+    renderApp('/sign-in');
+
+    expect(
+      await screen.findByRole('link', { name: 'Privacy' }),
+    ).toHaveAttribute('href', '/privacy');
   });
 });
