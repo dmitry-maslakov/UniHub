@@ -1,8 +1,7 @@
 import { expect } from 'vitest';
 import type { Json } from '@app/kernel';
 import type { ConnectsSource } from '../connector.js';
-import { describe as describeConnector } from '../decorators.js';
-import { FakeHub } from './fake-hub.js';
+import { RecordingHub, type HeldThing } from './recording-hub.js';
 
 // The two-users kit (connectors-v3.md, section 7a): rights are only as right
 // as a trusted connector, so every connector runs this against a fixture of
@@ -39,31 +38,20 @@ interface Seen {
 }
 
 export async function twoUsers(options: TwoUsersOptions) {
-  const manifest = describeConnector(options.connector());
-  const name = manifest.connector;
-
   async function hubAfter(order: Who[]) {
-    const hub = new FakeHub()
-      .connector(name, { trust: 'trusted', topType: manifest.topType })
-      .user('a')
-      .user('b');
-    const ids = {
-      a: hub.connect({ connector: name, owner: { user: 'a' }, ...options.a }),
-      b: hub.connect({ connector: name, owner: { user: 'b' }, ...options.b }),
-    };
+    const hub = new RecordingHub();
+    const ids = { a: hub.connect(options.a), b: hub.connect(options.b) };
     for (const who of order) await hub.sync(options.connector(), ids[who]);
-    return { hub, ids };
+    const seen = (who: Who): Seen[] =>
+      hub.links(ids[who]).map(({ key, contentId, hash }) => ({
+        key,
+        ...(contentId && { contentId }),
+        ...(hash && { hash }),
+      }));
+    return { hub, ids, seen };
   }
 
-  const seen = (hub: FakeHub, who: Who): Seen[] =>
-    hub.view(who).map(({ key, contentId, hash }) => ({
-      key,
-      ...(contentId && { contentId }),
-      ...(hash && { hash }),
-    }));
-
-  function wellFormed(hub: FakeHub, who: Who, when: string) {
-    const view = hub.view(who);
+  function wellFormed(view: HeldThing[], who: Who, when: string) {
     const keys = new Set(view.map((t) => t.key));
     for (const thing of view)
       if (thing.parent)
@@ -74,8 +62,8 @@ export async function twoUsers(options: TwoUsersOptions) {
   }
 
   const alone = {
-    a: seen((await hubAfter(['a'])).hub, 'a'),
-    b: seen((await hubAfter(['b'])).hub, 'b'),
+    a: (await hubAfter(['a'])).seen('a'),
+    b: (await hubAfter(['b'])).seen('b'),
   };
   const aloneKeys = (who: Who) => new Set(alone[who].map((t) => t.key));
   for (const key of options.onlyA ?? []) {
@@ -97,12 +85,10 @@ export async function twoUsers(options: TwoUsersOptions) {
     ['a', 'b', 'a', 'b'],
   ] as Who[][]) {
     const when = `after ${order.join(', ')}`;
-    const { hub, ids } = await hubAfter(order);
+    const { hub, ids, seen } = await hubAfter(order);
     for (const who of ['a', 'b'] as Who[]) {
-      expect(seen(hub, who), `${when}: ${who} sees as alone`).toEqual(
-        alone[who],
-      );
-      wellFormed(hub, who, when);
+      expect(seen(who), `${when}: ${who} sees as alone`).toEqual(alone[who]);
+      wellFormed(hub.links(ids[who]), who, when);
     }
     // the same key, seen by both, names the same content
     const ofB = new Map(hub.links(ids.b).map((l) => [l.key, l.contentId]));

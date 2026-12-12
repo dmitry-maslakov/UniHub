@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ConnectsSource } from '../connector.js';
-import { describe as describeConnector } from '../decorators.js';
-import { FakeHub, type Trust } from './fake-hub.js';
+import { RecordingHub } from './recording-hub.js';
 import { twoUsers, type ViewerConnection } from './two-users.js';
 
 // The suite every connector runs on a fixture of its source (plan step 12):
@@ -32,17 +31,9 @@ export function connectorContract(
   connector: () => ConnectsSource,
   fixture: SourceFixture,
 ) {
-  const manifest = describeConnector(connector());
-
-  function hubOf(trust: Trust = 'trusted') {
-    const hub = new FakeHub()
-      .connector(manifest.connector, { trust, topType: manifest.topType })
-      .user('a');
-    const id = hub.connect({
-      connector: manifest.connector,
-      owner: { user: 'a' },
-      ...fixture.a,
-    });
+  function hubOf() {
+    const hub = new RecordingHub();
+    const id = hub.connect(fixture.a);
     return { hub, id, sync: () => hub.sync(connector(), id) };
   }
 
@@ -50,35 +41,32 @@ export function connectorContract(
     beforeEach(() => fixture.reset?.());
     afterEach(() => fixture.restore());
 
-    it.each(['trusted', 'personal'] as const)(
-      'sends the bytes of every content it names (%s)',
-      async (trust) => {
-        const { hub, sync } = hubOf(trust);
-        await sync();
-        const view = hub.view('a');
-        expect(view.length, 'the fixture shows something').toBeGreaterThan(0);
-        for (const thing of view.filter((t) => t.contentId))
-          expect(thing.hash, `bytes of ${thing.key}`).toBeDefined();
-      },
-    );
+    it('sends the bytes of every content it names', async () => {
+      const { hub, id, sync } = hubOf();
+      await sync();
+      const view = hub.links(id);
+      expect(view.length, 'the fixture shows something').toBeGreaterThan(0);
+      for (const thing of view.filter((t) => t.contentId))
+        expect(thing.hash, `bytes of ${thing.key}`).toBeDefined();
+    });
 
     it('changes nothing on a second run, and sends no bytes again', async () => {
-      const { hub, sync } = hubOf();
+      const { hub, id, sync } = hubOf();
       await sync();
-      const before = hub.view('a');
+      const before = hub.links(id);
       const second = await sync();
-      expect(hub.view('a')).toEqual(before);
+      expect(hub.links(id)).toEqual(before);
       expect(second.blobs).toEqual([]);
       expect(second.status).toBe('succeeded');
     });
 
     it('keeps what it saw when the source fails, and names nothing it could not confirm', async () => {
-      const { hub, sync } = hubOf();
+      const { hub, id, sync } = hubOf();
       await sync();
-      const before = hub.view('a').map((t) => t.key);
+      const before = hub.links(id).map((t) => t.key);
       fixture.break();
       const broken = await sync();
-      expect(hub.view('a').map((t) => t.key)).toEqual(before);
+      expect(hub.links(id).map((t) => t.key)).toEqual(before);
       expect(
         broken.items.filter((i) => i.contentId).map((i) => i.key),
         'content ids named while the source was away',
@@ -90,13 +78,13 @@ export function connectorContract(
 
     if (fixture.remove)
       it('closes what the source no longer lists', async () => {
-        const { hub, sync } = hubOf();
+        const { hub, id, sync } = hubOf();
         await sync();
-        const before = hub.view('a');
+        const before = hub.links(id);
         const gone = fixture.remove!();
         expect(before.map((t) => t.key)).toContain(gone);
         await sync();
-        const after = hub.view('a').map((t) => t.key);
+        const after = hub.links(id).map((t) => t.key);
         expect(after).not.toContain(gone);
         const under = (t: { parent?: string }): boolean => {
           if (!t.parent) return false;

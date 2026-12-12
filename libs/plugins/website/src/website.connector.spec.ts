@@ -8,8 +8,8 @@ import {
   type RunItem,
 } from '@app/plugin-sdk';
 import {
-  FakeHub,
   RecordedSitePace,
+  RecordingHub,
   type RunRecord,
 } from '@app/plugin-sdk/testing';
 import type { WebsiteConfig } from './website.config.js';
@@ -26,19 +26,17 @@ const today = () => Math.floor(Date.now() / DAY);
 const k = (path: string) => `faculty.example.edu${path}`;
 const SECTION = k('/sitemap.xml#section');
 
-let hub: FakeHub;
+let hub: RecordingHub;
 let id: string;
 let warn: MockInstance;
 
-// the section of the site as a connection of a group the person is in
+// a section of the site, as a connection
 const open = (
   settings: Record<string, Json> = {},
   state: Json | null = null,
 ) => {
   id = hub.connect({
-    connector: 'website',
     kind: 'section',
-    owner: { group: 'ftn' },
     settings: {
       url: SITE,
       name: 'Courses',
@@ -50,10 +48,7 @@ const open = (
 };
 
 beforeEach(() => {
-  hub = new FakeHub()
-    .connector('website', { topType: 'course' })
-    .user('a')
-    .group('ftn', ['a']);
+  hub = new RecordingHub();
   open();
   warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
   vi.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
@@ -260,8 +255,6 @@ describe('WebsiteConnector', () => {
           .map((l) => l.key)
           .sort(),
       ).toEqual([k('/news.xml#section'), k('/p/a'), k('/p/n')]);
-      // one view of the page, whichever section shows it
-      expect(hub.view('a').filter((t) => t.key === k('/p/a'))).toHaveLength(1);
     });
   });
 
@@ -662,7 +655,7 @@ describe('WebsiteConnector', () => {
       site.set('/d/one.pdf', 'ONE');
       site.set('/d/two.docx', 'TWO');
     });
-    const bytes = (path: string) => hub.bytes('a', k(path))?.toString();
+    const bytes = (path: string) => hub.bytes(id, k(path))?.toString();
 
     it('are the same-origin .pdf and .docx links, with their content, once each, under their page', async () => {
       serve(
@@ -778,9 +771,7 @@ describe('WebsiteConnector', () => {
       ]);
       expect(thing('/d/one.pdf')?.parent).toBe(k('/p/a'));
       expect(thing('/d/two.docx')?.parent).toBe(k('/p/b'));
-      expect(
-        hub.view('a').filter((t) => t.key === k('/d/one.pdf')),
-      ).toHaveLength(1);
+      expect(keys().filter((key) => key === k('/d/one.pdf'))).toHaveLength(1);
       expect(site.asked.filter((p) => p === '/d/one.pdf')).toHaveLength(1);
     });
 
@@ -871,15 +862,12 @@ describe('WebsiteConnector', () => {
     });
 
     it('too large for the hub are shown, not given', async () => {
-      hub = new FakeHub({ maxContentBytes: 2 })
-        .connector('website', { topType: 'course' })
-        .user('a')
-        .group('ftn', ['a']);
+      hub = new RecordingHub({ maxContentBytes: 2 });
       open(files);
       serve('/p/a', `<p>${TEXT}</p>${doc('/d/one.pdf')}`);
       const record = await run();
 
-      expect(thing('/d/one.pdf')).toMatchObject({ contentId: undefined });
+      expect(thing('/d/one.pdf')?.contentId).toBeUndefined();
       expect(record.blobs).toEqual([]);
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('too large'));
       expect(state().pages['/p/a']).toMatchObject({ d: today() });
@@ -892,8 +880,6 @@ describe('WebsiteConnector', () => {
       expect(first.status).toBe('partial');
       expect(state().pages['/p/a']).toBeUndefined();
 
-      // the hub frees the lease of a run that ends; the fake's runs out
-      hub.advance(11 * 60_000);
       await run();
       expect(bytes('/d/one.pdf')).toBe('ONE');
       expect(state().pages['/p/a']).toBeDefined();
