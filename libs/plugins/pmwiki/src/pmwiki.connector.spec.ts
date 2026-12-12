@@ -1,8 +1,7 @@
 import { Logger } from '@nestjs/common';
 import type { MockInstance } from 'vitest';
 import { contentIdOf } from '@app/connector-kit';
-import type { Json } from '@app/kernel';
-import { MemorySitePace } from '@app/plugin-sdk';
+import { MemorySitePace, type Json } from '@app/plugin-sdk';
 import { RecordingHub, type HeldThing } from '@app/plugin-sdk/testing';
 import { pmwikiSettings } from './pmwiki.config.js';
 import { PmwikiConnector } from './pmwiki.connector.js';
