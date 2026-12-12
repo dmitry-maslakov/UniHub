@@ -71,8 +71,13 @@ describe('Connections', () => {
 
   it("are read through by their owner and their groups' members", async () => {
     const { own, wiki, everyone } = await world();
+    // of this world's: other specs' connections of everyone are there too
+    const ours = new Set([own.id, wiki.id, everyone.id]);
     const ids = async (user: string) =>
-      (await t.owned.accessible(user)).map(({ id }) => id).sort();
+      (await t.owned.accessible(user))
+        .map(({ id }) => id)
+        .filter((id) => ours.has(id))
+        .sort();
     expect(await ids('ana')).toEqual([own.id, wiki.id, everyone.id].sort());
     expect(await ids('bob')).toEqual([wiki.id, everyone.id].sort());
     expect(await ids('eve')).toEqual([everyone.id]);
@@ -138,7 +143,9 @@ describe('Connections', () => {
     );
 
     await t.owned.reject(own.id);
-    const [connection] = await t.owned.accessible('ana');
+    const connection = (await t.owned.accessible('ana')).find(
+      (c) => c.id === own.id,
+    )!;
     expect(connection.snapshot).toMatchObject({ status: 'rejected', epoch: 1 });
     expect(connection.readableAt(new Date())).toBe(false);
   });
