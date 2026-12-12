@@ -77,14 +77,14 @@ export class DeleteGroupHandler implements ICommandHandler<DeleteGroupCommand> {
 abstract class MemberHandler {
   constructor(protected readonly groups: GroupRepository) {}
 
-  protected abstract change(groupId: string, userId: string): Promise<boolean>;
+  protected abstract change(groupId: string, userId: string): Promise<void>;
 
   async execute({ groupId, userId }: AddMemberCommand) {
     if (!(await this.groups.findById(groupId)))
       throw new GroupNotFoundError(groupId);
     if (!(await this.groups.findPerson(userId)))
       throw new UnknownUserError(userId);
-    return { changed: await this.change(groupId, userId) };
+    await this.change(groupId, userId);
   }
 }
 

@@ -81,18 +81,16 @@ export class PrismaGroupRepository extends GroupRepository {
   }
 
   async addMember(groupId: string, userId: string) {
-    const { count } = await this.txHost.tx.groupMember.createMany({
+    await this.txHost.tx.groupMember.createMany({
       data: { groupId, userId, source: 'manual' },
       skipDuplicates: true,
     });
-    return count > 0;
   }
 
   async removeMember(groupId: string, userId: string) {
-    const { count } = await this.txHost.tx.groupMember.deleteMany({
+    await this.txHost.tx.groupMember.deleteMany({
       where: { groupId, userId },
     });
-    return count > 0;
   }
 
   async manualGroupIds(userId: string) {
@@ -123,7 +121,8 @@ export class PrismaGroupRepository extends GroupRepository {
   }
 
   // The rule's members are found by their verified email, not kept as
-  // rows, so a change of the rule or of someone's email counts at once. Better Auth keeps emails in lower case.
+  // rows, so a change of the rule or of someone's email counts at once.
+  // Better Auth keeps emails in lower case.
   async members(
     group: Group,
     { limit, offset }: { limit: number; offset: number },

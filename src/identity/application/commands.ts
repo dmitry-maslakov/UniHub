@@ -28,10 +28,7 @@ export class DeleteGroupCommand extends Command<void> {
   }
 }
 
-// `changed` is false when the user was a manual member already, or wasn't
-export abstract class GroupMemberCommand extends Command<{
-  changed: boolean;
-}> {
+export abstract class GroupMemberCommand extends Command<void> {
   constructor(
     public readonly groupId: string,
     public readonly userId: string,

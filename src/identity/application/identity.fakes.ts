@@ -103,13 +103,11 @@ export class InMemoryGroups extends GroupRepository {
   }
 
   async addMember(groupId: string, userId: string) {
-    const had = this.manual.has(`${groupId}:${userId}`);
     this.manual.add(`${groupId}:${userId}`);
-    return !had;
   }
 
   async removeMember(groupId: string, userId: string) {
-    return this.manual.delete(`${groupId}:${userId}`);
+    this.manual.delete(`${groupId}:${userId}`);
   }
 
   async manualGroupIds(userId: string) {

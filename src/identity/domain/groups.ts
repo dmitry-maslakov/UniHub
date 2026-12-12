@@ -97,10 +97,8 @@ export abstract class GroupRepository {
   ): Promise<Group | null>;
   // false when there was none; its members go with it
   abstract delete(id: string): Promise<boolean>;
-  // false if the user was a manual member already
-  abstract addMember(groupId: string, userId: string): Promise<boolean>;
-  // false if the user wasn't one
-  abstract removeMember(groupId: string, userId: string): Promise<boolean>;
+  abstract addMember(groupId: string, userId: string): Promise<void>;
+  abstract removeMember(groupId: string, userId: string): Promise<void>;
   abstract manualGroupIds(userId: string): Promise<Set<string>>;
   // null for an id no user has
   abstract findPerson(userId: string): Promise<Person | null>;
