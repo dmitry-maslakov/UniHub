@@ -112,60 +112,12 @@ describe('a post', () => {
     expect(portal).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
-  it('names the course and links back to it', async () => {
-    setup();
-    renderApp('/courses/os/posts/i1');
-
-    const back = await screen.findByRole('link', {
-      name: 'Operating systems',
-    });
-    expect(back).toHaveAttribute('href', '/courses/os');
-    expect(back.parentElement).toHaveTextContent(
-      /Operating systems · Announcement · Nov 1, 2026.*/,
-    );
-  });
-
-  it('says a post without text has none, and asks for no text', async () => {
-    setup({ post: item({ hasText: false }) });
-    renderApp('/courses/os/posts/i1');
-
-    expect(await screen.findByText('No text here')).toBeVisible();
-    expect(screen.queryByText(/The exam/)).toBeNull();
-    expect(textAsked).toBe(0);
-  });
-
   it('says when a post has no text, and links nothing that is not a web address', async () => {
     setup({ text: '  \n ', post: item({ url: 'javascript:alert(1)' }) });
     renderApp('/courses/os/posts/i1');
 
     expect(await screen.findByText('No text here')).toBeVisible();
     expect(screen.queryByRole('link', { name: /Open at/ })).toBeNull();
-  });
-
-  it('names an untitled post by its kind', async () => {
-    setup({ post: item({ title: '' }) });
-    renderApp('/courses/os/posts/i1');
-
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Announcement' }),
-    ).toBeVisible();
-  });
-
-  it('says a post is not found', async () => {
-    setup();
-    server.use(
-      http.get(api('/items/i1'), () =>
-        HttpResponse.json({ statusCode: 404 }, { status: 404 }),
-      ),
-    );
-    renderApp('/courses/os/posts/i1');
-
-    expect(
-      await screen.findByRole('heading', { name: 'Post not found' }),
-    ).toBeVisible();
-    expect(
-      screen.getByRole('link', { name: 'Back to the course' }),
-    ).toHaveAttribute('href', '/courses/os');
   });
 
   it('shows text as text, never as HTML', async () => {

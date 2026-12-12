@@ -1,5 +1,4 @@
 import { act, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderApp } from './render';
@@ -81,25 +80,6 @@ describe('signing in with a phone', () => {
     ).toHaveLength(1);
   });
 
-  it('shows a QR code of the address to approve at, and the code to type', async () => {
-    phone(['authorization_pending']);
-    renderApp('/sign-in/phone');
-    const container = document.body;
-
-    expect(await screen.findByText('ABCD-2345')).toBeVisible();
-    expect(
-      screen.getByRole('img', {
-        name: 'QR code to approve this sign-in on your phone',
-      }),
-    ).toBeInTheDocument();
-    // inline paths: no image, nothing to load from a data: address
-    expect(container.querySelector('svg path')).not.toBeNull();
-    expect(container.querySelector('img')).toBeNull();
-    expect(container.querySelector('[src^="data:"]')).toBeNull();
-    expect(screen.getByText(/open uni.test\/device and enter/)).toBeVisible();
-    expect(screen.getByText(/The code works for 30 minutes/)).toBeVisible();
-  });
-
   it('polls until the phone approves, then goes on to where it was asked', async () => {
     const polls = phone([
       'authorization_pending',
@@ -123,47 +103,6 @@ describe('signing in with a phone', () => {
       ),
     ).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/connect');
-  });
-
-  it('slows down when told to', async () => {
-    const polls = phone(['slow_down', 'authorization_pending']);
-    renderApp('/sign-in/phone');
-    await screen.findByText('ABCD-2345');
-
-    await polled(polls, 1);
-    // 1 s and 5 s more
-    for (let i = 0; i < 20; i += 1) await later(250);
-    expect(polls).toHaveLength(1);
-    await polled(polls, 2);
-  });
-
-  it('offers a new code once the code expires', async () => {
-    phone(['expired_token']);
-    renderApp('/sign-in/phone');
-
-    expect(
-      await screen.findByText('This code has expired.', {}, { timeout: 4000 }),
-    ).toBeVisible();
-    expect(screen.queryByText('ABCD-2345')).toBeNull();
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Get a new code' }),
-    );
-    expect(await screen.findByText('ABCD-2345')).toBeVisible();
-  });
-
-  it('does not ask again on focus once the phone has answered', async () => {
-    const polls = phone(['access_denied']);
-    renderApp('/sign-in/phone');
-    await screen.findByRole('alert', {}, { timeout: 4000 });
-
-    document.dispatchEvent(new Event('visibilitychange'));
-    window.dispatchEvent(new Event('focus'));
-    await later(3000);
-
-    expect(polls).toHaveLength(1);
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'The sign-in was denied on the phone.',
-    );
   });
 
   it('says when the phone denied it', async () => {

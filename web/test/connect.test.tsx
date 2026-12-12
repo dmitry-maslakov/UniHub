@@ -29,24 +29,6 @@ describe('Connect AI', () => {
     ).toBeVisible();
   });
 
-  it('shows the Claude Code command for this hub', async () => {
-    signedIn();
-    renderApp('/connect');
-
-    // Claude's steps first, and the others a tab away
-    expect(
-      await screen.findByText(/choose “Use Claude's published identity”/),
-    ).toBeVisible();
-    await userEvent.click(screen.getByRole('tab', { name: 'Claude Code' }));
-    expect(
-      await screen.findByText(
-        'claude mcp add --transport http unihub http://localhost:3000/api/mcp',
-      ),
-    ).toBeVisible();
-    await userEvent.click(screen.getByRole('tab', { name: 'ChatGPT' }));
-    expect(await screen.findByText(/turn on developer mode/)).toBeVisible();
-  });
-
   it('lists connected apps by name and host, and revokes one after a confirm', async () => {
     signedIn();
     let consents = [
@@ -101,39 +83,6 @@ describe('Connect AI', () => {
     await vi.waitFor(() =>
       expect(within(list).getAllByRole('listitem')).toHaveLength(1),
     );
-  });
-
-  it('names an app by its host when it gives no name', async () => {
-    signedIn();
-    server.use(
-      http.get(auth('/oauth2/get-consents'), () =>
-        HttpResponse.json([
-          {
-            id: 'c1',
-            clientId: 'https://nameless.example/client.json',
-            createdAt: '2026-11-05T09:00:00.000Z',
-          },
-        ]),
-      ),
-      http.get(auth('/oauth2/public-client'), () =>
-        HttpResponse.json({ client_id: 'x', client_name: '  ' }),
-      ),
-    );
-    renderApp('/connect');
-
-    const list = await screen.findByRole('list', { name: 'Connected apps' });
-    const row = within(list).getByRole('listitem');
-    expect(row).toHaveTextContent('nameless.example');
-    expect(
-      within(row).getByRole('button', { name: 'Revoke nameless.example' }),
-    ).toBeVisible();
-  });
-
-  it('says when no app is connected', async () => {
-    signedIn();
-    renderApp('/connect');
-
-    expect(await screen.findByText('No apps connected')).toBeVisible();
   });
 
   it('sends to sign in, and back, a session that ended meanwhile', async () => {

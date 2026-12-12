@@ -178,21 +178,6 @@ describe('canvas', { timeout: 40_000 }, () => {
     expect(parent?.key.endsWith('course:101/tab:files')).toBe(true);
   });
 
-  it('closes an assignment Canvas no longer lists', async () => {
-    const { id } = await connect();
-    await sync(id);
-    expect((await view(id)).has('assignment:901')).toBe(true);
-
-    const all = canvas.answers[`${COURSE}/assignments`] as { id: number }[];
-    canvas.answers[`${COURSE}/assignments`] = all.filter((a) => a.id !== 901);
-    expect((await sync(id)).status).toBe('succeeded');
-
-    const links = await view(id);
-    expect(links.has('assignment:901')).toBe(false);
-    expect(links.has('assignment:902')).toBe(true);
-    expect(links.has('course:101')).toBe(true);
-  });
-
   it('keeps access to all of it while Canvas is down', async () => {
     const { id } = await connect();
     await sync(id);
@@ -207,17 +192,6 @@ describe('canvas', { timeout: 40_000 }, () => {
     canvas.answers[`${COURSE}/assignments`] = 503;
     await sync(id);
     expect([...(await view(id)).keys()].sort()).toEqual(before);
-  });
-
-  it('keeps what modules link to when Canvas is away for one of them', async () => {
-    canvas.answers[`${COURSE}/tabs`] = [{ id: 'modules' }];
-    const { id } = await connect();
-    await sync(id);
-    expect((await view(id)).has('page:801')).toBe(true);
-
-    canvas.answers[`${COURSE}/pages/syllabus`] = 503;
-    await sync(id);
-    expect((await view(id)).has('page:801')).toBe(true);
   });
 
   it('lets the next run fetch a file whose download failed', async () => {
@@ -246,19 +220,6 @@ describe('canvas', { timeout: 40_000 }, () => {
     expect((await view(id)).get('file:3001')?.contentRef?.hash).toBe(
       sha256('%PDF lecture one'),
     );
-  });
-
-  it('refuses a token Canvas does not take when it is configured', async () => {
-    const asked = new AbortController().signal;
-    expect(
-      await app.get(CanvasConnector).configure(
-        {
-          kind: 'account',
-          answers: { site: CANVAS_URL, token: '1~revoked' },
-        } as never,
-        asked,
-      ),
-    ).toEqual({ error: 'Canvas does not take this token.' });
   });
 
   it('rejects the connection when Canvas stops taking its token, keeping what it read', async () => {

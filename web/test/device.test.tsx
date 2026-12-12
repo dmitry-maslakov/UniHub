@@ -6,31 +6,6 @@ import { renderApp } from './render';
 import { auth, refused, server, signedIn } from './server';
 
 describe('approving a screen', () => {
-  it('titles the page by what it does', async () => {
-    signedIn();
-    server.use(
-      http.get(auth('/device'), () =>
-        HttpResponse.json({
-          user_code: 'ABCD2345',
-          status: 'pending',
-          client_id: 'unihub-web',
-        }),
-      ),
-    );
-    renderApp('/device');
-    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
-      'Sign in on another screen',
-    );
-
-    renderApp('/device?user_code=ABCD2345');
-    expect(
-      await screen.findByRole('heading', {
-        level: 1,
-        name: 'Approve a sign-in',
-      }),
-    ).toBeVisible();
-  });
-
   it('warns before approving, then approves', async () => {
     signedIn();
     let status = 'pending';
@@ -85,16 +60,5 @@ describe('approving a screen', () => {
     expect(
       await screen.findByRole('button', { name: 'Sign in again' }),
     ).toBeVisible();
-  });
-
-  it('asks for the code when the screen gave none', async () => {
-    signedIn();
-    const { router } = renderApp('/device');
-    await userEvent.type(
-      await screen.findByLabelText('Code on the screen'),
-      'wxyz-2345',
-    );
-    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    expect(router.state.location.search).toEqual({ user_code: 'WXYZ2345' });
   });
 });

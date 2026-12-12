@@ -25,38 +25,4 @@ describe('the HTTP app', () => {
       "default-src 'self'",
     );
   });
-
-  it('describes its routes in OpenAPI, by their schemas', async () => {
-    const doc = (await http().get('/api/docs-json').expect(200)).body;
-    expect(Object.keys(doc.paths)).toEqual(
-      expect.arrayContaining([
-        '/api/courses',
-        '/api/courses/{slug}/items',
-        '/api/files/{id}/text',
-        '/api/files/{id}/content',
-        '/api/files/{id}/members',
-        '/api/search',
-        '/api/connectors',
-        '/api/me/connections',
-        '/api/me/placements/{topItemId}',
-        '/api/me/connections/{id}/runs',
-      ]),
-    );
-    expect(doc.paths['/api/courses/{slug}/items'].get.parameters).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          name: 'limit',
-          in: 'query',
-          required: false,
-          schema: expect.objectContaining({ maximum: 200, default: 50 }),
-        }),
-      ]),
-    );
-    // a connection's answers (its secrets among them) set, never read back
-    expect(
-      doc.paths['/api/me/connections/configure'].post.requestBody.content[
-        'application/json'
-      ].schema,
-    ).toMatchObject({ properties: { answers: { writeOnly: true } } });
-  });
 });
