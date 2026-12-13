@@ -38,3 +38,7 @@ npm-debug.log*
 
 # local redis snapshot
 dump.rdb
+
+# agent skills, installed by the skills CLI from skills-lock.json
+/.agents/skills
+/.claude/skills
