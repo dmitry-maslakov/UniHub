@@ -25,7 +25,8 @@ describe('approving a screen', () => {
         return HttpResponse.json({ success: true });
       }),
     );
-    renderApp('/device?user_code=abcd-2345');
+    // typed on a Cyrillic keyboard: а and с for a and c
+    renderApp('/device?user_code=аbсd-2345');
 
     expect(await screen.findByText('ABCD-2345')).toBeVisible();
     expect(
