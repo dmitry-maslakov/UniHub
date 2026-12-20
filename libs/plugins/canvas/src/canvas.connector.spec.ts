@@ -215,6 +215,70 @@ describe('CanvasConnector, a run', () => {
     expect(canvas.asked).not.toContain('download 3001');
   });
 
+  it("hangs a file and a folder from the tab when this user can't list the folder above them", async () => {
+    const folders = canvas.answers[`${COURSE}/folders`] as object[];
+    canvas.answers[`${COURSE}/folders`] = [
+      ...folders,
+      {
+        id: 6,
+        name: 'Hidden child',
+        full_name: 'course files/Hidden/Hidden child',
+        parent_folder_id: 99,
+      },
+    ];
+    const files = canvas.answers[`${COURSE}/files`] as {
+      id: number;
+      folder_id: number;
+    }[];
+    canvas.answers[`${COURSE}/files`] = [
+      ...files,
+      { ...files[1], id: 3005, display_name: 'a.pdf', folder_id: 98 },
+      { ...files[1], id: 3006, display_name: 'b.pdf', folder_id: 6 },
+    ];
+    const { hub, sync } = connect();
+    await sync();
+    const tab = `${H}/course:101/tab:files`;
+    expect(thing(hub, 'file:3005')?.parent).toBe(tab);
+    expect(thing(hub, 'folder:6')?.parent).toBe(tab);
+    expect(thing(hub, 'file:3006')?.parent).toBe(`${H}/folder:6`);
+  });
+
+  it('closes a folder gone whole, with the folders in it, and keeps its files moved out', async () => {
+    const folders = canvas.answers[`${COURSE}/folders`] as {
+      id: number;
+    }[];
+    canvas.answers[`${COURSE}/folders`] = [
+      ...folders,
+      {
+        id: 5,
+        name: '2026',
+        full_name: 'course files/Lectures/2026',
+        parent_folder_id: 2,
+      },
+    ];
+    const files = canvas.answers[`${COURSE}/files`] as {
+      id: number;
+      folder_id: number;
+    }[];
+    files.find((f) => f.id === 3001)!.folder_id = 5;
+    const { hub, sync } = connect();
+    await sync();
+    expect(thing(hub, 'folder:2')).toBeDefined();
+    expect(thing(hub, 'folder:5')).toBeDefined();
+
+    canvas.answers[`${COURSE}/folders`] = folders.filter((f) => f.id !== 2);
+    for (const file of files) if (file.folder_id !== 3) file.folder_id = 1;
+    canvas.asked = [];
+    await sync();
+    expect(thing(hub, 'folder:2')).toBeUndefined();
+    expect(thing(hub, 'folder:5')).toBeUndefined();
+    expect(thing(hub, 'file:3001')).toMatchObject({
+      parent: `${H}/course:101/tab:files`,
+      hash: expect.any(String),
+    });
+    expect(canvas.asked).not.toContain('download 3001');
+  });
+
   it("keeps the course's picture out, and closes it when its folder turns out to be the picture's", async () => {
     const folders = canvas.answers[`${COURSE}/folders`] as object[];
     const files = canvas.answers[`${COURSE}/files`] as { id: number }[];
@@ -232,10 +296,12 @@ describe('CanvasConnector, a run', () => {
     const { hub, sync } = connect();
     await sync();
     expect(thing(hub, 'file:3004')).toBeDefined();
+    expect(thing(hub, 'folder:4')).toBeDefined();
 
     folder.full_name = 'course files/course_image';
     await sync();
     expect(thing(hub, 'file:3004')).toBeUndefined();
+    expect(thing(hub, 'folder:4')).toBeUndefined();
     expect(thing(hub, 'file:3001')).toBeDefined();
   });
 

@@ -173,7 +173,9 @@ export class CourseWalk {
     for (const file of files) {
       if (this.folders.get(file.folder_id) === null) continue;
       const key = keyOf(file.folder_id);
-      inFolder.set(key, [...(inFolder.get(key) ?? []), file]);
+      const here = inFolder.get(key) ?? [];
+      here.push(file);
+      inFolder.set(key, here);
       for (
         let folder = real(file.folder_id);
         folder && !placed.has(folder.id);
@@ -181,7 +183,9 @@ export class CourseWalk {
       ) {
         placed.add(folder.id);
         const parent = keyOf(folder.parent_folder_id);
-        under.set(parent, [...(under.get(parent) ?? []), folder]);
+        const siblings = under.get(parent) ?? [];
+        siblings.push(folder);
+        under.set(parent, siblings);
       }
     }
 
