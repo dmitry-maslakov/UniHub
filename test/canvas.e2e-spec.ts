@@ -171,7 +171,11 @@ describe('canvas', { timeout: 40_000 }, () => {
     const parent = await db().item.findUnique({
       where: { id: file.parentId! },
     });
-    expect(parent?.key.endsWith('course:101/tab:files')).toBe(true);
+    expect(parent?.key.endsWith('folder:2')).toBe(true);
+    expect(links.get('folder:2')).toMatchObject({
+      type: 'folder',
+      title: 'Lectures',
+    });
   });
 
   it('keeps access to all of it while Canvas is down', async () => {

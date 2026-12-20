@@ -16,6 +16,7 @@ import {
   announcementItem,
   assignmentItem,
   fileItem,
+  folderItem,
   folderPath,
   moduleItem,
   pageItem,
@@ -143,12 +144,61 @@ export class CourseWalk {
     );
   }
 
-  // the folders give the files their paths
+  // The files under their folders, each folder an item of its own under
+  // its parent (Canvas's root and 'unfiled' are the tab itself), and a
+  // scope of its own: what is gone from it closes, as from the tab. Only
+  // the folders with a file sent somewhere under them are sent, so one
+  // emptied since closes too. A file whose folder this user can't list
+  // hangs from the tab, and so does a folder whose parent they can't.
   private async listFiles() {
-    for (const folder of await this.api.list<Folder>(`${this.path}/folders`))
+    const folders = await this.api.list<Folder>(`${this.path}/folders`);
+    for (const folder of folders)
       this.folders.set(folder.id, folderPath(folder.full_name));
     const files = await this.api.list<CanvasFile>(`${this.path}/files`);
-    await this.send(files, this.tabKey('files'));
+
+    const tab = this.tabKey('files');
+    const byId = new Map(folders.map((folder) => [folder.id, folder]));
+    // a real folder: one with a path, not the root or the picture's
+    const real = (id: number | null) => {
+      const folder = id === null ? undefined : byId.get(id);
+      return folder && this.folders.get(folder.id) ? folder : undefined;
+    };
+    const keyOf = (id: number | null) => {
+      const folder = real(id);
+      return folder ? this.keys.folder(folder.id) : tab;
+    };
+    const inFolder = new Map<string, CanvasFile[]>();
+    const under = new Map<string, Folder[]>();
+    const placed = new Set<number>();
+    for (const file of files) {
+      if (this.folders.get(file.folder_id) === null) continue;
+      const key = keyOf(file.folder_id);
+      inFolder.set(key, [...(inFolder.get(key) ?? []), file]);
+      for (
+        let folder = real(file.folder_id);
+        folder && !placed.has(folder.id);
+        folder = real(folder.parent_folder_id)
+      ) {
+        placed.add(folder.id);
+        const parent = keyOf(folder.parent_folder_id);
+        under.set(parent, [...(under.get(parent) ?? []), folder]);
+      }
+    }
+
+    const sendUnder = async (key: string) => {
+      const children = under.get(key) ?? [];
+      await this.run.upsert(
+        ...children.map((folder) =>
+          folderItem(this.keys, this.site, this.course, folder, key),
+        ),
+      );
+      await this.send(inFolder.get(key) ?? [], key);
+      for (const folder of children) {
+        const child = this.keys.folder(folder.id);
+        await this.run.scope(child, () => sendUnder(child));
+      }
+    };
+    await sendUnder(tab);
   }
 
   // The pages and files the modules link to that nothing sent yet, one by

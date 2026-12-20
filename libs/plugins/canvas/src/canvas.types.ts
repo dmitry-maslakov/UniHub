@@ -76,8 +76,12 @@ export interface CanvasFile {
 
 export interface Folder {
   id: number;
+  // its own name, 'Lectures'
+  name: string;
   // 'course files/Lectures/2026'
   full_name: string;
+  // null for the course's root, 'course files'
+  parent_folder_id: number | null;
 }
 
 export interface Token {
