@@ -234,4 +234,19 @@ describe('the account', () => {
     ).toBeVisible();
     expect(sent).toEqual([{}]);
   });
+
+  it('asks to sign in again when the session is too old to list devices', async () => {
+    setUp({ accounts: ['google'] });
+    server.use(
+      http.get(auth('/list-sessions'), () => refused(403, 'SESSION_NOT_FRESH')),
+    );
+    renderApp('/account');
+
+    const devices = await screen.findByRole('region', {
+      name: 'Signed-in devices',
+    });
+    expect(
+      await within(devices).findByRole('button', { name: 'Sign in again' }),
+    ).toBeVisible();
+  });
 });
