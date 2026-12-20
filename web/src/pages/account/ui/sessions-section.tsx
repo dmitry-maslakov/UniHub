@@ -4,6 +4,7 @@ import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useSession } from '@/entities/session';
+import { isSessionNotFresh, SignInAgain } from '@/features/sign-in-again';
 import { authClient } from '@/shared/api';
 import { useFormat } from '@/shared/i18n';
 import {
@@ -74,66 +75,71 @@ export function SessionsSection() {
       title={t('sessions.title')}
       description={t('sessions.description')}
     >
-      <QueryState
-        query={sessions}
-        loading={<ListSkeleton rows={2} label={common('state.loading')} />}
-      >
-        {(data) => (
-          <>
-            <RowList label={t('sessions.aria')}>
-              {orderSessions(data, current.id).map((s) => {
-                const isCurrent = s.id === current.id;
-                const device = label(s.userAgent);
-                return (
-                  <Row key={s.id}>
-                    <RowText
-                      title={device}
-                      badges={
-                        isCurrent && (
-                          <Badge variant="light" color="gray" radius="sm">
-                            {t('sessions.thisDevice')}
-                          </Badge>
-                        )
-                      }
-                      meta={[
-                        s.ipAddress,
-                        t('sessions.signedIn', { date: date(s.createdAt) }),
-                        t('sessions.active', { date: dateTime(s.updatedAt) }),
-                      ]}
-                    />
-                    {!isCurrent && (
-                      <RowAction>
-                        <Button
-                          variant="subtle"
-                          size="sm"
-                          aria-label={t('sessions.signOut.aria', { device })}
-                          loading={
-                            signOut.isPending && signOut.variables === s.token
-                          }
-                          onClick={() => signOut.mutate(s.token)}
-                        >
-                          {t('sessions.signOut.action')}
-                        </Button>
-                      </RowAction>
-                    )}
-                  </Row>
-                );
-              })}
-            </RowList>
-            {data.length > 1 && (
-              <Button
-                variant="default"
-                mt="sm"
-                w="fit-content"
-                loading={signOutOthers.isPending}
-                onClick={confirmOthers}
-              >
-                {t('sessions.others.action')}
-              </Button>
-            )}
-          </>
-        )}
-      </QueryState>
+      {sessions.isError && isSessionNotFresh(sessions.error) ? (
+        // Better Auth lists them only to a session within freshAge
+        <SignInAgain message={t('sessions.freshSession')} />
+      ) : (
+        <QueryState
+          query={sessions}
+          loading={<ListSkeleton rows={2} label={common('state.loading')} />}
+        >
+          {(data) => (
+            <>
+              <RowList label={t('sessions.aria')}>
+                {orderSessions(data, current.id).map((s) => {
+                  const isCurrent = s.id === current.id;
+                  const device = label(s.userAgent);
+                  return (
+                    <Row key={s.id}>
+                      <RowText
+                        title={device}
+                        badges={
+                          isCurrent && (
+                            <Badge variant="light" color="gray" radius="sm">
+                              {t('sessions.thisDevice')}
+                            </Badge>
+                          )
+                        }
+                        meta={[
+                          s.ipAddress,
+                          t('sessions.signedIn', { date: date(s.createdAt) }),
+                          t('sessions.active', { date: dateTime(s.updatedAt) }),
+                        ]}
+                      />
+                      {!isCurrent && (
+                        <RowAction>
+                          <Button
+                            variant="subtle"
+                            size="sm"
+                            aria-label={t('sessions.signOut.aria', { device })}
+                            loading={
+                              signOut.isPending && signOut.variables === s.token
+                            }
+                            onClick={() => signOut.mutate(s.token)}
+                          >
+                            {t('sessions.signOut.action')}
+                          </Button>
+                        </RowAction>
+                      )}
+                    </Row>
+                  );
+                })}
+              </RowList>
+              {data.length > 1 && (
+                <Button
+                  variant="default"
+                  mt="sm"
+                  w="fit-content"
+                  loading={signOutOthers.isPending}
+                  onClick={confirmOthers}
+                >
+                  {t('sessions.others.action')}
+                </Button>
+              )}
+            </>
+          )}
+        </QueryState>
+      )}
     </Section>
   );
 }

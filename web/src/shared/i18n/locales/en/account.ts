@@ -41,6 +41,8 @@ export default {
     description: 'Every browser and screen signed in to your account.',
     aria: 'Signed-in devices',
     device: '{{browser}} on {{os}}',
+    freshSession:
+      "To see and sign out your devices, you need to have signed in within the last day. You'll come straight back here.",
     unknownDevice: 'Unknown device',
     thisDevice: 'This device',
     signedIn: 'Signed in {{date}}',
