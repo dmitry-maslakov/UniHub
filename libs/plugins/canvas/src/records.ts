@@ -3,6 +3,7 @@ import type {
   Assignment,
   CanvasFile,
   Course,
+  Folder,
   Module,
   Page,
   Topic,
@@ -35,6 +36,7 @@ export class Keys {
   page = (id: number | string) => `${this.host}/page:${id}`;
   assignment = (id: number | string) => `${this.host}/assignment:${id}`;
   file = (id: number | string) => `${this.host}/file:${id}`;
+  folder = (id: number | string) => `${this.host}/folder:${id}`;
 }
 
 // the tabs the connector reads, and what they are called to a person
@@ -153,14 +155,38 @@ export const folderPath = (fullName: string): string | null => {
   return path.join('/');
 };
 
+// A folder of the Files tab under its parent folder (or the tab), by its
+// own name: the hub makes a file's path of the folders it hangs under
+export const folderItem = (
+  keys: Keys,
+  site: Instance,
+  course: number,
+  folder: Folder,
+  parent: string,
+): RunItem => ({
+  key: keys.folder(folder.id),
+  parent,
+  type: 'folder',
+  title: folder.name,
+  // its page: the full name without Canvas's root
+  url: at(
+    site,
+    `/courses/${course}/files/folder/${folder.full_name
+      .split('/')
+      .slice(1)
+      .map(encodeURIComponent)
+      .join('/')}`,
+  ),
+});
+
 // The bytes a file names: Canvas's id of it and when it last changed,
 // which a new upload moves; the same for every person who may download it
 export const fileContentId = (keys: Keys, file: CanvasFile) =>
   `${keys.file(file.id)}@${file.updated_at}`;
 
-// A file under what it hangs from (its tab, the announcement it is
-// attached to, the modules that link it), and its folder's path when the
-// folders could be listed. Named by its bytes only when Canvas gave them to
+// A file under what it hangs from (its folder or its tab, the announcement
+// it is attached to, the modules that link it), and its folder's path when
+// the folders could be listed. Named by its bytes only when Canvas gave them to
 // this token: one locked for the user (no download url) is shown without.
 export const fileItem = (
   keys: Keys,
