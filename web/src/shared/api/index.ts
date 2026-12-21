@@ -5,6 +5,7 @@ export { authError, type AuthError } from './auth-error';
 export { errorCode } from './error-code';
 export { errorKind } from './error-kind';
 export { isNotFound } from './is-not-found';
+export { passkeyResult } from './passkey-result';
 export { readAllPages } from './read-all-pages';
 import type { components } from './schema';
 

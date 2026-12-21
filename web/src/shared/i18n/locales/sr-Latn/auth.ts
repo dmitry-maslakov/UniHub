@@ -32,6 +32,11 @@ export default {
   google: {
     action: 'Nastavi preko Google-a',
   },
+  passkey: {
+    action: 'Prijavi se pristupnim ključem',
+    failed:
+      'Prijava pristupnim ključem nije uspela. Pokušaj ponovo ili se prijavi na drugi način.',
+  },
   phone: {
     title: 'Prijavi se telefonom',
     description:
@@ -119,6 +124,13 @@ export default {
     PASSWORD_TOO_SHORT: 'Koristi najmanje 8 znakova.',
     PASSWORD_TOO_LONG: 'Koristi najviše 128 znakova.',
     INVALID_PASSWORD: 'To nije tvoja trenutna lozinka.',
+    PASSKEY_NOT_FOUND:
+      'Taj pristupni ključ nije ni na jednom nalogu ovde. Prijavi se na drugi način, pa ga dodaj na stranici Nalog.',
+    AUTHENTICATION_FAILED:
+      'Taj pristupni ključ nije mogao da se proveri. Pokušaj ponovo ili se prijavi na drugi način.',
+    CHALLENGE_NOT_FOUND: 'To je trajalo predugo. Pokušaj ponovo.',
+    ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED:
+      'Ovaj uređaj već ima pristupni ključ za tvoj nalog.',
     tooMany:
       'Previše pokušaja za kratko vreme. Sačekaj minut, pa pokušaj ponovo.',
   },

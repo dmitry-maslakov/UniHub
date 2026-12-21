@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp } from './render';
 import { auth, server, session, signedIn, user } from './server';
 
@@ -29,28 +29,58 @@ const row = (id: string, userAgent: string, updatedAt: string) => ({
   updatedAt,
 });
 
-// signed in, with a password and the one session unless a test says so
+const passkey = (id: string, name: string) => ({
+  id,
+  name,
+  userId: 'u1',
+  credentialID: `cred-${id}`,
+  publicKey: 'pk',
+  counter: 0,
+  deviceType: 'multiDevice',
+  backedUp: true,
+  createdAt: '2026-11-02T10:00:00.000Z',
+});
+
+// signed in, with a password, the one session and no passkeys unless a
+// test says so
 function setUp(
-  options: { accounts?: string[]; sessions?: ReturnType<typeof row>[] } = {},
+  options: {
+    accounts?: string[];
+    sessions?: ReturnType<typeof row>[];
+    passkeys?: ReturnType<typeof passkey>[];
+  } = {},
 ) {
   signedIn();
   let sessions = options.sessions ?? [
     row('s1', chrome, '2026-11-06T10:00:00.000Z'),
   ];
+  let passkeys = options.passkeys ?? [];
   server.use(
     http.get(auth('/list-accounts'), () =>
       HttpResponse.json((options.accounts ?? ['credential']).map(account)),
     ),
     http.get(auth('/list-sessions'), () => HttpResponse.json(sessions)),
+    http.get(auth('/passkey/list-user-passkeys'), () =>
+      HttpResponse.json(passkeys),
+    ),
   );
   return {
     drop: (keep: (s: (typeof sessions)[number]) => boolean) => {
       sessions = sessions.filter(keep);
     },
+    setPasskeys: (next: typeof passkeys) => {
+      passkeys = next;
+    },
   };
 }
 
 describe('the account', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(navigator, 'credentials');
+  });
+
   it('saves a new name', async () => {
     setUp();
     let name = user.name;
@@ -161,6 +191,82 @@ describe('the account', () => {
     expect(
       screen.queryByRole('button', { name: 'Sign out everywhere else' }),
     ).toBeNull();
+  });
+
+  it('adds a passkey named by the device, and removes one', async () => {
+    const state = setUp({ passkeys: [passkey('p1', 'Safari on iOS')] });
+    // the browser's side of the ceremony: a passkey made on this device
+    const bytes = new Uint8Array([1, 2, 3]).buffer;
+    const create = vi.fn(async () => ({
+      id: 'cred-p2',
+      rawId: bytes,
+      type: 'public-key',
+      response: { attestationObject: bytes, clientDataJSON: bytes },
+      getClientExtensionResults: () => ({}),
+    }));
+    vi.stubGlobal('PublicKeyCredential', class {});
+    Object.defineProperty(navigator, 'credentials', {
+      configurable: true,
+      value: { create },
+    });
+    const registered: unknown[] = [];
+    server.use(
+      http.get(auth('/passkey/generate-register-options'), () =>
+        HttpResponse.json({
+          challenge: 'Y2hhbGxlbmdl',
+          rp: { name: 'UniHub', id: 'localhost' },
+          user: { id: 'dTE', name: 'ana@uni.test', displayName: 'Ana' },
+          pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+        }),
+      ),
+      http.post(auth('/passkey/verify-registration'), async ({ request }) => {
+        registered.push(await request.json());
+        const added = passkey('p2', 'Chrome on macOS');
+        state.setPasskeys([passkey('p1', 'Safari on iOS'), added]);
+        return HttpResponse.json(added);
+      }),
+    );
+    const removed: unknown[] = [];
+    server.use(
+      http.post(auth('/passkey/delete-passkey'), async ({ request }) => {
+        removed.push(await request.json());
+        state.setPasskeys([passkey('p2', 'Chrome on macOS')]);
+        return HttpResponse.json({ status: true });
+      }),
+    );
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(chrome);
+    renderApp('/account');
+
+    const list = await screen.findByRole('list', { name: 'Passkeys' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Add a passkey' }),
+    );
+    expect(
+      await screen.findByText('Passkey added. Next time, sign in with it.'),
+    ).toBeVisible();
+    expect(create).toHaveBeenCalledOnce();
+    expect(registered).toEqual([
+      expect.objectContaining({ name: 'Chrome on macOS' }),
+    ]);
+    await vi.waitFor(() =>
+      expect(within(list).getAllByRole('listitem')).toHaveLength(2),
+    );
+
+    await userEvent.click(
+      within(list).getByRole('button', { name: 'Remove Safari on iOS' }),
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Remove Safari on iOS?',
+    });
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Remove passkey' }),
+    );
+    await vi.waitFor(() =>
+      expect(within(list).getAllByRole('listitem')).toHaveLength(1),
+    );
+    expect(removed).toEqual([{ id: 'p1' }]);
+    expect(list).toHaveTextContent('Chrome on macOS');
   });
 
   it('deletes the account with the password, then goes to sign in', async () => {

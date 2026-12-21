@@ -4,6 +4,7 @@ import { APIError, createAuthMiddleware, isAPIError } from 'better-auth/api';
 import { admin, bearer, deviceAuthorization, jwt } from 'better-auth/plugins';
 import { createCimdClientDiscovery } from '@better-auth/cimd';
 import { mcp } from '@better-auth/mcp';
+import { passkey } from '@better-auth/passkey';
 import type { ClientMetadataResourceFetch } from '@better-auth/oauth-provider';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { setSessionCookie } from 'better-auth/cookies';
@@ -294,6 +295,15 @@ export function createAuth({
       // signs OAuth access tokens, its keys at /api/auth/jwks; no JWT in a
       // session's headers either (Better Auth's MCP docs)
       jwt({ disableSettingJwtHeader: true }),
+      // passkeys: a signed-in user adds them on the Account page, and signs
+      // in with one on /sign-in. The relying party is the hub's own host and
+      // origin, from its base URL; a banned user gets no session by one, as
+      // by any sign-in (admin()'s session hook)
+      passkey({
+        rpName: 'UniHub',
+        rpID: new URL(baseURL).hostname,
+        origin: new URL(baseURL).origin,
+      }),
       // MCP clients (claude.ai, Claude Desktop and Code, ChatGPT) by OAuth
       // 2.1: a user signs in on the web app's /sign-in and lets the app in
       // on its /consent, and the app gets a JWT access token for /api/mcp

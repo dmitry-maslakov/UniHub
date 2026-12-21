@@ -33,6 +33,18 @@ describe('sign-in', () => {
     expect(router.state.location.pathname).toBe('/connect');
   });
 
+  it('offers a passkey beside the password, and the browser its own', async () => {
+    renderApp('/sign-in');
+    expect(
+      await screen.findByRole('button', { name: 'Sign in with a passkey' }),
+    ).toBeVisible();
+    // where the browser offers its passkeys (conditional UI)
+    expect(screen.getByLabelText('Email')).toHaveAttribute(
+      'autocomplete',
+      'username webauthn',
+    );
+  });
+
   it('says what went wrong', async () => {
     server.use(
       http.post(auth('/sign-in/email'), () =>

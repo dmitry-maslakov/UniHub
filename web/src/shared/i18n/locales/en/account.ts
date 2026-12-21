@@ -36,6 +36,30 @@ export default {
     },
     failed: "Couldn't change your password. Try again.",
   },
+  passkeys: {
+    title: 'Passkeys',
+    description:
+      "Sign in with this device's fingerprint, face or screen lock instead of a password. Each passkey stays on the device, or in the password manager, that made it.",
+    aria: 'Passkeys',
+    none: 'No passkeys yet.',
+    unnamed: 'Passkey',
+    added: 'Added {{date}}',
+    add: 'Add a passkey',
+    addFailed: "Couldn't add a passkey. Try again.",
+    remove: {
+      action: 'Remove',
+      aria: 'Remove {{name}}',
+      confirm: {
+        title: 'Remove {{name}}?',
+        body: 'It no longer signs you in here. Your device may still offer it: delete it there too, in its passwords or passkeys.',
+        action: 'Remove passkey',
+      },
+    },
+    notify: {
+      added: 'Passkey added. Next time, sign in with it.',
+    },
+    failed: "Couldn't remove that passkey. Try again.",
+  },
   sessions: {
     title: 'Signed-in devices',
     description: 'Every browser and screen signed in to your account.',
