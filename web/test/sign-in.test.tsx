@@ -1,11 +1,16 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp } from './render';
 import { auth, refused, server, session, user } from './server';
 
 describe('sign-in', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(navigator, 'credentials');
+  });
+
   it('signs in and goes on to where it was asked to', async () => {
     let signedIn = false;
     server.use(
@@ -33,16 +38,60 @@ describe('sign-in', () => {
     expect(router.state.location.pathname).toBe('/connect');
   });
 
-  it('offers a passkey beside the password, and the browser its own', async () => {
+  it('signs in with a passkey and goes on to where it was asked to', async () => {
+    let signedIn = false;
+    // the browser's side of the ceremony: a passkey on this device
+    const bytes = new Uint8Array([1, 2, 3]).buffer;
+    const get = vi.fn(async () => ({
+      id: 'cred-p1',
+      rawId: bytes,
+      type: 'public-key',
+      response: {
+        authenticatorData: bytes,
+        clientDataJSON: bytes,
+        signature: bytes,
+        userHandle: bytes,
+      },
+      getClientExtensionResults: () => ({}),
+    }));
+    vi.stubGlobal('PublicKeyCredential', class {});
+    Object.defineProperty(navigator, 'credentials', {
+      configurable: true,
+      value: { get },
+    });
+    server.use(
+      http.get(auth('/get-session'), () =>
+        HttpResponse.json(signedIn ? session : null),
+      ),
+      http.get(auth('/passkey/generate-authenticate-options'), () =>
+        HttpResponse.json({ challenge: 'Y2hhbGxlbmdl', rpId: 'localhost' }),
+      ),
+      http.post(auth('/passkey/verify-authentication'), () => {
+        signedIn = true;
+        return HttpResponse.json({ session, user });
+      }),
+    );
+    const { router } = renderApp('/sign-in?next=/connect');
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Sign in with a passkey' }),
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: 'Connect AI' }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/connect');
+    expect(get).toHaveBeenCalledOnce();
+  });
+
+  it('offers no passkey in a browser without them', async () => {
     renderApp('/sign-in');
     expect(
-      await screen.findByRole('button', { name: 'Sign in with a passkey' }),
+      await screen.findByRole('button', { name: 'Sign in' }),
     ).toBeVisible();
-    // where the browser offers its passkeys (conditional UI)
-    expect(screen.getByLabelText('Email')).toHaveAttribute(
-      'autocomplete',
-      'username webauthn',
-    );
+    expect(
+      screen.queryByRole('button', { name: 'Sign in with a passkey' }),
+    ).toBeNull();
   });
 
   it('says what went wrong', async () => {

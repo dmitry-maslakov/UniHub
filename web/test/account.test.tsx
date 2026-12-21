@@ -122,7 +122,7 @@ describe('the account', () => {
 
     expect(
       await screen.findByText(
-        'Changing it signs out your other devices and disconnects your AI apps.',
+        'Changing it signs out your other devices, disconnects your AI apps and removes your passkeys.',
       ),
     ).toBeVisible();
     await userEvent.type(

@@ -43,6 +43,8 @@ export function PasskeySignIn({ next }: { next: string }) {
     };
   }, [mutate]);
 
+  // a browser without WebAuthn has no passkey to offer
+  if (typeof window.PublicKeyCredential !== 'function') return null;
   const clicked = signIn.variables === false;
   return (
     <Stack gap="sm">

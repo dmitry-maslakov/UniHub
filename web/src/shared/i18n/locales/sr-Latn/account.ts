@@ -20,7 +20,7 @@ export default {
   password: {
     title: 'Lozinka',
     description:
-      'Promena odjavljuje ostale uređaje i isključuje AI aplikacije.',
+      'Promena odjavljuje ostale uređaje, isključuje AI aplikacije i uklanja pristupne ključeve.',
     none: 'Prijavljuješ se preko Google-a, pa ovde nema lozinke za promenu.',
     current: {
       label: 'Trenutna lozinka',

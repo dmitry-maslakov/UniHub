@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import type { Mail } from '../src/identity/domain/mailer.js';
 import { PrismaService } from '../src/platform/database/prisma.service.js';
@@ -240,17 +240,32 @@ describe('OAuth for MCP clients', { timeout: 20_000 }, () => {
     await ban('ana@oauth.test', false);
   });
 
-  it("ends an app's refresh tokens and consent with a new password, however it's set", async () => {
+  it("ends an app's refresh tokens and consent, and the passkeys, with a new password, however it's set", async () => {
     const prisma = app.get(PrismaService);
     const where = { user: { email: 'ana@oauth.test' } };
     const held = async () => [
       await prisma.oauthRefreshToken.count({ where }),
       await prisma.oauthConsent.count({ where }),
+      await prisma.passkey.count({ where }),
     ];
+    // as a stolen session might have added one (the ceremony is the plugin's)
+    const addPasskey = async () =>
+      prisma.passkey.create({
+        data: {
+          id: randomUUID(),
+          userId: await userId('ana@oauth.test'),
+          publicKey: 'key',
+          credentialID: randomUUID(),
+          counter: 0,
+          deviceType: 'singleDevice',
+          backedUp: false,
+        },
+      });
     const other = 'battery staple 2';
 
     // changed by the user, once a failed change has left them alone
     const { refresh_token, cookie } = await connect('ana@oauth.test');
+    await addPasskey();
     await post(
       '/change-password',
       { currentPassword: 'wrong', newPassword: 'anything else 3' },
@@ -267,10 +282,11 @@ describe('OAuth for MCP clients', { timeout: 20_000 }, () => {
       refresh_token,
     }).expect(400);
     expect(refused.body.error).toBe('invalid_grant');
-    expect(await held()).toEqual([0, 0]);
+    expect(await held()).toEqual([0, 0, 0]);
 
     // reset by mail; let in again, the user asked again
     expect((await connect('ana@oauth.test', other)).asked).toBe(true);
+    await addPasskey();
     await post('/request-password-reset', {
       email: 'ana@oauth.test',
       redirectTo: '/reset',
@@ -280,10 +296,11 @@ describe('OAuth for MCP clients', { timeout: 20_000 }, () => {
       token: link.pathname.split('/').at(-1)!,
       newPassword: password,
     }).expect(200);
-    expect(await held()).toEqual([0, 0]);
+    expect(await held()).toEqual([0, 0, 0]);
 
     // set by an admin
     await connect('ana@oauth.test');
+    await addPasskey();
     await signUp('admin@oauth.test', password);
     await makeAdmin('admin@oauth.test');
     await post(
@@ -291,7 +308,7 @@ describe('OAuth for MCP clients', { timeout: 20_000 }, () => {
       { userId: await userId('ana@oauth.test'), newPassword: password },
       await signIn('admin@oauth.test', password),
     ).expect(200);
-    expect(await held()).toEqual([0, 0]);
+    expect(await held()).toEqual([0, 0, 0]);
   });
 
   it('lets an app in from a session signed in long ago', async () => {

@@ -17,7 +17,7 @@ export default {
   password: {
     title: 'Password',
     description:
-      'Changing it signs out your other devices and disconnects your AI apps.',
+      'Changing it signs out your other devices, disconnects your AI apps and removes your passkeys.',
     none: "You sign in with Google, so there's no password here to change.",
     current: {
       label: 'Current password',
