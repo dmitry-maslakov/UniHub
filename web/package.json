@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@better-auth/oauth-provider": "^1.7.15",
+    "@better-auth/passkey": "^1.7.18",
     "@fontsource-variable/onest": "^5.3.1",
     "@mantine/core": "^9.7.5",
     "@mantine/dropzone": "^9.7.5",
@@ -30,7 +31,7 @@
     "@tanstack/react-router": "^1.170.46",
     "@uppy/core": "^6.3.2",
     "@uppy/tus": "^6.0.1",
-    "better-auth": "^1.7.15",
+    "better-auth": "^1.7.18",
     "bowser": "^2.15.0",
     "i18next": "^27.0.0",
     "i18next-browser-languagedetector": "^8.3.0",

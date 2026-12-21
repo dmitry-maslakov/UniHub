@@ -20,7 +20,7 @@ export default {
   password: {
     title: 'Lozinka',
     description:
-      'Promena odjavljuje ostale uređaje i isključuje AI aplikacije.',
+      'Promena odjavljuje ostale uređaje, isključuje AI aplikacije i uklanja pristupne ključeve.',
     none: 'Prijavljuješ se preko Google-a, pa ovde nema lozinke za promenu.',
     current: {
       label: 'Trenutna lozinka',
@@ -38,6 +38,30 @@ export default {
       changed: 'Lozinka je promenjena. Ovaj uređaj ostaje prijavljen.',
     },
     failed: 'Promena lozinke nije uspela. Pokušaj ponovo.',
+  },
+  passkeys: {
+    title: 'Pristupni ključevi',
+    description:
+      'Prijavi se otiskom prsta, licem ili zaključavanjem ekrana ovog uređaja umesto lozinkom. Svaki pristupni ključ ostaje na uređaju ili u menadžeru lozinki koji ga je napravio.',
+    aria: 'Pristupni ključevi',
+    none: 'Još nema pristupnih ključeva.',
+    unnamed: 'Pristupni ključ',
+    added: 'Dodat {{date}}',
+    add: 'Dodaj pristupni ključ',
+    addFailed: 'Dodavanje pristupnog ključa nije uspelo. Pokušaj ponovo.',
+    remove: {
+      action: 'Ukloni',
+      aria: 'Ukloni {{name}}',
+      confirm: {
+        title: 'Ukloniti {{name}}?',
+        body: 'Više te ne prijavljuje ovde. Uređaj ga možda i dalje nudi: obriši ga i tamo, među lozinkama ili pristupnim ključevima.',
+        action: 'Ukloni pristupni ključ',
+      },
+    },
+    notify: {
+      added: 'Pristupni ključ je dodat. Sledeći put se prijavi njime.',
+    },
+    failed: 'Uklanjanje pristupnog ključa nije uspelo. Pokušaj ponovo.',
   },
   sessions: {
     title: 'Prijavljeni uređaji',

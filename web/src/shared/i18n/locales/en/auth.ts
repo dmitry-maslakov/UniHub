@@ -29,6 +29,11 @@ export default {
   google: {
     action: 'Continue with Google',
   },
+  passkey: {
+    action: 'Sign in with a passkey',
+    failed:
+      "Couldn't sign you in with a passkey. Try again, or sign in another way.",
+  },
   phone: {
     title: 'Sign in with your phone',
     description:
@@ -118,6 +123,13 @@ export default {
     PASSWORD_TOO_SHORT: 'Use at least 8 characters.',
     PASSWORD_TOO_LONG: 'Use at most 128 characters.',
     INVALID_PASSWORD: "That's not your current password.",
+    PASSKEY_NOT_FOUND:
+      "That passkey isn't on any account here. Sign in another way, then add it on your Account page.",
+    AUTHENTICATION_FAILED:
+      "That passkey couldn't be checked. Try again, or sign in another way.",
+    CHALLENGE_NOT_FOUND: 'That took too long. Try again.',
+    ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED:
+      'This device already has a passkey for your account.',
     tooMany: 'Too many tries in a short time. Wait a minute, then try again.',
   },
 };

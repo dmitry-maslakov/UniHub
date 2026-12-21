@@ -10,6 +10,10 @@ const KNOWN = [
   'PASSWORD_TOO_SHORT',
   'PASSWORD_TOO_LONG',
   'INVALID_PASSWORD',
+  'PASSKEY_NOT_FOUND',
+  'AUTHENTICATION_FAILED',
+  'CHALLENGE_NOT_FOUND',
+  'ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED',
 ] as const;
 
 const isKnown = (code: string): code is (typeof KNOWN)[number] =>

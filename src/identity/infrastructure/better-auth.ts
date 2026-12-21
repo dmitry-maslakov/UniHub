@@ -4,6 +4,7 @@ import { APIError, createAuthMiddleware, isAPIError } from 'better-auth/api';
 import { admin, bearer, deviceAuthorization, jwt } from 'better-auth/plugins';
 import { createCimdClientDiscovery } from '@better-auth/cimd';
 import { mcp } from '@better-auth/mcp';
+import { passkey } from '@better-auth/passkey';
 import type { ClientMetadataResourceFetch } from '@better-auth/oauth-provider';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { setSessionCookie } from 'better-auth/cookies';
@@ -89,14 +90,17 @@ export function createAuth({
 
   // A new password ends what MCP clients got under the old one, OAuth
   // refresh tokens (a JWT access token ends within the hour) and the
-  // consents, so an app let in has to be let in again: a stolen session, or
-  // a screen signed in by QR, may have let some in, and none needs a session
-  // to work. The plugin has no call for all of a user's; it keeps them in the
-  // database only (no secondaryStorage here), so this is all of them.
-  const dropAgentCredentials = (userId: string) =>
+  // consents, so an app let in has to be let in again, and the passkeys, so
+  // the user adds theirs again: a stolen session, or a screen signed in by
+  // QR, may have let an app in or added a passkey of its own, and neither
+  // needs a session to work. The plugins have no call for all of a user's;
+  // they keep them in the database only (no secondaryStorage here), so this
+  // is all of them.
+  const dropHeldCredentials = (userId: string) =>
     prisma.$transaction([
       prisma.oauthRefreshToken.deleteMany({ where: { userId } }),
       prisma.oauthConsent.deleteMany({ where: { userId } }),
+      prisma.passkey.deleteMany({ where: { userId } }),
     ]);
 
   // An app the user let in, cut off: what it holds goes with the consent,
@@ -147,7 +151,7 @@ export function createAuth({
       // a stolen session, or a screen signed in by QR, ends with a reset
       revokeSessionsOnPasswordReset: true,
       onPasswordReset: async ({ user }) => {
-        await dropAgentCredentials(user.id);
+        await dropHeldCredentials(user.id);
       },
       sendResetPassword: async ({ user, url }) =>
         send({
@@ -204,7 +208,7 @@ export function createAuth({
         delete: {
           after: async (user) => {
             onUserDeleted(user.id);
-            await dropAgentCredentials(user.id);
+            await dropHeldCredentials(user.id);
           },
         },
       },
@@ -276,7 +280,7 @@ export function createAuth({
             : ctx.path === '/admin/set-user-password'
               ? (ctx.body as { userId?: string }).userId
               : undefined;
-        if (userId) await dropAgentCredentials(userId);
+        if (userId) await dropHeldCredentials(userId);
       }),
     },
     plugins: [
@@ -294,6 +298,13 @@ export function createAuth({
       // signs OAuth access tokens, its keys at /api/auth/jwks; no JWT in a
       // session's headers either (Better Auth's MCP docs)
       jwt({ disableSettingJwtHeader: true }),
+      // passkeys: a signed-in user adds them on the Account page, and signs
+      // in with one on /sign-in. The relying party is the plugin's default:
+      // the base URL's host, and its origin or one TRUSTED_ORIGINS lists
+      // exactly (the web app's dev server); a banned user gets no session by
+      // one, as by any sign-in (admin()'s session hook). A new password
+      // ends them (dropHeldCredentials)
+      passkey({ rpName: 'UniHub' }),
       // MCP clients (claude.ai, Claude Desktop and Code, ChatGPT) by OAuth
       // 2.1: a user signs in on the web app's /sign-in and lets the app in
       // on its /consent, and the app gets a JWT access token for /api/mcp

@@ -1,4 +1,5 @@
 import { oauthProviderClient } from '@better-auth/oauth-provider/client';
+import { passkeyClient } from '@better-auth/passkey/client';
 import {
   adminClient,
   deviceAuthorizationClient,
@@ -14,6 +15,8 @@ export const authClient = createAuthClient({
     oauthProviderClient(),
     // the user's role, which the session carries
     adminClient(),
+    // signing in with a passkey, and the account's own (add, list, remove)
+    passkeyClient(),
   ],
   fetchOptions: { throw: true },
 });

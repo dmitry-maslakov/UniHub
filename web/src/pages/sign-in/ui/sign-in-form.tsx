@@ -59,7 +59,8 @@ export function SignInForm({ next }: { next: string }) {
         <TextInput
           label={t('signIn.email.label')}
           type="email"
-          autoComplete="email"
+          // webauthn: the browser offers its passkeys here (PasskeySignIn)
+          autoComplete="username webauthn"
           key={form.key('email')}
           {...form.getInputProps('email')}
         />
