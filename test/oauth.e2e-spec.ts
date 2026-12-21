@@ -294,27 +294,6 @@ describe('OAuth for MCP clients', { timeout: 20_000 }, () => {
     expect(await held()).toEqual([0, 0]);
   });
 
-  it('lets an app in only from a session signed in just now', async () => {
-    await signUp('cy@oauth.test', password);
-    const { cookie, next } = await authorize(
-      'cy@oauth.test',
-      password,
-      base64url(randomBytes(32)),
-    );
-    expect(next.pathname).toBe('/consent');
-    await app.get(PrismaService).session.updateMany({
-      where: { userId: await userId('cy@oauth.test') },
-      data: { createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000) },
-    });
-    const stale = await post(
-      '/oauth2/consent',
-      { accept: true, oauth_query: next.search.slice(1) },
-      cookie,
-    );
-    expect(stale.status).toBe(403);
-    expect(stale.body.code).toBe('SESSION_NOT_FRESH');
-  });
-
   it("ends an app's refresh tokens when the user revokes its consent", async () => {
     const { refresh_token, cookie } = await connect('ana@oauth.test');
     const prisma = app.get(PrismaService);

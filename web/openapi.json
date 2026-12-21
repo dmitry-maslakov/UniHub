@@ -1187,9 +1187,6 @@
           "400": {
             "description": "not answers the hub takes; or the connector settled what the hub cannot keep"
           },
-          "403": {
-            "description": "sign in again: this needs a session signed in within a day"
-          },
           "404": {
             "description": "no such connector or kind (code NO_SUCH_CONNECTOR, NO_SUCH_KIND)"
           },
@@ -1283,9 +1280,6 @@
           },
           "400": {
             "description": "not answers the hub takes; or the connector settled what the hub cannot keep"
-          },
-          "403": {
-            "description": "sign in again: this needs a session signed in within a day"
           },
           "404": {
             "description": "no connection of yours of that id"

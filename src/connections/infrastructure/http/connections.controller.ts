@@ -14,7 +14,6 @@ import {
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiConflictResponse,
-  ApiForbiddenResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -24,7 +23,7 @@ import {
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import { Limited } from '../../../platform/throttle/throttle.module.js';
-import { CurrentUserId, FreshSession } from '../../../identity/contracts.js';
+import { CurrentUserId } from '../../../identity/contracts.js';
 import { Configure } from '../../application/configure.js';
 import { Connections } from '../../application/connections.js';
 import { Connectors } from '../../application/connectors.js';
@@ -46,9 +45,6 @@ const ConfigureAnswers = () =>
     ApiBadRequestResponse({
       description:
         'not answers the hub takes; or the connector settled what the hub cannot keep',
-    }),
-    ApiForbiddenResponse({
-      description: 'sign in again: this needs a session signed in within a day',
     }),
     ApiConflictResponse({
       description:
@@ -106,7 +102,6 @@ export class ConnectionsController {
 
   @Post('configure')
   @HttpCode(HttpStatus.OK)
-  @FreshSession()
   @Limited('link')
   @ConfigureAnswers()
   @ApiOkResponse({
@@ -132,7 +127,6 @@ export class ConnectionsController {
 
   @Post(':id/configure')
   @HttpCode(HttpStatus.OK)
-  @FreshSession()
   @Limited('link')
   @ConfigureAnswers()
   @ApiOkResponse({

@@ -26,7 +26,7 @@ One place, and one account, for the materials of every course, built so an AI ag
 
 ## Capabilities and Constraints
 
-- Sign-in: email and password with a confirmed email, Google when the hub has it set up, sessions by cookie. What outlasts a session (an API key, approving a screen) needs one signed in within a day.
+- Sign-in: email and password with a confirmed email, Google when the hub has it set up, sessions by cookie that last a year from when last used. Nothing asks to sign in again: not approving a screen, letting an AI app in or deleting the account (an account with a password gives it for that).
 - API keys expire after 90 days; a new password revokes them all.
 - UI text in Serbian (Latin) and English, chosen from the browser and switchable.
 - A generic hub: no school, portal or deployment is named anywhere in the product.
@@ -44,7 +44,7 @@ None: no testimonials, metrics or customers. Don't invent any.
 
 - The student's account is the only key: agents act as the student, never beyond them.
 - Say what happened and what to do next, in the student's words, never a raw error.
-- Security steps explain themselves (why a fresh sign-in, why to check a code).
+- Security steps explain themselves (why to check a code).
 
 ## Accessibility & Inclusion
 

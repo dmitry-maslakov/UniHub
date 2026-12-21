@@ -1800,13 +1800,6 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description sign in again: this needs a session signed in within a day */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
             /** @description no such connector or kind (code NO_SUCH_CONNECTOR, NO_SUCH_KIND) */
             404: {
                 headers: {
@@ -1878,13 +1871,6 @@ export interface operations {
             };
             /** @description not answers the hub takes; or the connector settled what the hub cannot keep */
             400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description sign in again: this needs a session signed in within a day */
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };

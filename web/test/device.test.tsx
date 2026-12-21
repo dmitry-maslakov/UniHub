@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { renderApp } from './render';
-import { auth, refused, server, signedIn } from './server';
+import { auth, server, signedIn } from './server';
 
 describe('approving a screen', () => {
   it('warns before approving, then approves', async () => {
@@ -37,29 +37,5 @@ describe('approving a screen', () => {
     ).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
     expect(await screen.findByText('Approved')).toBeVisible();
-  });
-
-  it('asks to sign in again when the session is too old to approve', async () => {
-    signedIn();
-    server.use(
-      http.get(auth('/device'), () =>
-        HttpResponse.json({
-          user_code: 'ABCD2345',
-          status: 'pending',
-          client_id: 'unihub-app',
-        }),
-      ),
-      http.post(auth('/device/approve'), () =>
-        refused(403, 'SESSION_NOT_FRESH'),
-      ),
-    );
-    renderApp('/device?user_code=ABCD2345');
-
-    await userEvent.click(
-      await screen.findByRole('button', { name: 'Approve' }),
-    );
-    expect(
-      await screen.findByRole('button', { name: 'Sign in again' }),
-    ).toBeVisible();
   });
 });

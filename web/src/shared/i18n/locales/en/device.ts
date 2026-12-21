@@ -22,8 +22,6 @@ export default {
   },
   deny: 'Deny',
   failed: "Couldn't send your answer. Try again.",
-  freshSession:
-    "To approve a screen, you need to have signed in within the last day. You'll come straight back here.",
   approved: {
     title: 'Approved',
     body: 'The screen signs in by itself in a moment. You can close this page.',

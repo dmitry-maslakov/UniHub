@@ -3,7 +3,6 @@ import { modals } from '@mantine/modals';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConnectionBadge } from '@/entities/connection';
-import { SignInAgain } from '@/features/sign-in-again';
 import type { Schemas } from '@/shared/api';
 import { useFormat } from '@/shared/i18n';
 import { Row, RowAction, RowBody, RowText } from '@/shared/ui';
@@ -110,7 +109,6 @@ export function ConnectionRow({
           title={t('reconnect.dialog', { label })}
           kind={kind}
           submit={configureAgain(connection.id)}
-          freshSession={<SignInAgain message={t('freshSession')} />}
           opened={again}
           onClose={() => setAgain(false)}
         />

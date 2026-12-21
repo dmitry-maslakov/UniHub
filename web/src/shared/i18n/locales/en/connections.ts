@@ -54,8 +54,6 @@ export default {
     required: 'This is needed',
     number: 'Enter a number',
   },
-  freshSession:
-    'Sign in again to connect an account: this needs a recent sign-in.',
   notify: {
     connected: 'Connected',
     removed: 'Removed',

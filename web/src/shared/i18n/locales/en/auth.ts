@@ -108,10 +108,6 @@ export default {
       body: 'Sign in with your new password.',
     },
   },
-  signInAgain: {
-    title: 'Sign in again to continue',
-    action: 'Sign in again',
-  },
   error: {
     INVALID_EMAIL_OR_PASSWORD:
       "That email and password don't match an account. Check both and try again.",

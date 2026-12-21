@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { connectorsQuery } from '@/entities/connection';
-import { SignInAgain } from '@/features/sign-in-again';
 import type { Schemas } from '@/shared/api';
 import {
   EmptyState,
@@ -107,7 +106,6 @@ export function AddSection({
           })}
           kind={chosen.kind}
           submit={configureOwn(chosen.connector.id, chosen.kind.id)}
-          freshSession={<SignInAgain message={t('freshSession')} />}
           opened
           onClose={() => setChosen(null)}
         />

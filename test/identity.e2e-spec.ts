@@ -189,6 +189,25 @@ describe('identity', { timeout: 20_000 }, () => {
     expect(left).toBeGreaterThan(23 * 60 * 60 * 1000);
   });
 
+  it('keeps a session a year, moved on as it is used', async () => {
+    const cookie = await signUp('yr@uni.test');
+    const year = 365 * 24 * 60 * 60 * 1000;
+    const left = async () => {
+      const { body } = await http()
+        .get('/api/auth/get-session')
+        .set('cookie', cookie)
+        .expect(200);
+      return new Date(body.session.expiresAt).getTime() - Date.now();
+    };
+    expect(await left()).toBeGreaterThan(year - 60_000);
+    // last moved on two days ago: this use moves it on again
+    await app.get(PrismaService).session.updateMany({
+      where: { userId: await userId('yr@uni.test') },
+      data: { expiresAt: new Date(Date.now() + year - 2 * 86_400_000) },
+    });
+    expect(await left()).toBeGreaterThan(year - 60_000);
+  });
+
   it("gives the hub's app a token and no cookie", async () => {
     const phone = await signUp('na@uni.test');
     const token = await approvedDevice('unihub-app', phone);
@@ -231,7 +250,7 @@ describe('identity', { timeout: 20_000 }, () => {
     });
   });
 
-  it('asks a user with a password for it, even on a fresh session', async () => {
+  it('asks a user with a password for it', async () => {
     const cookie = await signUp('keep@uni.test');
     const id = await userId('keep@uni.test');
     const res = await post('/delete-user', {}, cookie);
@@ -253,47 +272,6 @@ describe('identity', { timeout: 20_000 }, () => {
         where: { deviceCode: body.device_code },
       }),
     ).toBe(0);
-  });
-
-  it("approves a screen's sign-in only from a session signed in just now", async () => {
-    const cookie = await signUp('di@uni.test');
-    // and as an app without cookies sends it: the session token as Bearer
-    const { headers } = await post('/sign-in/email', {
-      email: 'di@uni.test',
-      password: 'correct horse 1',
-    }).expect(200);
-    const token = headers['set-auth-token'] as string;
-    // sessions signed in two days ago are still sessions, but approve no
-    // screen, which would get a fresh session of its own
-    const day = 24 * 60 * 60 * 1000;
-    await app.get(PrismaService).session.updateMany({
-      where: { userId: await userId('di@uni.test') },
-      data: { createdAt: new Date(Date.now() - 2 * day) },
-    });
-    await http()
-      .get('/api/auth/get-session')
-      .set('cookie', cookie)
-      .expect(200)
-      .expect((res) => expect(res.body.user.email).toBe('di@uni.test'));
-    const { user_code } = (
-      await post('/device/code', { client_id: 'unihub-web' }).expect(200)
-    ).body as Record<string, string>;
-    await http()
-      .get('/api/auth/device')
-      .query({ user_code })
-      .set('cookie', cookie)
-      .expect(200);
-    for (const approve of [
-      await post('/device/approve', { userCode: user_code }, cookie),
-      await http()
-        .post('/api/auth/device/approve')
-        .set('origin', ORIGIN)
-        .set('authorization', `Bearer ${token}`)
-        .send({ userCode: user_code }),
-    ]) {
-      expect(approve.status).toBe(403);
-      expect(approve.body.code).toBe('SESSION_NOT_FRESH');
-    }
   });
 
   it('says whether Google sign-in is on, to anyone', async () => {

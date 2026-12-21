@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { leaveTo } from '@/shared/lib';
 import { renderApp } from './render';
-import { auth, refused, server, signedIn } from './server';
+import { auth, server, signedIn } from './server';
 
 vi.mock('@/shared/lib/leave', () => ({ leaveTo: vi.fn() }));
 
@@ -77,25 +77,6 @@ describe('consent', () => {
       /Only a program running on this computer/,
     );
     expect(screen.getByText('127.0.0.1:53682')).toBeVisible();
-  });
-
-  it('goes to sign in again, with the same signed query, when the session is too old', async () => {
-    server.use(
-      http.post(auth('/oauth2/consent'), () =>
-        refused(403, 'SESSION_NOT_FRESH'),
-      ),
-    );
-    const { router } = renderApp(`/consent?${query()}`);
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Allow' }));
-
-    expect(
-      await screen.findByRole('heading', { name: 'Sign in to UniHub' }),
-    ).toBeVisible();
-    expect(router.state.location.pathname).toBe('/sign-in');
-    expect(router.state.location.searchStr.slice(1)).toBe(
-      new URLSearchParams(query()).toString(),
-    );
   });
 
   it('says plainly when there is no signed query to answer', async () => {
