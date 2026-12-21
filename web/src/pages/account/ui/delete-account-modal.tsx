@@ -12,13 +12,12 @@ import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { isSessionNotFresh, SignInAgain } from '@/features/sign-in-again';
 import { authClient, authError } from '@/shared/api';
 import { ErrorState } from '@/shared/ui';
 import { hasPassword, linkedAccountsQuery } from '../api/linked-accounts';
 
-// Better Auth wants the password, or for an account without one (Google) a
-// session signed in within the day (isSessionNotFresh)
+// The password, for an account that has one; an account without one
+// (Google) is deleted by its session alone
 export function DeleteAccountModal({
   opened,
   onClose,
@@ -87,16 +86,11 @@ export function DeleteAccountModal({
               {...form.getInputProps('password')}
             />
           )}
-          {remove.isError &&
-            (isSessionNotFresh(remove.error) ? (
-              <SignInAgain message={t('delete.freshSession')} />
-            ) : (
-              code !== 'INVALID_PASSWORD' && (
-                <Alert color="red" role="alert">
-                  {t('delete.failed')}
-                </Alert>
-              )
-            ))}
+          {remove.isError && code !== 'INVALID_PASSWORD' && (
+            <Alert color="red" role="alert">
+              {t('delete.failed')}
+            </Alert>
+          )}
           <Group justify="flex-end" gap="sm">
             <Button variant="default" onClick={close}>
               {t('delete.keep')}

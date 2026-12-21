@@ -24,8 +24,6 @@ export default {
   },
   deny: 'Odbij',
   failed: 'Slanje odgovora nije uspelo. Pokušaj ponovo.',
-  freshSession:
-    'Za odobravanje ekrana potrebna je prijava u poslednja 24 sata. Vratićeš se pravo ovde.',
   approved: {
     title: 'Odobreno',
     body: 'Ekran će se za trenutak sam prijaviti. Možeš da zatvoriš ovu stranicu.',

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 import { renderApp } from './render';
-import { auth, refused, server, session, signedIn, user } from './server';
+import { auth, server, session, signedIn, user } from './server';
 
 const chrome =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
@@ -208,16 +208,19 @@ describe('the account', () => {
     expect(await screen.findByText('Your account is deleted.')).toBeVisible();
   });
 
-  it('asks to sign in again when the session is too old to delete', async () => {
+  it('deletes an account without a password by its session alone', async () => {
     setUp({ accounts: ['google'] });
     const sent: unknown[] = [];
     server.use(
       http.post(auth('/delete-user'), async ({ request }) => {
         sent.push(await request.json());
-        return refused(400, 'SESSION_EXPIRED');
+        server.use(
+          http.get(auth('/get-session'), () => HttpResponse.json(null)),
+        );
+        return HttpResponse.json({ success: true, message: 'User deleted' });
       }),
     );
-    renderApp('/account');
+    const { router } = renderApp('/account');
 
     await userEvent.click(
       await screen.findByRole('button', { name: 'Delete account…' }),
@@ -230,23 +233,9 @@ describe('the account', () => {
     );
 
     expect(
-      await within(dialog).findByRole('button', { name: 'Sign in again' }),
+      await screen.findByRole('heading', { name: 'Sign in to UniHub' }),
     ).toBeVisible();
     expect(sent).toEqual([{}]);
-  });
-
-  it('asks to sign in again when the session is too old to list devices', async () => {
-    setUp({ accounts: ['google'] });
-    server.use(
-      http.get(auth('/list-sessions'), () => refused(403, 'SESSION_NOT_FRESH')),
-    );
-    renderApp('/account');
-
-    const devices = await screen.findByRole('region', {
-      name: 'Signed-in devices',
-    });
-    expect(
-      await within(devices).findByRole('button', { name: 'Sign in again' }),
-    ).toBeVisible();
+    expect(router.state.location.pathname).toBe('/sign-in');
   });
 });

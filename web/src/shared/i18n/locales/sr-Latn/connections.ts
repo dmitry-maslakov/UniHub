@@ -57,8 +57,6 @@ export default {
     required: 'Ovo je potrebno',
     number: 'Unesi broj',
   },
-  freshSession:
-    'Prijavi se ponovo da bi povezao nalog: za to treba skorašnja prijava.',
   notify: {
     connected: 'Povezano',
     removed: 'Uklonjeno',

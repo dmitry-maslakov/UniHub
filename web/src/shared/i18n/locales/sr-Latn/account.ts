@@ -44,8 +44,6 @@ export default {
     description: 'Svi pregledači i ekrani prijavljeni na tvoj nalog.',
     aria: 'Prijavljeni uređaji',
     device: '{{browser}} na sistemu {{os}}',
-    freshSession:
-      'Za pregled i odjavu uređaja potrebna je prijava u poslednja 24 sata. Vratićeš se pravo ovde.',
     unknownDevice: 'Nepoznat uređaj',
     thisDevice: 'Ovaj uređaj',
     signedIn: 'Prijava {{date}}',
@@ -89,8 +87,6 @@ export default {
     },
     keep: 'Zadrži nalog',
     action: 'Obriši nalog',
-    freshSession:
-      'Za brisanje naloga potrebna je prijava u poslednja 24 sata. Vratićeš se pravo ovde.',
     failed: 'Brisanje naloga nije uspelo. Pokušaj ponovo.',
     notify: {
       deleted: 'Tvoj nalog je obrisan.',

@@ -110,10 +110,6 @@ export default {
       body: 'Prijavi se novom lozinkom.',
     },
   },
-  signInAgain: {
-    title: 'Prijavi se ponovo da nastaviš',
-    action: 'Prijavi se ponovo',
-  },
   error: {
     INVALID_EMAIL_OR_PASSWORD:
       'Taj imejl i lozinka ne odgovaraju nijednom nalogu. Proveri oboje i pokušaj ponovo.',

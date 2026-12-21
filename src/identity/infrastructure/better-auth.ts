@@ -1,11 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { betterAuth } from 'better-auth';
-import {
-  APIError,
-  createAuthMiddleware,
-  freshSessionMiddleware,
-  isAPIError,
-} from 'better-auth/api';
+import { APIError, createAuthMiddleware, isAPIError } from 'better-auth/api';
 import { admin, bearer, deviceAuthorization, jwt } from 'better-auth/plugins';
 import { createCimdClientDiscovery } from '@better-auth/cimd';
 import { mcp } from '@better-auth/mcp';
@@ -13,7 +8,6 @@ import type { ClientMetadataResourceFetch } from '@better-auth/oauth-provider';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { setSessionCookie } from 'better-auth/cookies';
 import type { PrismaClient } from '../../generated/prisma/client.js';
-import { FRESH_AGE_SECONDS } from '../domain/fresh-session.js';
 import type { Mail, Mailer } from '../domain/mailer.js';
 import { ADMIN_ROLE } from '../domain/reader.js';
 
@@ -23,11 +17,6 @@ export const WEB_DEVICE_CLIENT = 'unihub-web';
 
 // our own apps that may sign in by QR code (device authorization)
 export const DEVICE_CLIENTS = [WEB_DEVICE_CLIENT, 'unihub-app'];
-
-// what a session does that outlasts it: approves a screen's sign-in by QR,
-// which gives that screen a session of its own, or lets an AI app in by
-// OAuth, which keeps it in by refresh tokens
-const FRESH_SESSION_PATHS = ['/device/approve', '/oauth2/consent'];
 
 // what MCP's tools take of an OAuth client: reading courses, read-only
 export const MCP_SCOPES = ['courses:read'];
@@ -178,11 +167,20 @@ export function createAuth({
         }),
     },
     socialProviders: google ? { google } : {},
-    // Better Auth's default, set here as the hub's routes check the same
-    // (FreshSession)
-    session: { freshAge: FRESH_AGE_SECONDS },
-    // users delete their own account: with their password, or a session
-    // signed in within freshAge when they have none (Google)
+    // A session lasts a year from when it was last used (its end moved on
+    // at most once a day), so whoever comes back now and then stays signed
+    // in; one not to be remembered keeps its day (FORGOTTEN_AFTER_SECONDS),
+    // never moved on while it comes by its cookie, whose dont_remember
+    // cookie stops the refresh. Nothing asks for a recent sign-in: freshAge
+    // 0 turns off every Better Auth check of it (listing sessions,
+    // unlinking a sign-in method, deleting the account)
+    session: {
+      expiresIn: 365 * 24 * 60 * 60,
+      updateAge: 24 * 60 * 60,
+      freshAge: 0,
+    },
+    // users delete their own account: with their password, or their
+    // session alone when they have none (Google)
     user: { deleteUser: { enabled: true } },
     // run once the delete has committed (Better Auth queues them after its
     // transaction), so nothing goes for a user still there
@@ -212,26 +210,13 @@ export function createAuth({
       },
     },
     hooks: {
-      // A screen approved by QR gets a session of its own, new and so
-      // fresh, and an AI app let in keeps refreshing its tokens. So only a
-      // session signed in within a day (freshAge, fresh-session.ts) does
-      // either: an old cookie someone stole doesn't, nor does a session kept
-      // alive for weeks. Before hooks all get the request as it came, before bearer()
-      // turns a token into the cookie, so the session is read through
-      // auth.api, which runs bearer() first, and left where the middleware
-      // and the endpoint look for it.
+      // Before hooks all get the request as it came, before bearer() turns a
+      // token into the cookie, so the session is read through auth.api,
+      // which runs bearer() first
       before: createAuthMiddleware(async (ctx) => {
         if (!ctx.headers) return;
-        if (FRESH_SESSION_PATHS.includes(ctx.path)) {
-          ctx.context.session = await auth.api.getSession({
-            headers: ctx.headers,
-            query: { disableRefresh: true },
-          });
-          await freshSessionMiddleware(ctx);
-        }
-        // a user with a password gives it to delete the account, whatever
-        // the age of the session (Better Auth asks for it only to skip
-        // freshness)
+        // a user with a password gives it to delete the account (Better Auth
+        // checks one only when it's sent)
         if (ctx.path === '/delete-user') {
           const session = await auth.api.getSession({
             headers: ctx.headers,

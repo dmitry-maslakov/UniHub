@@ -232,24 +232,6 @@ describe('connections', () => {
     expect(document.body.innerHTML).not.toContain(TOKEN);
   });
 
-  it('asks to sign in again when the session is not fresh', async () => {
-    hub();
-    server.use(
-      http.post(api('/me/connections/configure'), () =>
-        refused(403, 'SESSION_NOT_FRESH'),
-      ),
-    );
-    renderApp('/connections');
-
-    await openCanvas();
-    await fill();
-    await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
-
-    expect(
-      await screen.findByText(/Sign in again to connect an account/),
-    ).toBeVisible();
-  });
-
   it('connects a rejected one again with the form of its kind', async () => {
     hub({ connections: [connection({ status: 'rejected' })] });
     const bodies: unknown[] = [];

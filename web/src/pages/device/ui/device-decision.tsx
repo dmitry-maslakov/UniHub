@@ -4,7 +4,6 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { appKey, DeviceCode } from '@/entities/device';
 import { useSession } from '@/entities/session';
-import { isSessionNotFresh, SignInAgain } from '@/features/sign-in-again';
 import { authClient, authError } from '@/shared/api';
 import { authMessage } from '@/shared/lib';
 import { deviceRequest } from '../api/device-request';
@@ -44,14 +43,11 @@ export function DeviceDecision({
           {t('warning')}
         </Text>
       </Stack>
-      {answer.isError &&
-        (isSessionNotFresh(answer.error) ? (
-          <SignInAgain message={t('freshSession')} />
-        ) : (
-          <Alert color="red" role="alert">
-            {authMessage(authError(answer.error), t('failed'))}
-          </Alert>
-        ))}
+      {answer.isError && (
+        <Alert color="red" role="alert">
+          {authMessage(authError(answer.error), t('failed'))}
+        </Alert>
+      )}
       <Group grow gap="sm">
         <Button
           leftSection={<IconCheck size={18} stroke={1.75} />}

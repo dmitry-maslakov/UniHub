@@ -294,7 +294,7 @@ describe('OAuth for MCP clients', { timeout: 20_000 }, () => {
     expect(await held()).toEqual([0, 0]);
   });
 
-  it('lets an app in only from a session signed in just now', async () => {
+  it('lets an app in from a session signed in long ago', async () => {
     await signUp('cy@oauth.test', password);
     const { cookie, next } = await authorize(
       'cy@oauth.test',
@@ -306,13 +306,14 @@ describe('OAuth for MCP clients', { timeout: 20_000 }, () => {
       where: { userId: await userId('cy@oauth.test') },
       data: { createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000) },
     });
-    const stale = await post(
+    const accepted = await post(
       '/oauth2/consent',
       { accept: true, oauth_query: next.search.slice(1) },
       cookie,
-    );
-    expect(stale.status).toBe(403);
-    expect(stale.body.code).toBe('SESSION_NOT_FRESH');
+    ).expect(200);
+    const redirect = new URL(accepted.body.url as string);
+    expect(redirect.origin + redirect.pathname).toBe(REDIRECT_URI);
+    expect(redirect.searchParams.get('code')).toBeTruthy();
   });
 
   it("ends an app's refresh tokens when the user revokes its consent", async () => {
