@@ -259,6 +259,57 @@ describe('identity', { timeout: 20_000 }, () => {
     expect(await app.get(PrismaService).user.count({ where: { id } })).toBe(1);
   });
 
+  it('deletes an account without a password from a session signed in long ago', async () => {
+    const cookie = await signUp('old@uni.test');
+    const id = await userId('old@uni.test');
+    const prisma = app.get(PrismaService);
+    // as one signed up with Google: no password to give
+    await prisma.account.deleteMany({
+      where: { userId: id, providerId: 'credential' },
+    });
+    await prisma.session.updateMany({
+      where: { userId: id },
+      data: { createdAt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) },
+    });
+    await post('/delete-user', {}, cookie).expect(200);
+    expect(await prisma.user.count({ where: { id } })).toBe(0);
+  });
+
+  it("approves a screen's sign-in from a session signed in long ago", async () => {
+    const cookie = await signUp('di@uni.test');
+    // and as the hub's app sends it: the session token as Bearer
+    const { headers } = await post('/sign-in/email', {
+      email: 'di@uni.test',
+      password: 'correct horse 1',
+    }).expect(200);
+    const token = headers['set-auth-token'] as string;
+    await app.get(PrismaService).session.updateMany({
+      where: { userId: await userId('di@uni.test') },
+      data: { createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000) },
+    });
+    const code = async () => {
+      const { user_code } = (
+        await post('/device/code', { client_id: 'unihub-web' }).expect(200)
+      ).body as Record<string, string>;
+      await http()
+        .get('/api/auth/device')
+        .query({ user_code })
+        .set('cookie', cookie)
+        .expect(200);
+      return user_code;
+    };
+    await post('/device/approve', { userCode: await code() }, cookie).expect(
+      200,
+    );
+    const userCode = await code();
+    await http()
+      .post('/api/auth/device/approve')
+      .set('origin', ORIGIN)
+      .set('authorization', `Bearer ${token}`)
+      .send({ userCode })
+      .expect(200);
+  });
+
   it('prunes expired device codes when a new one is asked for', async () => {
     const prisma = app.get(PrismaService);
     const { body } = await post('/device/code', { client_id: 'unihub-web' });

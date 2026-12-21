@@ -170,8 +170,10 @@ export function createAuth({
     // A session lasts a year from when it was last used (its end moved on
     // at most once a day), so whoever comes back now and then stays signed
     // in; one not to be remembered keeps its day (FORGOTTEN_AFTER_SECONDS),
-    // never moved on. Nothing asks for a recent sign-in: freshAge 0 turns
-    // Better Auth's check off (listing sessions, deleting the account)
+    // never moved on while it comes by its cookie, whose dont_remember
+    // cookie stops the refresh. Nothing asks for a recent sign-in: freshAge
+    // 0 turns off every Better Auth check of it (listing sessions,
+    // unlinking a sign-in method, deleting the account)
     session: {
       expiresIn: 365 * 24 * 60 * 60,
       updateAge: 24 * 60 * 60,
