@@ -1,0 +1,24 @@
+name: PR title
+
+# a pull request is squashed into one commit on main, titled as it is
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  title:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if [[ ${#TITLE} -gt 72 ]]; then
+            echo "::error::The title has ${#TITLE} characters, at most 72 are allowed"
+            exit 1
+          fi
+          if [[ ! $TITLE =~ ^[A-Z] || $TITLE =~ \.$ || $TITLE =~ ^[^:]+:\  ]]; then
+            echo "::error::Start with a capital letter and a verb, with no type or area prefix and no full stop: Read a sign-in code typed on a Cyrillic keyboard"
+            exit 1
+          fi
