@@ -229,9 +229,9 @@ export class ForgeRepos extends Repos {
     return this.clones.head(repo, signal);
   }
 
-  async cached(repo: Repo, oid: string) {
+  async cached(repo: Repo, oid: string, signal: AbortSignal) {
     const forge = this.forges.get(repo.host);
-    if (!forge) return this.clones.cached(repo, oid);
+    if (!forge) return this.clones.cached(repo, oid, signal);
     const file = this.fileOf(repo, oid);
     let listing: Listing;
     try {
@@ -285,6 +285,7 @@ export class ForgeRepos extends Repos {
         if (!known.has(path)) throw new Error('no such file in the tree');
         return this.fetch(forge.rawUrl(repo, listing.oid, path), signal);
       },
+      close: async () => {},
     };
   }
 

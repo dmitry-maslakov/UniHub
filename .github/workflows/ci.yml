@@ -76,6 +76,19 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-srp tesseract-ocr-srp-latn
       - run: npm test
       - run: npm run build
+      # the git plugin's process has a file of its own in the bundle: it
+      # starts, and its guard refuses this address
+      - run: |
+          file=$(grep -l listServerRefs dist/*.main.js)
+          timeout 30 node -e '
+            const child = require("node:child_process").fork(process.argv[1]);
+            child.once("exit", () => process.exit(1));
+            child.once("message", ({ error }) => {
+              console.log(error);
+              process.exit(/is not allowed/.test(error?.message) ? 0 : 1);
+            });
+            child.send({ name: "head", input: { url: "https://127.0.0.1/a/b.git" } });
+          ' "$file"
       - run: npm run test:e2e
 
   # the web app (web/), a project of its own; the image builds it again

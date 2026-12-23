@@ -93,14 +93,18 @@ export class GitSync {
         return;
       }
       const checkout =
-        (await this.o.repos.cached(repo, head.oid)) ??
+        (await this.o.repos.cached(repo, head.oid, run.signal)) ??
         (await this.o.repos.clone(repo, run.signal, head.oid));
-      // a clone is of the branch as it is now: past head, if it moved
-      const setId = setIdOf(repo, { ...head, oid: checkout.oid }, this.o);
-      await run.set('', setId, () =>
-        this.list(run, repo, head.branch, checkout),
-      );
-      run.state = { [key]: setId };
+      try {
+        // a clone is of the branch as it is now: past head, if it moved
+        const setId = setIdOf(repo, { ...head, oid: checkout.oid }, this.o);
+        await run.set('', setId, () =>
+          this.list(run, repo, head.branch, checkout),
+        );
+        run.state = { [key]: setId };
+      } finally {
+        await checkout.close();
+      }
     });
   }
 
@@ -126,7 +130,8 @@ export class GitSync {
     });
 
     const readme = readmeOf(checkout.files);
-    if (readme)
+    // one too large to be read as a file isn't opened for its first part
+    if (readme && readme.size <= this.o.maxFileBytes)
       // as written: a repository's markdown may hold any HTML, so none is
       // made of it here
       await run.upsert({

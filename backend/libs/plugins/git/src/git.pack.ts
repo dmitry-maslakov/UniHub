@@ -62,6 +62,9 @@ export async function packedSizes(gitdir: string) {
     if (idx.readUInt32BE(0) !== 0xff744f63 || idx.readUInt32BE(4) !== 2)
       throw new Error('a pack index of another version');
     const count = idx.readUInt32BE(8 + 255 * 4);
+    // isomorphic-git leaves an object it can't inflate out of the index
+    if (count !== pack.readUInt32BE(8))
+      throw new Error('the repository could not be read whole');
     const oids = 8 + 256 * 4;
     const offsets = oids + count * 20 + count * 4;
     const large = offsets + count * 4;
