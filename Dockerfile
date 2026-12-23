@@ -1,13 +1,14 @@
 # build: every dependency, the bundle (rspack puts src and libs in dist)
 FROM node:24-slim AS build
 WORKDIR /app
-COPY package.json package-lock.json prisma.config.ts ./
-COPY prisma ./prisma
+COPY backend/package.json backend/package-lock.json backend/prisma.config.ts ./
+COPY backend/prisma ./prisma
 # postinstall generates the prisma client
 RUN npm ci
 COPY web/package.json web/package-lock.json ./web/
 RUN npm ci --prefix web
-COPY . .
+COPY backend ./
+COPY web ./web
 # shown in the web app's user menu
 ARG COMMIT_SHA=dev
 # the web app's build goes to web/dist, which the app serves
@@ -17,7 +18,7 @@ RUN npm run build && VITE_COMMIT_SHA=$COMMIT_SHA npm run build --prefix web
 FROM node:24-slim
 ENV NODE_ENV=production
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY backend/package.json backend/package-lock.json ./
 # the prisma client is in the bundle already
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY --from=build /app/dist ./dist

@@ -9,8 +9,9 @@ It runs at [unihub.rs](https://unihub.rs): read it in the browser there, or add 
 Needs Node 24+ and Docker.
 
 ```bash
-cp .env.example .env   # then set BETTER_AUTH_SECRET
 docker compose up -d   # postgres, redis and OpenSearch
+cd backend
+cp .env.example .env   # then set BETTER_AUTH_SECRET
 npm install
 npx prisma migrate dev
 npm run start:dev
@@ -19,6 +20,8 @@ npm run start:dev
 OpenSearch needs `vm.max_map_count` of at least 262144, which Docker Desktop has; on Linux, `sudo sysctl -w vm.max_map_count=262144`.
 
 ## Layout
+
+The backend is in `backend/`, the web app in `web/`, the server's stack in `deploy/`. Paths and `npm` commands below are relative to `backend/` unless they start with `web/` or `deploy/`.
 
 - `src/` — the hub: its modules (`catalog`, `ingest`, `storage`, `processing`, `plugins`, `identity`, `access`, `accounts`, `uploads`, `web`), each used by the others only through its `contracts.ts` (a lint rule checks it): its Nest module and the services it exports, injected as any provider; events (a user deleted, a run asked for, a connection removed) go over `@nestjs/cqrs`'s `EventBus`
 - `web/` — the web app (Web, below), a project of its own
@@ -38,6 +41,7 @@ A module has up to three layers, and a rule is written once, in the one that own
 ## Tests
 
 ```bash
+cd backend
 npm test               # unit specs: no database, a few seconds
 docker compose up -d   # e2e specs need postgres, redis and OpenSearch
 npm run test:e2e
