@@ -12,6 +12,7 @@ import {
 } from '../src/runs/domain/errors.js';
 import { hashOfToken } from '../src/runs/domain/run-token.js';
 import { Run } from '../src/runs/domain/run.js';
+import { LOCK_MS } from '../src/runs/infrastructure/bullmq/run-queue.js';
 import { RunRepository } from '../src/runs/infrastructure/run.repository.js';
 import { runner, runsRig, type RunsRig } from './runs-rig.js';
 import { sha256 } from './sha256.js';
@@ -84,55 +85,140 @@ describe('runs on Postgres', () => {
       expect(rig.metrics.ended_).toEqual([['wiki', 'cancelled']]);
     });
 
-    it('never take one run twice: a save over a status that moved on is refused', async () => {
+    it('never take one run twice: a save over a run that moved on is refused', async () => {
       const c1 = await rig.connect('wiki');
-      const run = (await rig.runs.request(c1, 'schedule'))!;
-      const job = { runId: run.id, connectionId: c1 };
-      const taken = await Promise.all([
-        rig.runs.take('wiki', job),
-        rig.runs.take('wiki', job),
-      ]);
-      expect(taken.filter(Boolean)).toHaveLength(1);
-      expect((await rig.row(run.id)).attempt).toBe(1);
+      const { id } = (await rig.runs.request(c1, 'schedule'))!;
+      const repository = rig.module.get(RunRepository);
+      for (const attempt of [1, 2]) {
+        const [one, other] = [
+          (await repository.find(id))!,
+          (await repository.find(id))!,
+        ];
+        const was = one.snapshot;
+        one.take(new Date(), 2);
+        other.take(new Date(), 2);
+        expect(await repository.save(one, was)).toBe(true);
+        expect(await repository.save(other, was)).toBe(false);
+        expect(await rig.row(id)).toMatchObject({ status: 'running', attempt });
+      }
     });
 
-    it('are taken again once lost, and failed once taken as often as they may be', async () => {
+    it('are taken again when their worker is gone, and failed once taken as often as they may be', async () => {
       const c1 = await rig.connect('wiki');
       const run = (await rig.runs.request(c1, 'schedule'))!;
       const job = { runId: run.id, connectionId: c1 };
-      for (let attempt = 1; attempt <= 2; attempt++) {
-        expect(await rig.runs.take('wiki', job)).not.toBeNull();
-        await rig.runs.lost(run.id);
-        expect(await rig.row(run.id)).toMatchObject({
-          status: 'queued',
-          attempt,
-        });
-      }
+      expect(await rig.runs.take('wiki', job)).not.toBeNull();
+      // one a worker let go of waits; one whose worker died is still running
+      await rig.runs.lost(run.id);
+      expect((await rig.row(run.id)).status).toBe('queued');
+      expect(await rig.runs.take('wiki', job)).not.toBeNull();
+      expect(await rig.row(run.id)).toMatchObject({
+        status: 'running',
+        attempt: 2,
+      });
       expect(await rig.runs.take('wiki', job)).toBeNull();
       expect((await rig.row(run.id)).status).toBe('failed');
       expect(rig.metrics.ended_).toEqual([['wiki', 'failed']]);
     });
 
-    it('are recovered at start: queued again once, a going one whose job is gone queued, an external one failed', async () => {
-      const c1 = await rig.connect('wiki');
-      const run = (await rig.runs.request(c1, 'schedule'))!;
-      rig.queue.waiting.clear();
-      await rig.runs.recover();
-      await rig.runs.recover();
-      expect(rig.queue.waiting.get('wiki')!.map((j) => j.runId)).toEqual([
-        run.id,
-      ]);
+    describe('recovered', () => {
+      beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }));
+      afterEach(() => void vi.useRealTimers());
+      const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
 
-      await take();
-      rig.queue.lose(run.id);
-      await rig.runs.recover();
-      expect((await rig.row(run.id)).status).toBe('queued');
+      it('are queued again, once, when their job stays gone for as long as a lock lasts', async () => {
+        const c1 = await rig.connect('wiki');
+        const run = (await rig.runs.request(c1, 'schedule'))!;
+        await take();
+        rig.queue.lose(run.id);
+        await rig.runs.recover();
+        later(LOCK_MS - 1);
+        await rig.runs.recover();
+        expect((await rig.row(run.id)).status).toBe('running');
+        expect(rig.queue.waiting.get('wiki')).toEqual([]);
 
-      const o1 = await rig.connect('acs');
-      const external = Run.queue(o1, 'schedule', new Date());
-      await rig.module.get(RunRepository).add(external);
-      await rig.runs.recover();
-      expect((await rig.row(external.id)).status).toBe('failed');
+        later(1);
+        await rig.runs.recover();
+        await rig.runs.recover();
+        expect((await rig.row(run.id)).status).toBe('queued');
+        expect(rig.queue.waiting.get('wiki')!.map((j) => j.runId)).toEqual([
+          run.id,
+        ]);
+      });
+
+      it('are left alone while their job is there, however long they go, and when it came back', async () => {
+        const c1 = await rig.connect('wiki');
+        const run = (await rig.runs.request(c1, 'schedule'))!;
+        const [job] = rig.queue.waiting.get('wiki')!;
+        // its row is seen before its job is queued
+        rig.queue.lose(run.id);
+        await rig.runs.recover();
+        await rig.queue.add('wiki', job, 60_000);
+        later(LOCK_MS);
+        await rig.runs.recover();
+        expect(rig.queue.waiting.get('wiki')).toMatchObject([
+          { runId: run.id, delayMs: 60_000 },
+        ]);
+
+        await take();
+        for (let i = 0; i < 3; i++) {
+          later(60 * 60_000);
+          await rig.runs.recover();
+        }
+        expect((await rig.row(run.id)).status).toBe('running');
+      });
+
+      it('start over once queued again, and still wait for when the source told them to come back', async () => {
+        const c1 = await rig.connect('wiki');
+        const last = (await rig.runs.request(c1, 'schedule'))!;
+        await rig.db.run.update({
+          where: { id: last.id },
+          data: {
+            status: 'failed',
+            finishedAt: new Date(),
+            retryAfter: new Date(Date.now() + 60 * 60_000),
+          },
+        });
+        const run = (await rig.runs.request(c1, 'schedule'))!;
+        rig.queue.waiting.clear();
+        await rig.runs.recover();
+        later(LOCK_MS);
+        await rig.runs.recover();
+        const [job] = rig.queue.waiting.get('wiki')!;
+        expect(job.runId).toBe(run.id);
+        expect(job.delayMs).toBeGreaterThan(59 * 60_000);
+
+        rig.queue.waiting.clear();
+        await rig.runs.recover();
+        expect(rig.queue.waiting.get('wiki')).toBeUndefined();
+      });
+
+      it("don't wait for one that can't be recovered", async () => {
+        const broken = await rig.connect('wiki');
+        const c1 = await rig.connect('wiki');
+        await rig.runs.request(broken, 'schedule');
+        const run = (await rig.runs.request(c1, 'schedule'))!;
+        rig.queue.waiting.clear();
+        const connection = rig.ports.connection.bind(rig.ports);
+        rig.ports.connection = async (id) => {
+          if (id === broken) throw new Error('its secrets do not open');
+          return connection(id);
+        };
+        await rig.runs.recover();
+        later(LOCK_MS);
+        await rig.runs.recover();
+        expect(rig.queue.waiting.get('wiki')!.map((j) => j.runId)).toEqual([
+          run.id,
+        ]);
+      });
+
+      it('fail when their connector runs elsewhere', async () => {
+        const o1 = await rig.connect('acs');
+        const external = Run.queue(o1, 'schedule', new Date());
+        await rig.module.get(RunRepository).add(external);
+        await rig.runs.recover();
+        expect((await rig.row(external.id)).status).toBe('failed');
+      });
     });
   });
 
