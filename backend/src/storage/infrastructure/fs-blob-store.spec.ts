@@ -97,6 +97,22 @@ describe('FsBlobStore', () => {
     expect(await readdir(root)).toEqual(['tmp']);
   });
 
+  it('keeps nothing of content its check refuses, and what it had before', async () => {
+    const refuse = () => {
+      throw new Error('refused');
+    };
+    const put = () =>
+      store.put(Readable.from([content]), store.maxBytes, refuse);
+
+    await expect(put()).rejects.toThrow('refused');
+    expect(await readdir(root)).toEqual(['tmp']);
+    expect(await readdir(join(root, 'tmp'))).toEqual([]);
+
+    await store.put(Readable.from([content]));
+    await expect(put()).rejects.toThrow('refused');
+    expect(sha256(await buffer(await store.get(hash)))).toBe(hash);
+  });
+
   it('removes only old temp files when it starts', async () => {
     // the first start: no temp folder yet
     await store.onModuleInit();

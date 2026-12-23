@@ -169,7 +169,7 @@ export class RunWriter {
   }
 
   // The bytes of a content id, as Have's "missing" asked for (§4): stored
-  // by their sha256, checked against the one sent, the lease renewed while
+  // by their sha256, if it's the one sent, the lease renewed while
   // they come and gone once they're in. Bytes the hub has already are
   // read through and dropped. A trusted run takes over another's lease
   // only once it ran out. A personal connection sends the bytes of its
@@ -203,15 +203,20 @@ export class RunWriter {
     const limit = ctx.trusted ? undefined : await this.bytesLeft(ctx, content);
     let put;
     try {
-      put = await this.blobs.put(this.renewing(ctx, ref.id, content), limit);
+      put = await this.blobs.put(
+        this.renewing(ctx, ref.id, content),
+        limit,
+        (hash) => {
+          const sent = typeof sha === 'function' ? sha() : sha;
+          if (sent !== undefined && sent.toLowerCase() !== hash)
+            throw new ContentHashMismatchError(contentId);
+        },
+      );
     } catch (error) {
       if (error instanceof ContentTooLargeError && limit !== undefined)
         throw new QuotaError('bytes', this.config.personalMaxBytes);
       throw error;
     }
-    const sent = typeof sha === 'function' ? sha() : sha;
-    if (sent !== undefined && sent.toLowerCase() !== put.hash)
-      throw new ContentHashMismatchError(contentId);
     await this.stored(ctx, ref.id, put.hash, put.size);
     return { hash: put.hash, stored: true };
   }
