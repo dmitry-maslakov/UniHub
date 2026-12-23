@@ -62,7 +62,11 @@ export class FsBlobStore extends BlobStore implements OnModuleInit {
     return join(this.root, hash.slice(0, 2), hash);
   }
 
-  async put(content: Readable, limit = this.maxBytes) {
+  async put(
+    content: Readable,
+    limit = this.maxBytes,
+    check?: (hash: ContentHash) => void,
+  ) {
     const maxBytes = Math.min(limit, this.maxBytes);
     const hasher = createHash('sha256');
     let size = 0;
@@ -81,6 +85,7 @@ export class FsBlobStore extends BlobStore implements OnModuleInit {
       // flush: fsync before close, so a power cut can't leave garbage under a hash
       await pipeline(content, tap, createWriteStream(tmp, { flush: true }));
       const hash = ContentHash.parse(hasher.digest('hex'));
+      check?.(hash);
       const target = this.pathOf(hash);
       // a blob of the wrong size is left over from something that went wrong
       const existing = await stat(target).catch(() => undefined);

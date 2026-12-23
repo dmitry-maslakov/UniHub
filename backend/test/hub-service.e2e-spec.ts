@@ -242,6 +242,7 @@ describe('the Hub service', () => {
     await expect(rpc.putBlob(bare())).rejects.toMatchObject({
       code: Code.DataLoss,
     });
+    expect(hub.blobs.stored.size).toBe(0);
     const right = await rpc.putBlob(blob('f@1', 'pdf'));
     expect(right.sha256).toBe(sha256('pdf'));
   });

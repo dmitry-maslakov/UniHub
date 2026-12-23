@@ -27,6 +27,7 @@ describe('RunWriter on Postgres', () => {
   let writer: RunWriter;
   let db: PrismaService;
   const outbox = { add: vi.fn() };
+  const blobs = new InMemoryBlobs({ maxBytes: 1000 });
 
   beforeAll(async () => {
     module = await Test.createTestingModule({
@@ -37,7 +38,7 @@ describe('RunWriter on Postgres', () => {
         ConnectionFacts,
         RunLog,
         { provide: Outbox, useValue: outbox },
-        { provide: BlobStore, useValue: new InMemoryBlobs({ maxBytes: 1000 }) },
+        { provide: BlobStore, useValue: blobs },
         {
           provide: catalogConfig.KEY,
           useValue: { personalMaxItems: 5, personalMaxBytes: 100 },
@@ -268,7 +269,7 @@ describe('RunWriter on Postgres', () => {
     expect(await keysOf(c)).toHaveLength(5);
   });
 
-  it("refuses bytes that don't hash to the sha256 sent, before or after them", async () => {
+  it("refuses bytes that don't hash to the sha256 sent, before or after them, and stores none", async () => {
     const run = await runOf(await connection());
     const hash = async () =>
       (
@@ -280,13 +281,13 @@ describe('RunWriter on Postgres', () => {
       writer.putBlob(
         run,
         'x@1',
-        Readable.from([Buffer.from('pdf')]),
+        Readable.from([Buffer.from('slides')]),
         sha256('other'),
       ),
     ).rejects.toMatchObject({ reason: 'CONTENT_HASH_MISMATCH' });
     let sha: string | undefined;
     async function* parts(said: string) {
-      yield Buffer.from('pdf');
+      yield Buffer.from('slides');
       // the stream's last part says it
       sha = sha256(said);
     }
@@ -294,9 +295,15 @@ describe('RunWriter on Postgres', () => {
       writer.putBlob(run, 'x@1', Readable.from(parts('other')), () => sha),
     ).rejects.toMatchObject({ reason: 'CONTENT_HASH_MISMATCH' });
     expect(await hash()).toBeNull();
+    expect(blobs.stored.has(sha256('slides'))).toBe(false);
     expect(
-      await writer.putBlob(run, 'x@1', Readable.from(parts('pdf')), () => sha),
-    ).toEqual({ hash: sha256('pdf'), stored: true });
+      await writer.putBlob(
+        run,
+        'x@1',
+        Readable.from(parts('slides')),
+        () => sha,
+      ),
+    ).toEqual({ hash: sha256('slides'), stored: true });
   });
 
   it('applies neither Complete nor a set for a partial run, and a set holds only what the run that registers it sent', async () => {
