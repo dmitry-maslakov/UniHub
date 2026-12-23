@@ -9,13 +9,21 @@ export function useSessionActions() {
   const queryClient = useQueryClient();
   const router = useRouter();
 
-  const refresh = () =>
-    queryClient.fetchQuery({ ...sessionQuery(), staleTime: 0 });
+  const refresh = async () => {
+    // one already asked for may answer from before the change
+    await queryClient.cancelQueries(sessionQuery());
+    return queryClient.fetchQuery({ ...sessionQuery(), staleTime: 0 });
+  };
 
   const signOut = async (next?: string) => {
     await authClient.signOut();
     queryClient.clear();
-    await router.navigate({ to: '/sign-in', search: { next } });
+    // the session is over: too late to ask whether to leave
+    await router.navigate({
+      to: '/sign-in',
+      search: { next },
+      ignoreBlocker: true,
+    });
   };
 
   return { refresh, signOut };
