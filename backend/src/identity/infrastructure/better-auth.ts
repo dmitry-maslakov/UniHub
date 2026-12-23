@@ -280,7 +280,18 @@ export function createAuth({
             : ctx.path === '/admin/set-user-password'
               ? (ctx.body as { userId?: string }).userId
               : undefined;
-        if (userId) await dropHeldCredentials(userId);
+        if (!userId) return;
+        const byAdmin = ctx.path === '/admin/set-user-password';
+        // Better Auth keeps the user's sessions when an admin sets the
+        // password. They end before the rest goes, so none adds a credential,
+        // and again after it, for one opened by a credential meanwhile
+        if (byAdmin) {
+          await ctx.context.internalAdapter.deleteUserSessions(userId);
+          await prisma.deviceCode.deleteMany({ where: { userId } });
+        }
+        await dropHeldCredentials(userId);
+        if (byAdmin)
+          await ctx.context.internalAdapter.deleteUserSessions(userId);
       }),
     },
     plugins: [

@@ -10,7 +10,7 @@ import { accounts, ORIGIN } from './accounts.js';
 describe('identity', { timeout: 20_000 }, () => {
   let app: INestApplication;
   const mails: Mail[] = [];
-  const { http, post, linkTo, signIn, signUp, userId } = accounts(
+  const { http, post, linkTo, signIn, signUp, userId, makeAdmin } = accounts(
     () => app,
     mails,
   );
@@ -115,6 +115,51 @@ describe('identity', { timeout: 20_000 }, () => {
     expect(session.body.user.email).toBe('cy@uni.test');
 
     await post('/device/code', { client_id: 'someone-else' }).expect(400);
+  });
+
+  it('signs a user out everywhere when an admin sets their password', async () => {
+    const cookie = await signUp('sp@uni.test');
+    const signedIn = await post('/sign-in/email', {
+      email: 'sp@uni.test',
+      password: 'correct horse 1',
+    }).expect(200);
+    const authorization = `Bearer ${signedIn.body.token}`;
+    const reads = async () => [
+      (await http().get('/api/courses').set('cookie', cookie)).status,
+      (await http().get('/api/courses').set({ authorization })).status,
+    ];
+    expect(await reads()).toEqual([200, 200]);
+    // a screen approved, its session not fetched yet
+    const code = await post('/device/code', { client_id: 'unihub-app' }).expect(
+      200,
+    );
+    const { device_code, user_code } = code.body as Record<string, string>;
+    await http()
+      .get('/api/auth/device')
+      .query({ user_code })
+      .set('cookie', cookie)
+      .expect(200);
+    await post('/device/approve', { userCode: user_code }, cookie).expect(200);
+
+    await signUp('sa@uni.test');
+    await makeAdmin('sa@uni.test');
+    const admin = await signIn('sa@uni.test', 'correct horse 1');
+    await post(
+      '/admin/set-user-password',
+      { userId: await userId('sp@uni.test'), newPassword: 'battery staple 2' },
+      admin,
+    ).expect(200);
+
+    expect(await reads()).toEqual([401, 401]);
+    const screen = await post('/device/token', {
+      grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+      device_code,
+      client_id: 'unihub-app',
+    }).expect(400);
+    expect(screen.body.error).toBe('invalid_grant');
+    // the admin stays signed in
+    await http().get('/api/courses').set('cookie', admin).expect(200);
+    await signIn('sp@uni.test', 'battery staple 2');
   });
 
   // a screen asks for a code, a signed-in phone approves it, the screen polls
