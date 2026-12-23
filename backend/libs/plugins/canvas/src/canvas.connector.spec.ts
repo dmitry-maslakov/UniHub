@@ -143,6 +143,22 @@ describe('CanvasConnector, a run', () => {
     });
   });
 
+  it("sends an announcement's, a page's and an assignment's body as its text, not in its meta", async () => {
+    const { sync } = connect();
+    const { items } = await sync();
+    const sent = (key: string) => items.find((i) => i.key === `${H}/${key}`);
+
+    expect(sent('topic:701')?.text).toBe('<p>The schedule is attached.</p>');
+    expect(sent('page:801')?.text).toBe('<p>Lectures on Mondays.</p>');
+    // read on its own, for a module links it
+    expect(sent('page:802')?.text).toBe('<p>Write a shell.</p>');
+    expect(sent('assignment:901')?.text).toBe('<p>Fork a process.</p>');
+    expect(sent('topic:701')?.meta).not.toHaveProperty('message');
+    expect(sent('page:801')?.meta).not.toHaveProperty('body');
+    expect(sent('assignment:901')?.meta).toMatchObject({ points_possible: 10 });
+    expect(sent('assignment:901')?.meta).not.toHaveProperty('description');
+  });
+
   it('names a file by its id and update, and sends its bytes; a locked one is shown with none', async () => {
     const { hub, sync } = connect();
     await sync();

@@ -72,7 +72,7 @@ interface Frame {
 }
 
 export interface RunOptions {
-  // items sent in one Upsert
+  // the most items sent in one Upsert
   batch?: number;
 }
 
@@ -135,9 +135,14 @@ export class RunContext {
 
   // sends what upsert() holds, in order
   flush(): Promise<void> {
-    const batch = this.buffer.splice(0);
-    if (!batch.length) return this.sending;
-    const sent = this.sending.then(() => this.port.upsert(batch));
+    const items = this.buffer.splice(0);
+    if (!items.length) return this.sending;
+    const sent = this.sending.then(async () => {
+      for (let i = 0; i < items.length; i += this.batch) {
+        this.signal.throwIfAborted();
+        await this.port.upsert(items.slice(i, i + this.batch));
+      }
+    });
     this.sending = sent.catch(() => undefined);
     return sent;
   }

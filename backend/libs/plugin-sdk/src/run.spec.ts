@@ -77,7 +77,8 @@ describe('RunContext', () => {
     await run.upsert(item('d'));
     await run.remove(['x']);
     expect(calls).toEqual([
-      ['upsert', ['a', 'b', 'c']],
+      ['upsert', ['a', 'b']],
+      ['upsert', ['c']],
       ['upsert', ['d']],
       ['remove', ['x']],
     ]);
@@ -351,6 +352,18 @@ describe('RunContext', () => {
       ),
     ).rejects.toThrow();
     expect(calls).toEqual([]);
+  });
+
+  it('sends no further batch once the signal aborted', async () => {
+    const { calls, port } = recording();
+    const stop = new AbortController();
+    port.upsert = async (items) => {
+      calls.push(['upsert', items.map((i) => i.key)]);
+      stop.abort();
+    };
+    const run = runOn(port, 2, stop.signal);
+    await expect(run.upsert(item('a'), item('b'), item('c'))).rejects.toThrow();
+    expect(calls).toEqual([['upsert', ['a', 'b']]]);
   });
 
   it('rejects the call that sent a batch the hub refused', async () => {

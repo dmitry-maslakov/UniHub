@@ -49,6 +49,33 @@ export const TAB_TITLES = {
 } as const;
 export type TabName = keyof typeof TAB_TITLES;
 
+// the longest text the hub takes, in characters
+const MAX_TEXT = 1024 * 1024;
+
+// a file link's key, wherever it is in the query, which HTML may write
+// with & as &amp;
+const FILE_KEY =
+  /([?&](?:amp;)?)verifier=[^&"'<>#\s]*(&(?:amp;|(?![#\w]+;)))?/gi;
+
+// A body Canvas gives as an item's text: its HTML, which the hub reads for
+// search and the web app shows as text, its file links without their key.
+// None for one with nothing in it (an editor's empty paragraph). A longer
+// one is its first part, ending in no half of a surrogate pair and no
+// unfinished tag.
+export function bodyText(body: string | null | undefined) {
+  if (!body?.replace(/<(?!img|iframe)[^<>]*>|&nbsp;|\s/gi, '')) return;
+  const html = body.replace(FILE_KEY, (_, before: string, after?: string) =>
+    after ? before : '',
+  );
+  if (html.length <= MAX_TEXT) return html;
+  return (
+    html
+      .slice(0, MAX_TEXT)
+      .replace(/[\uD800-\uDBFF]$/, '')
+      .replace(/<[^<>]*$/, '') || undefined
+  );
+}
+
 const at = (site: string, path: string) => new URL(path, site).href;
 
 export const courseItem = (
@@ -104,7 +131,7 @@ export const moduleItem = (
 export const announcementItem = (
   keys: Keys,
   course: number,
-  topic: Topic,
+  { message, ...topic }: Topic,
 ): RunItem => ({
   key: keys.topic(topic.id),
   parent: keys.tab(course, 'announcements'),
@@ -113,10 +140,15 @@ export const announcementItem = (
   url: topic.html_url,
   publishedAt: topic.posted_at ? new Date(topic.posted_at) : undefined,
   meta: raw(topic),
+  text: bodyText(message),
 });
 
 // where a page hangs: its tab's listing, or the modules that link to it
-export const pageItem = (keys: Keys, parent: string, page: Page): RunItem => ({
+export const pageItem = (
+  keys: Keys,
+  parent: string,
+  { body, ...page }: Page,
+): RunItem => ({
   key: keys.page(page.page_id),
   parent,
   type: 'page',
@@ -124,12 +156,13 @@ export const pageItem = (keys: Keys, parent: string, page: Page): RunItem => ({
   url: page.html_url,
   updatedAt: page.updated_at ? new Date(page.updated_at) : undefined,
   meta: raw(page),
+  text: bodyText(body),
 });
 
 export const assignmentItem = (
   keys: Keys,
   course: number,
-  assignment: Assignment,
+  { description, discussion_topic: topic, ...assignment }: Assignment,
 ): RunItem => ({
   key: keys.assignment(assignment.id),
   parent: keys.tab(course, 'assignments'),
@@ -137,7 +170,11 @@ export const assignmentItem = (
   title: assignment.name,
   url: assignment.html_url,
   // the dates are the user's own, section and overrides taken in
-  meta: raw(assignment),
+  meta: raw({
+    ...assignment,
+    ...(topic && { discussion_topic: { ...topic, message: undefined } }),
+  }),
+  text: bodyText(description),
 });
 
 // Canvas's own top-level folders: the course card's picture, and where

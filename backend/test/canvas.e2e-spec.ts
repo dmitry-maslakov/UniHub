@@ -174,6 +174,41 @@ describe('canvas', { timeout: 40_000 }, () => {
     expect(parent?.key.endsWith('folder:2')).toBe(true);
   });
 
+  it('gives the posts kept without a text theirs on the next run, by the requests of any run', async () => {
+    const { id } = await connect();
+    await sync(id);
+    // as a run left them that sent no text
+    await db().link.updateMany({
+      where: { connectionId: id },
+      data: { textHash: null },
+    });
+    canvas.asked = [];
+    await sync(id);
+    const asked = canvas.asked;
+
+    const textOf = async (key: string) => {
+      const { textHash } = (await view(id)).get(key)!;
+      return (
+        textHash && (await db().text.findUnique({ where: { hash: textHash } }))
+      );
+    };
+    expect(await textOf('topic:701')).toMatchObject({
+      body: '<p>The schedule is attached.</p>',
+    });
+    expect(await textOf('page:801')).toMatchObject({
+      body: '<p>Lectures on Mondays.</p>',
+    });
+    expect(await textOf('assignment:901')).toMatchObject({
+      body: '<p>Fork a process.</p>',
+    });
+    // one with no description
+    expect(await textOf('assignment:902')).toBeNull();
+
+    canvas.asked = [];
+    await sync(id);
+    expect(canvas.asked).toEqual(asked);
+  });
+
   it('keeps access to all of it while Canvas is down', async () => {
     const { id } = await connect();
     await sync(id);
