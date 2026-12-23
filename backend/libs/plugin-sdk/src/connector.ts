@@ -65,6 +65,8 @@ export interface RunItem {
   type: string;
   title?: string;
   url?: string;
+  // of its bytes; for a thing with no file, of its `text`: one that is HTML
+  // says text/html, and is read as plain text, any other is shown as sent
   mime?: string;
   size?: number;
   publishedAt?: Date;

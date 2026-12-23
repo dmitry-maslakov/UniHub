@@ -48,6 +48,11 @@ export abstract class TextFacts {
 // for one it can't read. Off the event loop: the strings are anyone's.
 export abstract class HtmlText {
   abstract textsOf(html: readonly string[]): Promise<string[]>;
+  // A page for a person to read: a blank line between its blocks (a
+  // paragraph, a table, a list), a line per item of a list, a link's address
+  // after its text (a relative one is of the page's `url`). Fails on one it
+  // can't read.
+  abstract readable(html: string, url?: string | null): Promise<string>;
 }
 
 export abstract class PluginJobQueue {

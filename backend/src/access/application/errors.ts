@@ -46,6 +46,16 @@ export class ViewBusyError extends UnavailableError {
   }
 }
 
+// more pages read out of their HTML at once than the hub reads: try again
+// shortly
+export class TextBusyError extends UnavailableError {
+  readonly reason = 'TEXT_BUSY';
+
+  constructor() {
+    super('too many posts are being read, try again shortly');
+  }
+}
+
 // the renderer failing, not the file: its worker would not start, or died
 export class RenderFailedError extends UnavailableError {
   readonly reason = 'RENDER_FAILED';

@@ -4,7 +4,7 @@ import { bootApp } from './app.js';
 
 // The web's API types are generated from web/openapi.json (npm run
 // api:generate in web/), so a route or a schema changed here and not there
-// fails. To take a change: npm run test:e2e -- -u test/openapi.e2e-spec.ts,
+// fails. To take a change: npm run test:e2e -- test/openapi.e2e-spec.ts -u,
 // then regenerate the types.
 
 describe('the OpenAPI document', () => {

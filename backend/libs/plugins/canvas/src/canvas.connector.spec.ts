@@ -150,6 +150,11 @@ describe('CanvasConnector, a run', () => {
 
     expect(sent('topic:701')?.text).toBe('<p>The schedule is attached.</p>');
     expect(sent('page:801')?.text).toBe('<p>Lectures on Mondays.</p>');
+    expect(sent('topic:701')?.mime).toBe('text/html');
+    expect(sent('page:801')?.mime).toBe('text/html');
+    expect(sent('assignment:901')?.mime).toBe('text/html');
+    // of its text: none without one
+    expect(sent('assignment:902')?.mime).toBeUndefined();
     // read on its own, for a module links it
     expect(sent('page:802')?.text).toBe('<p>Write a shell.</p>');
     expect(sent('assignment:901')?.text).toBe('<p>Fork a process.</p>');

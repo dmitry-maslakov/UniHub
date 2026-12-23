@@ -35,7 +35,7 @@ export class ItemsController {
   @ApiOkResponse({
     type: PostTextResponse,
     description:
-      'the text its connector sent with the item; none (404) for one without',
+      'the text its connector sent with the item, HTML as plain text; none (404) for one without',
   })
   text(
     @CurrentUserId() userId: string,

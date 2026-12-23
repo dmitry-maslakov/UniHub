@@ -201,6 +201,7 @@ describe('PmwikiConnector', () => {
       const sent = hub.history(id)[0];
       expect(sent.items.find((i) => i.key === `${algebra}#wikitext`)).toEqual({
         key: `${algebra}#wikitext`,
+        mime: 'text/html',
         parent: algebra,
         type: 'post',
         title: 'Algebra, Software engineering, I year (Ana Anić)',

@@ -108,6 +108,7 @@ const JOB_OPTIONS: DefaultJobOptions = {
     MemberReads,
     WaitingContents,
     SearchTexts,
+    HtmlTextModule,
   ],
 })
 export class ProcessingModule {}

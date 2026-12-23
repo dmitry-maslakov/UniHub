@@ -450,6 +450,7 @@ export class Sync {
       title: course.name,
       url: course.url,
       ...(at && { publishedAt: at }),
+      mime: 'text/html',
       text: read.page.body,
     });
     for (const doc of files) {

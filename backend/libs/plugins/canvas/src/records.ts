@@ -57,11 +57,10 @@ const MAX_TEXT = 1024 * 1024;
 const FILE_KEY =
   /([?&](?:amp;)?)verifier=[^&"'<>#\s]*(&(?:amp;|(?![#\w]+;)))?/gi;
 
-// A body Canvas gives as an item's text: its HTML, which the hub reads for
-// search and the web app shows as text, its file links without their key.
-// None for one with nothing in it (an editor's empty paragraph). A longer
-// one is its first part, ending in no half of a surrogate pair and no
-// unfinished tag.
+// A body Canvas gives as an item's text: its HTML, its file links without
+// their key. None for one with nothing in it (an editor's empty paragraph).
+// A longer one is its first part, ending in no half of a surrogate pair and
+// no unfinished tag.
 export function bodyText(body: string | null | undefined) {
   if (!body?.replace(/<(?!img|iframe)[^<>]*>|&nbsp;|\s/gi, '')) return;
   const html = body.replace(FILE_KEY, (_, before: string, after?: string) =>
@@ -75,6 +74,12 @@ export function bodyText(body: string | null | undefined) {
       .replace(/<[^<>]*$/, '') || undefined
   );
 }
+
+// a body as an item's fields: its text, and that it is HTML
+const textOf = (body: string | null | undefined) => {
+  const text = bodyText(body);
+  return text === undefined ? {} : { text, mime: 'text/html' };
+};
 
 const at = (site: string, path: string) => new URL(path, site).href;
 
@@ -140,7 +145,7 @@ export const announcementItem = (
   url: topic.html_url,
   publishedAt: topic.posted_at ? new Date(topic.posted_at) : undefined,
   meta: raw(topic),
-  text: bodyText(message),
+  ...textOf(message),
 });
 
 // where a page hangs: its tab's listing, or the modules that link to it
@@ -156,7 +161,7 @@ export const pageItem = (
   url: page.html_url,
   updatedAt: page.updated_at ? new Date(page.updated_at) : undefined,
   meta: raw(page),
-  text: bodyText(body),
+  ...textOf(body),
 });
 
 export const assignmentItem = (
@@ -174,7 +179,7 @@ export const assignmentItem = (
     ...assignment,
     ...(topic && { discussion_topic: { ...topic, message: undefined } }),
   }),
-  text: bodyText(description),
+  ...textOf(description),
 });
 
 // Canvas's own top-level folders: the course card's picture, and where

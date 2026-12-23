@@ -299,6 +299,7 @@ export class Crawl {
       title: page.title,
       url: url.href,
       ...(dated && { publishedAt: dated }),
+      mime: 'text/html',
       text: page.body,
     });
     await run.flush();

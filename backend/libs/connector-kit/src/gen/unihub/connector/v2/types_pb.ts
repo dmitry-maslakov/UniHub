@@ -470,6 +470,9 @@ export type Item = Message<"unihub.connector.v2.Item"> & {
   url?: string | undefined;
 
   /**
+   * of its bytes, or of its text when it has no bytes: text/html is read as
+   * plain text, any other text is shown as sent
+   *
    * @generated from field: optional string mime = 6;
    */
   mime?: string | undefined;
