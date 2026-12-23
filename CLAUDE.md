@@ -18,7 +18,7 @@ Declined:
 - TypedSQL for the text queries: generating needs a live database, the client is generated on install (#35)
 - graceful gRPC shutdown: Nest has no timeout for it (and no `unwrap()` for gRPC to add one), so one stalled upload would hold up the whole shutdown; uploads are cut instead, which is safe (sha256 at the end, the connector resends)
 - swagger CLI plugin via `PluginMetadataGenerator`: explicit `@ApiProperty` instead
-- `protoPath` from `import.meta.dirname`: rspack bundles, so it's `process.cwd()`; Docker WORKDIR must be the repo root
+- `protoPath` from `import.meta.dirname`: rspack bundles, so it's `process.cwd()`; Docker WORKDIR must hold the contents of `backend/`
 - connector token mapping to (portal, account): env tokens get replaced by API keys (#33), not extended
 - portal courses not linked to a course, of a portal read as shared: nobody reads them through the API, admins included. A portal read with users' own accounts shows its own to whoever's account sees them, and a public one each course to everyone (its content is public), as courses of their own (README, Portal accounts, Public portals)
 - tests of Better Auth's own device flow cases (deny, expiry, reuse)

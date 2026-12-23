@@ -1,6 +1,6 @@
 # compiled output
-/backend/dist
-/backend/node_modules
+dist
+node_modules
 /backend/build
 
 # Logs
@@ -12,7 +12,7 @@ npm-debug.log*
 .DS_Store
 
 # Tests
-/backend/coverage
+coverage
 
 # IDEs and editors
 /.idea
@@ -31,10 +31,11 @@ npm-debug.log*
 
 *.tsbuildinfo
 
-/backend/src/generated/prisma
+src/generated/prisma
 
-# file content
+# file content; the root one is from before backend/
 /backend/data
+/data
 
 # local redis snapshot
 dump.rdb
