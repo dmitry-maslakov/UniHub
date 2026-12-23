@@ -594,3 +594,7 @@ Labels come from fixed sets (queues, states, portals, the plugins turned on, out
 - no backup: the index is made of postgres alone, so `backup.sh` leaves out the `osdata` volume. Restored onto a new server, or with `osdata` lost, the reconcile fills the index again, as in the backfill above
 - upgrading a hub that ran without search, or with search by meaning: set `OPENSEARCH_URL` in `deploy/.env` (and in the env of anything else that runs the image, the `models` run too: the app no longer boots without it), set `vm.max_map_count` as above, then `docker compose -f deploy/compose.yml up -d --remove-orphans` (the embedder and reranker containers go) and `docker volume rm unihub_models`. An index named for a model (`unihub-texts-g1-<model>-<dims>`, `unihub-records-g1-…`) is no longer used: delete it as an old generation; a hub that had only that one backfills the BM25 index from scratch
 - a snippet is plain text with whatever HTML its file had (REST API, Search): a web page shows it as text (`textContent`), never as HTML, or a file's markup runs in the page
+
+## Licence
+
+[AGPL-3.0-only](LICENSE): anyone may use, change and share the code; whoever distributes it, or runs a changed version for others over a network, must offer them its source.
