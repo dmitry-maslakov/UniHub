@@ -29,7 +29,8 @@ const byName = new Intl.Collator('und', { numeric: true });
 const itemsSql = (reader: Reader, under: Under, page: Prisma.Sql) => Prisma.sql`
   WITH ${readSql(reader, under)}
   SELECT m."itemId" AS id, m."rootId", m."parentId", m.type, m.title, m.url,
-    m."publishedAt", m."sourceUpdatedAt", m.meta, m.attrs, m."textHash"
+    m."publishedAt", m."sourceUpdatedAt", m.meta, m.attrs, m."textHash",
+    m.mime
   FROM m WHERE NOT EXISTS (SELECT 1 FROM ct WHERE ct."itemId" = m."itemId")
   ORDER BY m."publishedAt" DESC NULLS LAST, m."itemId"
   ${page}`;

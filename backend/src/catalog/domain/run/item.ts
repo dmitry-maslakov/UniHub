@@ -4,7 +4,8 @@ import { InvalidItemError } from './errors.js';
 // An item as a run sends it (connectors-v3.md, §6; hub.proto's Item, as a
 // transport reads it): its key in the connector's keys, its parent's key,
 // what it is, and what may depend on who looks. contentId names its bytes;
-// an item without one has none to download (a closed file, a post).
+// an item without one has none to download (a closed file, a post). mime is
+// of its bytes, or of its text for one without bytes.
 export interface ItemInput {
   key: string;
   parent?: string;

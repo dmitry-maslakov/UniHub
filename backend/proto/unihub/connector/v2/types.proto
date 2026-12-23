@@ -162,6 +162,8 @@ message Item {
   string type = 3;
   optional string title = 4;
   optional string url = 5;
+  // of its bytes, or of its text when it has no bytes: text/html is read as
+  // plain text, any other text is shown as sent
   optional string mime = 6;
   optional int64 size = 7;
   optional google.protobuf.Timestamp published_at = 8;

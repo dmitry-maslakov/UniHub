@@ -115,6 +115,10 @@ export class PlainHtmlText extends HtmlText {
     this.read.push([...html]);
     return [...html];
   }
+
+  async readable(html: string) {
+    return html;
+  }
 }
 
 // one tree per content, as saved

@@ -197,7 +197,7 @@ export class ItemResponse implements ItemView {
 export class PostTextResponse {
   @ApiProperty({
     description:
-      "the item's text as its connector sent it, plain text: render it as text",
+      "the item's text: what its connector sent as HTML is plain text here, a blank line between paragraphs, a link's address after its text; any other text (a README's markdown) is as it was sent. Render it as text",
   })
   text!: string;
 }

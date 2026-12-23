@@ -709,7 +709,7 @@ export interface components {
             hasContent: boolean;
         };
         PostTextResponse: {
-            /** @description the item's text as its connector sent it, plain text: render it as text */
+            /** @description the item's text: what its connector sent as HTML is plain text here, a blank line between paragraphs, a link's address after its text; any other text (a README's markdown) is as it was sent. Render it as text */
             text: string;
         };
         TextInfoResponse: {
@@ -1379,7 +1379,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description the text its connector sent with the item; none (404) for one without */
+            /** @description the text its connector sent with the item, HTML as plain text; none (404) for one without */
             200: {
                 headers: {
                     [name: string]: unknown;

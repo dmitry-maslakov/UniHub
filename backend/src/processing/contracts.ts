@@ -8,11 +8,12 @@ export { MODELS_QUEUE } from './infrastructure/models.queue.js';
 export { exitCodeFor, pendingJobs } from './infrastructure/models.pending.js';
 export { LEFT_OUT, type LeftOut } from './domain/unpacking.js';
 export type { RecordKind } from './domain/records.js';
-// what access reads: the texts and trees, what waits for a processor, and
-// the search
+// what access reads: the texts and trees, HTML as text, what waits for a
+// processor, and the search
 export { TextReads } from './infrastructure/read/texts.read.js';
 export { MemberReads } from './infrastructure/read/members.read.js';
 export { WaitingContents } from './application/waiting-contents.js';
+export { HtmlText } from './application/ports.js';
 export { SearchTexts } from './application/search-texts.js';
 export {
   type ContainedMember,

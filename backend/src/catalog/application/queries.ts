@@ -63,8 +63,10 @@ export interface CourseItemDto {
   sourceUpdatedAt: Date | null;
   meta: Json | null;
   attrs: Json | null;
-  // its text (CourseReads.text()), when the connector sent one
+  // its text (CourseReads.text()), when the connector sent one, and the
+  // text's media type, when it said it
   textHash: string | null;
+  mime: MediaType | null;
 }
 
 // An item under a top item with content: a link of it the reader reads

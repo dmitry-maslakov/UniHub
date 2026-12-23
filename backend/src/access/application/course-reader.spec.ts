@@ -1,4 +1,5 @@
 import { Readable } from 'node:stream';
+import { Logger } from '@nestjs/common';
 import { MediaType } from '@app/kernel';
 import { InMemoryBlobs } from '../../../test/in-memory-blobs.js';
 import { sha256 } from '../../../test/sha256.js';
@@ -8,10 +9,25 @@ import type {
   Reader,
 } from '../../catalog/contracts.js';
 import type { ConnectionReads } from '../../connections/contracts.js';
-import type { MemberReads, TextReads } from '../../processing/contracts.js';
+import type {
+  HtmlText,
+  MemberReads,
+  TextReads,
+} from '../../processing/contracts.js';
 import { readableOn } from './access.fakes.js';
-import { CourseReader, MAX_WAITING, VIEW_SLOTS } from './course-reader.js';
-import { NotReadableError, NotViewableError, ViewBusyError } from './errors.js';
+import {
+  CourseReader,
+  MAX_PAGES_WAITING,
+  MAX_WAITING,
+  PAGE_SLOTS,
+  VIEW_SLOTS,
+} from './course-reader.js';
+import {
+  NotReadableError,
+  NotViewableError,
+  TextBusyError,
+  ViewBusyError,
+} from './errors.js';
 import { PageRenderer } from './renderer.js';
 
 // The reader's own guards; what a user may read is access.e2e's
@@ -54,19 +70,39 @@ class FakeRenderer extends PageRenderer {
   }
 }
 
-function reader(renderer: PageRenderer = new FakeRenderer()) {
-  const reads = {
+// posts by id, their text as the connector sent it and its type
+const posts: Record<string, { mime: string | null; text: string }> = {
+  page: { mime: 'text/html', text: '<p>one</p><p>two</p>' },
+  readme: { mime: null, text: '# Labs\n\n<b>a</b>' },
+  notes: { mime: 'text/markdown', text: '*a* <b>b</b>' },
+};
+
+function reader(
+  renderer: PageRenderer = new FakeRenderer(),
+  readable: HtmlText['readable'] = async (html, url) =>
+    `read at ${url}: ${html}`,
+) {
+  const reads: object = {
     file: async (_: Reader, itemId: string) =>
       files.find((f) => f.id === itemId && f.rootId === 'os-2026') ?? null,
+    item: async (_: Reader, id: string) =>
+      posts[id] && {
+        id,
+        url: `https://wiki.test/${id}`,
+        mime: posts[id].mime,
+        textHash: id,
+      },
+    text: async (hash: string) => posts[hash].text,
   };
   const blobs = new InMemoryBlobs({ holding: [content, picture] });
   return {
     blobs,
     reader: new CourseReader(
-      reads as unknown as CourseReads,
+      reads as CourseReads,
       {} as ConnectionReads,
       {} as TextReads,
       {} as MemberReads,
+      { readable } as HtmlText,
       readableOn({ reads }),
       blobs,
       renderer,
@@ -89,6 +125,62 @@ describe('CourseReader', () => {
         new NotReadableError('file'),
       );
     }
+  });
+
+  it('reads HTML a connector sent as plain text, and any other text as it is', async () => {
+    const { reader: r } = reader();
+    expect(await r.itemText('ana', 'page')).toEqual({
+      text: 'read at https://wiki.test/page: <p>one</p><p>two</p>',
+    });
+    for (const id of ['readme', 'notes'])
+      expect(await r.itemText('ana', id)).toEqual({ text: posts[id].text });
+  });
+
+  it('answers HTML it could not read as it was sent, and logs why', async () => {
+    const warn = vi
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    const failing = reader(undefined, async () => {
+      throw new Error('nested too deep');
+    });
+    expect(await failing.reader.itemText('ana', 'page')).toEqual({
+      text: posts.page.text,
+    });
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('nested too deep'),
+    );
+    warn.mockRestore();
+
+    // nor is one it finds no words in answered empty
+    const blank = reader(undefined, async () => '');
+    expect(await blank.reader.itemText('ana', 'page')).toEqual({
+      text: posts.page.text,
+    });
+  });
+
+  it('reads a few pages at once, the rest wait, and a long queue is refused', async () => {
+    let reading = 0;
+    let most = 0;
+    const gate = Promise.withResolvers<void>();
+    const { reader: r } = reader(undefined, async (html) => {
+      reading += 1;
+      most = Math.max(most, reading);
+      await gate.promise;
+      reading -= 1;
+      return html;
+    });
+    const asked = Array.from({ length: PAGE_SLOTS + MAX_PAGES_WAITING }, () =>
+      r.itemText('ana', 'page'),
+    );
+    await vi.waitFor(() => expect(reading).toBe(PAGE_SLOTS));
+    await expect(r.itemText('ana', 'page')).rejects.toBeInstanceOf(
+      TextBusyError,
+    );
+    // a text that isn't HTML needs none of it
+    await r.itemText('ana', 'readme');
+    gate.resolve();
+    await Promise.all(asked);
+    expect(most).toBe(PAGE_SLOTS);
   });
 
   it('refuses an image or a PDF past its limit, without reading on', async () => {

@@ -69,7 +69,7 @@ export class CourseTools {
   @Tool({
     name: 'read_item',
     description:
-      "One item, as list_items lists it, with its text (`text`, null without one): open a post search found, or a file's `parentId`.",
+      "One item, as list_items lists it, with its text (`text`, null without one; a page's HTML as plain text): open a post search found, or a file's `parentId`.",
     parameters: post,
     annotations: readOnly,
   })

@@ -341,6 +341,7 @@ describe('WebsiteConnector', () => {
         type: 'notice',
         title: 'A page',
         url: `${SITE}/p/a`,
+        mime: 'text/html',
         text: TEXT,
       });
     });

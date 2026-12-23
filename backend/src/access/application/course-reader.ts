@@ -1,5 +1,5 @@
 import { basename } from 'node:path';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import pLimit from 'p-limit';
 import { readUpTo } from '@app/plugin-sdk';
 import {
@@ -8,9 +8,18 @@ import {
   type Reader,
 } from '../../catalog/contracts.js';
 import { ConnectionReads } from '../../connections/contracts.js';
-import { MemberReads, TextReads } from '../../processing/contracts.js';
+import {
+  HtmlText,
+  MemberReads,
+  TextReads,
+} from '../../processing/contracts.js';
 import { BlobStore } from '../../storage/contracts.js';
-import { NotReadableError, NotViewableError, ViewBusyError } from './errors.js';
+import {
+  NotReadableError,
+  NotViewableError,
+  TextBusyError,
+  ViewBusyError,
+} from './errors.js';
 import { noCoursesNote } from './no-courses.js';
 import type { FilesAt, Page, TextAt, ViewAt } from './page.js';
 import { Readable } from './readable.js';
@@ -26,20 +35,28 @@ import {
 
 export const VIEW_SLOTS = 2;
 export const MAX_WAITING = 8;
+export const PAGE_SLOTS = 4;
+export const MAX_PAGES_WAITING = 32;
 
 // What a user reads, for every way in (REST, MCP): each course, item or
 // file checked as readable.ts says, then read from its owner.
 @Injectable()
 export class CourseReader {
+  private readonly logger = new Logger(CourseReader.name);
   // pictures drawn at once: each can hold a PDF's bytes three times over and
   // up to 2 GiB of WebAssembly memory, so a few, and a short queue behind
   private readonly slots = pLimit(VIEW_SLOTS);
+
+  // pages read out of their HTML at once, each in a thread and a heap of
+  // its own
+  private readonly pages = pLimit(PAGE_SLOTS);
 
   constructor(
     private readonly reads: CourseReads,
     private readonly connections: ConnectionReads,
     private readonly textReads: TextReads,
     private readonly memberReads: MemberReads,
+    private readonly html: HtmlText,
     private readonly readable: Readable,
     private readonly blobs: BlobStore,
     private readonly renderer: PageRenderer,
@@ -97,13 +114,30 @@ export class CourseReader {
     return itemView(await this.readable.item(reader, itemId));
   }
 
-  // an item's text, as its connector sent it
+  // an item's text: HTML, when its connector says it is, as plain text, any
+  // other as it was sent
   async itemText(userId: string, itemId: string) {
     const reader = await this.readable.reader(userId);
-    const { textHash } = await this.readable.item(reader, itemId);
+    const { textHash, mime, url } = await this.readable.item(reader, itemId);
     const text = textHash === null ? null : await this.reads.text(textHash);
     if (text === null) throw new NotReadableError('item');
-    return { text };
+    return {
+      text: mime === 'text/html' ? await this.plain(itemId, text, url) : text,
+    };
+  }
+
+  // HTML that can't be read, or has no words in it, as it was sent: a post
+  // with a text is never answered empty
+  private async plain(itemId: string, html: string, url: string | null) {
+    if (this.pages.pendingCount >= MAX_PAGES_WAITING) throw new TextBusyError();
+    try {
+      return (await this.pages(() => this.html.readable(html, url))) || html;
+    } catch (error) {
+      this.logger.warn(
+        `item ${itemId}: its HTML is answered as sent: ${(error as Error).message}`,
+      );
+      return html;
+    }
   }
 
   // a page of a course's files, or those right under the item named

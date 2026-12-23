@@ -82,7 +82,8 @@ describe('REST API', { timeout: 20_000 }, () => {
           title: 'post new',
           publishedAt: new Date('2026-10-20'),
           meta: { body: 'html of new' },
-          text: 'text of new',
+          mime: 'text/html',
+          text: '<p>text of <b>new</b></p><p>and <a href="https://x.test/more">more</a></p>',
         },
         { key: 'lectures', parent: 'c1', type: 'folder', title: 'lectures' },
         {
@@ -243,14 +244,14 @@ describe('REST API', { timeout: 20_000 }, () => {
     await get('/api/items/not-an-id', student).expect(400);
   });
 
-  it("answers an item's text, as its connector sent it", async () => {
+  it("answers an item's text, HTML as plain text", async () => {
     const [newest] = (
       await get(`/api/courses/${SYS}/items`, student).expect(200)
     ).body;
 
     expect(
       (await get(`/api/items/${newest.id}/text`, student).expect(200)).body,
-    ).toEqual({ text: 'text of new' });
+    ).toEqual({ text: 'text of new\n\nand more (https://x.test/more)' });
     await get(`/api/items/${newest.id}/text`, stranger).expect(404);
     await get('/api/items/not-an-id/text', student).expect(400);
   });
