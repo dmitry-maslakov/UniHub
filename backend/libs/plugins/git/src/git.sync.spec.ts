@@ -46,6 +46,7 @@ describe('GitSync', () => {
     const run = await sync(a);
 
     expect(run.status).toBe('succeeded');
+    expect(forge.closed).toBe(1);
     expect(run.setsUsed).toEqual([
       {
         scope: '',
@@ -182,5 +183,19 @@ describe('GitSync', () => {
     expect(run.fails).toMatchObject([{ scope: '', kind: 'forbidden' }]);
     expect(keys('a')).toEqual([]);
     expect(forge.heads).toBe(1);
+  });
+
+  it("doesn't open a README past a file's limit", async () => {
+    forge.push(LABS, 'c1', {
+      'README.md': 'a'.repeat(1024 * 1024 + 1),
+      'a.c': 'a',
+    });
+    const a = connect('a', LABS);
+
+    const run = await sync(a);
+
+    expect(run.status).toBe('succeeded');
+    expect(forge.opened).toEqual(['a.c']);
+    expect(keys('a')).not.toContain(readmeKeyOf(labs));
   });
 });

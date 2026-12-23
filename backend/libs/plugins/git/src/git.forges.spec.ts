@@ -88,9 +88,9 @@ describe('ForgeRepos on GitHub', () => {
 
   it('keeps the listing: the same commit is read again with no request', async () => {
     const listed = github();
-    expect(await repos.cached(ANA, OID)).toBeNull();
+    expect(await repos.cached(ANA, OID, signal)).toBeNull();
     await repos.clone(ANA, signal, OID);
-    const again = await repos.cached(ANA, OID);
+    const again = await repos.cached(ANA, OID, signal);
     expect(again?.files.map((f) => f.path)).toEqual(['labs/a b.c']);
     expect(listed()).toBe(1);
   });

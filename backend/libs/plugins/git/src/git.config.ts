@@ -36,7 +36,8 @@ export const gitSettings = z
     // past this much in all, a repository's files are left out, by path
     GIT_MAX_READ_MB: positive(1024),
     // a clone (GitLab and others, not read through their API) that would
-    // be more is given up
+    // be more is given up; past 200 the process that reads one gets 4 MB of
+    // memory more for each (README, Deploy)
     GIT_MAX_REPO_MB: positive(200),
     // names neither the hub nor whoever runs it
     GIT_USER_AGENT: z.string().min(1).default('course-sync'),
