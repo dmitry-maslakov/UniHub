@@ -4,6 +4,7 @@ See @AGENTS.md as well.
 
 - Nest's (and the libraries') documented way first; nothing hand-rolled when a standard way exists
 - issue per change, branch `feat/<issue>-<name>`, commits under the owner's name without AI trailers
+- a PR is one change and is squashed into one commit on `main`, titled as the PR: English, an imperative verb first, a capital letter, at most 72 characters, no type or area prefix (`feat(web):`, `Canvas:`), no full stop (`pr-title.yml` checks it). The title names the change, never its occasion ("review fixes", "phase 2")
 - PR descriptions: `Closes #N` and 2–4 short bullets, no signature
 - every PR gets one independent reviewer with no context but the diff, covering correctness, Nest and library canon, and architecture; agreed fixes go in, then the PR is merged right away. A declined point goes under Declined only if a later review would raise it again
 - connectors for private portals never go into this repo; they run elsewhere and talk gRPC. Ones for public, documented platforms (Canvas) may, with all that belongs to one school (its address, tokens) in env only and made-up hosts and courses in fixtures
