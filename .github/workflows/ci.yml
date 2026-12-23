@@ -6,8 +6,11 @@ on:
   pull_request:
 
 jobs:
-  check:
+  backend:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
 
     services:
       postgres:
@@ -53,9 +56,11 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: backend/package-lock.json
       - run: npm ci
       - uses: bufbuild/buf-action@v1
         with:
+          input: backend
           lint: true
           # the module has no BSR to push to
           format: false

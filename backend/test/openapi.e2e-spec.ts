@@ -21,7 +21,7 @@ describe('the OpenAPI document', () => {
       .get('/api/docs-json')
       .expect(200);
     await expect(`${JSON.stringify(body, null, 2)}\n`).toMatchFileSnapshot(
-      '../web/openapi.json',
+      '../../web/openapi.json',
     );
   });
 });
