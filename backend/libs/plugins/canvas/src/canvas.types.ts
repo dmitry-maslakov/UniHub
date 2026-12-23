@@ -1,5 +1,5 @@
 // The fields of Canvas's REST answers the connector reads
-// (canvas.instructure.com/doc/api). An item's raw keeps the whole object.
+// (canvas.instructure.com/doc/api). An item's meta keeps the rest of the object.
 
 export interface Course {
   id: number;
@@ -42,6 +42,8 @@ export interface Topic {
   title: string;
   html_url: string;
   posted_at: string | null;
+  // HTML, as the bodies of pages and assignments are
+  message?: string | null;
   attachments?: CanvasFile[];
 }
 
@@ -50,6 +52,8 @@ export interface Page {
   // its url name in the course
   url: string;
   title: string;
+  // left out while the page is locked for the token's user
+  body?: string | null;
   updated_at?: string;
   html_url: string;
 }
@@ -58,6 +62,9 @@ export interface Assignment {
   id: number;
   name: string;
   html_url: string;
+  description?: string | null;
+  // of a graded discussion: its topic, whose message the description repeats
+  discussion_topic?: { id: number; message?: string | null };
   due_at?: string | null;
 }
 

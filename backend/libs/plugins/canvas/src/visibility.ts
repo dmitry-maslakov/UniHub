@@ -4,7 +4,7 @@ import type { Json } from '@app/plugin-sdk';
 // lands on the user's link (dates of a section, an assignment only they
 // have). What says how the user stands (read or not, their submission, how
 // far they got through a module) would change a link between two runs for
-// nothing, and a post's text is every string it holds: it stays out.
+// nothing: it stays out.
 
 // The user's own state: read or not, subscribed, what they may do, locked
 // for them, their submission, how far they got through a module (its
