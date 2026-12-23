@@ -124,7 +124,7 @@ export class UserRuns {
     } finally {
       const found = await this.runs.find(run.id);
       if (found?.active) {
-        const was = found.snapshot.status;
+        const was = found.snapshot;
         found.fail(
           String((error as Error)?.message ?? error).slice(0, 1000),
           new Date(),

@@ -11,6 +11,9 @@ export const runQueueName = (connectorId: string) => `runs-${connectorId}`;
 
 const RUN = 'run';
 
+// how long a job's lock lasts unless its worker renews it
+export const LOCK_MS = 30_000;
+
 // The built-in connectors' queues in BullMQ: one per connector, on the
 // app's Redis client. A run's job is its run's id, so one run is queued
 // once. Jobs leave Redis as they end: their history is the Run table's.
@@ -48,7 +51,7 @@ export class RunQueue implements OnApplicationShutdown {
       connection: this.redis,
       // renewed by the worker while the run goes; BullMQ never fails a
       // stalled one before the run's own count of tries does
-      lockDuration: 30_000,
+      lockDuration: LOCK_MS,
       maxStalledCount: this.config.maxAttempts + 1,
       concurrency: this.config.concurrency,
     });

@@ -87,10 +87,12 @@ export class RunRepository {
     return row && toRun(row);
   }
 
-  async save(run: Run, was: RunStatus) {
+  // False, and nothing saved, when the run moved on since it was read as
+  // `was`: it changed its status, or was taken again
+  async save(run: Run, was: Readonly<RunState>) {
     const s = run.snapshot;
     const { count } = await this.txHost.tx.run.updateMany({
-      where: { id: s.id, status: was },
+      where: { id: s.id, status: was.status, attempt: was.attempt },
       data: {
         status: s.status,
         tokenHash: s.tokenHash,

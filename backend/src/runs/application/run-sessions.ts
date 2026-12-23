@@ -82,7 +82,7 @@ export class RunSessions {
     });
     const run = await this.runs.find(ctx.runId);
     if (run?.active) {
-      const was = run.snapshot.status;
+      const was = run.snapshot;
       run.finish(partial, new Date());
       if (await this.runs.save(run, was))
         this.metrics.ended(session.connectorId, run.snapshot.status);

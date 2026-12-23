@@ -14,12 +14,12 @@ import {
   notBefore,
   Run,
   runState,
-  type RunStatus,
+  type RunState,
   type RunTrigger,
 } from '../domain/run.js';
 import { hubStarts, type Runner } from '../domain/runner.js';
 import { runsConfig } from '../runs.config.js';
-import { RunQueue } from '../infrastructure/bullmq/run-queue.js';
+import { LOCK_MS, RunQueue } from '../infrastructure/bullmq/run-queue.js';
 import { ConnectionReads } from '../../connections/contracts.js';
 import { RunMetrics } from '../infrastructure/run-metrics.js';
 import { RunRepository } from '../infrastructure/run.repository.js';
@@ -44,6 +44,9 @@ const json = (value: unknown) => JSON.stringify(value);
 @Injectable()
 export class Runs {
   private readonly logger = new Logger(Runs.name);
+  // when recover() first found a run's job gone, by the run as it then was
+  // (lostKey): one queued again or taken since starts over
+  private missing = new Map<string, number>();
 
   constructor(
     private readonly runs: RunRepository,
@@ -67,7 +70,7 @@ export class Runs {
     const runner = await this.connections.runner(connection.connectorId);
     if (!runner || !hubStarts(runner)) return null;
     const now = new Date();
-    const last = await this.runs.lastEnded(connectionId);
+    const delayMs = await this.delayOf(connectionId, now);
     const run = Run.queue(connectionId, trigger, now);
     try {
       await this.runs.add(run);
@@ -75,13 +78,16 @@ export class Runs {
       if (error instanceof RunActiveError) return null;
       throw error;
     }
-    const after = notBefore(last?.snapshot ?? null, now);
-    await this.queue.add(
-      runner.id,
-      { runId: run.id, connectionId },
-      after ? after.getTime() - now.getTime() : 0,
-    );
+    await this.queue.add(runner.id, { runId: run.id, connectionId }, delayMs);
     return run;
+  }
+
+  // how long a run of the connection waits for when the source told its last
+  // one to come back
+  private async delayOf(connectionId: string, now: Date) {
+    const last = await this.runs.lastEnded(connectionId);
+    const after = notBefore(last?.snapshot ?? null, now);
+    return after ? after.getTime() - now.getTime() : 0;
   }
 
   // A job the queue handed out, taken by the hub's executor. Null for a
@@ -91,7 +97,7 @@ export class Runs {
   async take(connectorId: string, job: RunJob): Promise<Taken | null> {
     const run = await this.runs.find(job.runId);
     if (!run?.active) return null;
-    const was = run.snapshot.status;
+    const was = run.snapshot;
     const now = new Date();
     const connection = await this.connections.connection(
       run.snapshot.connectionId,
@@ -144,11 +150,11 @@ export class Runs {
       .map(({ id, kind, settings }) => ({ id, kind, settings }));
   }
 
-  // its lease ran out: it waits to be taken again
+  // its worker let go of it: it waits to be taken again
   async lost(runId: string) {
     const run = await this.runs.find(runId);
     if (!run) return;
-    const was = run.snapshot.status;
+    const was = run.snapshot;
     run.lost();
     await this.runs.save(run, was);
   }
@@ -158,7 +164,7 @@ export class Runs {
   async broke(connectorId: string, runId: string, message: string) {
     const run = await this.runs.find(runId);
     if (!run?.active) return;
-    const was = run.snapshot.status;
+    const was = run.snapshot;
     run.fail(message.slice(0, 1000), new Date());
     await this.saveEnded(connectorId, run, was);
   }
@@ -166,31 +172,66 @@ export class Runs {
   // Runs of a queue whose jobs are out of their queues' work (Redis lost
   // them, the hub stopped between the row and the job, the queue failed
   // one while its row went on): waiting again, their jobs queued again. A
-  // run going with no job would hold its connection for good. One queued
-  // for a connector the hub doesn't run (an external one's, from before
-  // the hub stopped queueing for them) has nothing to take it: failed
+  // run going with no job would hold its connection for good. One that
+  // can't be recovered doesn't hold up the others
   async recover() {
+    const before = this.missing;
+    const missing = new Map<string, number>();
     for (const run of await this.runs.ofJobs()) {
-      const { connectionId, jobId, status } = run.snapshot;
-      const connection = await this.connections.connection(connectionId);
-      if (!connection || !jobId) continue;
-      const runner = await this.connections.runner(connection.connectorId);
-      if (runner && runner.transport !== 'builtin') {
-        run.fail('the hub runs no jobs of its connector', new Date());
-        await this.saveEnded(connection.connectorId, run, status);
-        continue;
+      const { connectionId } = run.snapshot;
+      let connectorId: string | undefined;
+      try {
+        const connection = await this.connections.connection(connectionId);
+        if (!connection) continue;
+        connectorId = connection.connectorId;
+        await this.recoverOne(run, connectorId, before, missing);
+      } catch (error) {
+        this.logger.error(
+          `run ${run.id} of ${connectorId ?? `connection ${connectionId}`} couldn't be recovered`,
+          (error as Error).stack,
+        );
       }
-      if (!(await this.queue.gone(connection.connectorId, jobId))) continue;
-      if (status === 'running') {
-        run.lost();
-        if (!(await this.runs.save(run, status))) continue;
-      }
-      await this.queue.add(
-        connection.connectorId,
-        { runId: run.id, connectionId: connection.id },
-        0,
-      );
     }
+    this.missing = missing;
+  }
+
+  // Queued again once its job has been gone for as long as a lock lasts: a
+  // request saves its row just before its job, and a worker whose job went
+  // with Redis's data stops its run when it can't renew the lock. A run
+  // queued for a connector the hub doesn't run (an external one's, from
+  // before the hub stopped queueing for them) has nothing to take it: failed
+  private async recoverOne(
+    run: Run,
+    connectorId: string,
+    before: ReadonlyMap<string, number>,
+    missing: Map<string, number>,
+  ) {
+    const was = run.snapshot;
+    if (!was.jobId) return;
+    const runner = await this.connections.runner(connectorId);
+    if (runner && runner.transport !== 'builtin') {
+      run.fail('the hub runs no jobs of its connector', new Date());
+      await this.saveEnded(connectorId, run, was);
+      return;
+    }
+    if (!(await this.queue.gone(connectorId, was.jobId))) return;
+    const key = lostKey(was);
+    const since = before.get(key) ?? Date.now();
+    missing.set(key, since);
+    if (Date.now() - since < LOCK_MS) return;
+    if (was.status === 'running') {
+      run.lost();
+      if (!(await this.runs.save(run, was))) return;
+    }
+    await this.queue.add(
+      connectorId,
+      { runId: run.id, connectionId: was.connectionId },
+      await this.delayOf(was.connectionId, new Date()),
+    );
+    missing.delete(key);
+    this.logger.warn(
+      `run ${run.id} of ${connectorId} had lost its job: queued again`,
+    );
   }
 
   // runs connectors opened that called the hub for none of their lease:
@@ -203,7 +244,7 @@ export class Runs {
       const connection = await this.connections.connection(
         run.snapshot.connectionId,
       );
-      const was = run.snapshot.status;
+      const was = run.snapshot;
       run.fail('it called the hub for none of its lease', new Date());
       await this.saveEnded(connection?.connectorId ?? '', run, was);
       await this.leases.release(run.id);
@@ -215,15 +256,22 @@ export class Runs {
     return new Date(Date.now() + this.config.leaseMs);
   }
 
-  private async saveEnded(connectorId: string, run: Run, was: RunStatus) {
+  private async saveEnded(
+    connectorId: string,
+    run: Run,
+    was: Readonly<RunState>,
+  ) {
     if (!(await this.runs.save(run, was))) return;
     this.metrics.ended(connectorId, run.snapshot.status);
     if (run.snapshot.status === 'failed')
       this.logger.warn(
-        `a run of ${connectorId} failed: ${run.snapshot.failMessage}`,
+        `run ${run.id} of ${connectorId} failed: ${run.snapshot.failMessage}`,
       );
   }
 }
+
+const lostKey = ({ id, status, attempt }: Readonly<RunState>) =>
+  `${id} ${status} ${attempt}`;
 
 // who the run writes as: its connection, in its space
 export const ctxOf = (

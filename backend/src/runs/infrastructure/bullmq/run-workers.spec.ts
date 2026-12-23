@@ -6,6 +6,7 @@ import type { BuiltinRunners } from '../in-process/builtin-runners.js';
 import type { Runs } from '../../application/runs.js';
 import type { RunScheduler } from '../../application/scheduler.js';
 import type { RunQueue } from './run-queue.js';
+import { LOCK_MS } from './run-queue.js';
 import { RunWorkers } from './run-workers.js';
 
 // a worker as RunWorkers uses it: its events, a job it cancels
@@ -54,7 +55,6 @@ function setup(builtinNames: string[] = []) {
     lost: async (id: string) => void calls.push(`lost ${id}`),
     broke: async (c: string, id: string, message: string) =>
       void calls.push(`broke ${c} ${id}: ${message}`),
-    recover: async () => {},
   } as unknown as Runs;
   const scheduler = { reconcile: async () => {} } as unknown as RunScheduler;
   const workersOf = new RunWorkers(queues, builtin, executor, runs, scheduler, {
@@ -86,7 +86,16 @@ describe('RunWorkers', () => {
     ]);
   });
 
-  it('puts back a run whose lock was lost, as at shutdown', async () => {
+  it('leaves the run of a stalled job as it is, for the worker that takes it', async () => {
+    const t = setup(['wiki']);
+    await t.runWorkers.atStart();
+    t.workers.get('wiki')!.emit('stalled', 'r1', 'active');
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(t.calls).toEqual([]);
+  });
+
+  // a run going till it's stopped
+  async function going() {
     const t = setup(['wiki']);
     await t.runWorkers.atStart();
     t.executeWith(async (signal) => {
@@ -100,11 +109,63 @@ describe('RunWorkers', () => {
       moveToDelayed: async (at: number) => void moved.push(at),
     } as unknown as Job<RunJob>;
     const lock = new AbortController();
-    const going = t.processes.get('wiki')!(job, 'token', lock.signal);
-    lock.abort('its lock was lost');
-    await expect(going).rejects.toBeInstanceOf(DelayedError);
+    const ended = t.processes.get('wiki')!(job, 'token', lock.signal);
+    return { ...t, moved, lock, ended };
+  }
+
+  it('puts back a run it stops at shutdown', async () => {
+    const t = await going();
+    const closing = t.runWorkers.onModuleDestroy();
+    await expect(t.ended).rejects.toBeInstanceOf(DelayedError);
+    await closing;
     expect(t.calls).toEqual(['lost r1']);
+    expect(t.moved).toHaveLength(1);
+  });
+
+  it('stops a run whose lock was lost, and leaves it to who has it now', async () => {
+    const t = await going();
+    t.lock.abort('its lock was lost');
+    await expect(t.ended).rejects.toThrow('aborted');
+    expect(t.calls).toEqual([]);
+    expect(t.moved).toEqual([]);
+  });
+
+  it('puts off a job taken again while its run is still stopping here, and runs it after', async () => {
+    const t = setup(['wiki']);
+    await t.runWorkers.atStart();
+    let signal!: AbortSignal;
+    let end!: () => void;
+    let executions = 0;
+    t.executeWith(async (s) => {
+      executions++;
+      signal = s;
+      await new Promise<void>((resolve) => (end = resolve));
+      s.throwIfAborted();
+    });
+    const moved: number[] = [];
+    const job = {
+      id: 'r1',
+      data: { runId: 'r1', connectionId: 'c1' },
+      moveToDelayed: async (at: number) => void moved.push(at - Date.now()),
+    } as unknown as Job<RunJob>;
+    const take = (token: string) =>
+      t.processes.get('wiki')!(job, token, new AbortController().signal);
+
+    const first = take('one');
+    await expect(take('two')).rejects.toBeInstanceOf(DelayedError);
+    expect(executions).toBe(1);
     expect(moved).toHaveLength(1);
+    expect(moved[0]).toBeGreaterThan(LOCK_MS - 1_000);
+    // its lock is another's: it's stopped, and leaves the row alone
+    expect(signal.aborted).toBe(true);
+    end();
+    await expect(first).rejects.toBe('its lock was lost');
+    expect(t.calls).toEqual([]);
+
+    const again = take('three');
+    end();
+    await again;
+    expect(executions).toBe(2);
   });
 
   it('lets a run that broke fail', async () => {
